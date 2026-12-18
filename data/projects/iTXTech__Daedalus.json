@@ -1,0 +1,52 @@
+{
+  "slug": "iTXTech/Daedalus",
+  "url": "https://github.com/iTXTech/Daedalus",
+  "description": "No root required Android DNS modifier and Hosts/DNSMasq resolver.",
+  "language": "Java",
+  "license": "GPL-3.0",
+  "license_class": "copyleft",
+  "stars": 1464,
+  "forks": 209,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-09-26T10:07:16Z",
+  "latest_release": "v1.15.0",
+  "latest_release_at": "2022-06-15T07:30:46Z",
+  "topics": [
+    "dns-proxy",
+    "android",
+    "java"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "network"
+  ],
+  "score": 14.63,
+  "tier": "curated",
+  "via": [
+    "fdroid"
+  ],
+  "xposed_package": null,
+  "fdroid_id": "org.itxtech.daedalus",
+  "default_branch": "master",
+  "remote_head": "854bff1ff6aa4ad4adf4ccc0486fa5a03b98c143",
+  "analyzed_commit": null,
+  "security_risk": null,
+  "key_paths": null,
+  "reuse_value": null,
+  "permissions": null,
+  "analysis_status": null,
+  "notes": null,
+  "features_summary": null,
+  "buildability": null,
+  "root_requirement": null,
+  "dependencies": null,
+  "android_versions": null,
+  "code_quality": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "refreshed_at": "2026-12-18T01:57:53Z",
+  "alias": null,
+  "aliases": []
+}

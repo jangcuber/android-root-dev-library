@@ -1,0 +1,663 @@
+{
+ "project": "HighCapable/YukiHookAPI",
+ "commit": "f391de6ffa90bcc1ca0ac9e8e915867f12c267cf",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:xposed-domain",
+ "project_summary": {
+  "features_summary": "Kotlin Xposed 모듈 개발 프레임워크(YukiHook로 개명): KSP 엔트리 생성(레거시 82/libxposed 101·102), 후킹 DSL, 모듈 활성 상태, prefs 브리지, 데이터 채널, 스코프 요청, 호스트 기생(리소스/Activity)",
+  "android_versions": {
+   "min_api": 21,
+   "target_api": 37,
+   "notes": "core minSdk 21, libxposed 런타임 minSdk 26, compileSdk 37"
+  },
+  "devices_roms": "Xposed 프레임워크(LSPosed/Vector 등) 필요",
+  "root_requirement": "xposed",
+  "permissions": [],
+  "dependencies": [
+   "KavaRef (reflection)",
+   "KSP",
+   "de.robv xposed api 82 / libxposed api+service",
+   "AndroidHiddenApiBypass"
+  ],
+  "buildability": "Gradle + KSP; not built here",
+  "code_quality": 4,
+  "security_risk": "데이터 채널은 exported broadcast — 민감 데이터 전달 주의",
+  "reuse_value": 4,
+  "alternatives": [
+   "KyuubiRan/EzXHelper",
+   "libxposed/api 직접 사용"
+  ],
+  "key_paths": {
+   "core": "yukihook-core/src/main/java/com/highcapable/yukihookapi/YukiHook.kt",
+   "dsl": "yukihook-core/src/main/java/com/highcapable/yukihookapi/hook/core/YukiHookCreator.kt",
+   "compiler": "yukihook-compiler/src/main/java/com/highcapable/yukihookapi/compiler/subprocessor/YukiHookXposedGenerator.kt",
+   "libxposed runtime": "yukihook-runtime-libxposed/src/main/kotlin/com/highcapable/yukihookapi/runtime/",
+   "xposed82 runtime": "yukihook-runtime-xposed82/src/main/kotlin/com/highcapable/yukihookapi/runtime/"
+  }
+ },
+ "features": [
+  {
+   "id": "yuki:entry-annotation-codegen",
+   "name_ko": "KSP 엔트리 어노테이션으로 xposed_init / META-INF/xposed 자동 생성 (레거시·libxposed 겸용)",
+   "name_en": "KSP entry annotations generating xposed_init and META-INF/xposed",
+   "synonyms": [
+    "YukiHook 엔트리",
+    "모듈 엔트리 자동 생성",
+    "@YukiHookLibXposedEntry",
+    "@YukiHookXposed82Entry",
+    "xposed_init 생성",
+    "scope.list 생성"
+   ],
+   "keywords": [
+    "YukiHookLibXposedEntry",
+    "YukiHookXposed82Entry",
+    "YukiHookXposedGenerator",
+    "createModuleProperties",
+    "staticScope",
+    "hotReload",
+    "LibXposed102Entry"
+   ],
+   "description": "YukiHook(구 YukiHookAPI)은 엔트리 클래스에 @YukiHookXposed82Entry(레거시 API 82) 또는 @YukiHookLibXposedEntry(minApiVersion/targetApiVersion/scope/staticScope/hotReload) 어노테이션을 달면 KSP가 assets/xposed_init 또는 META-INF/xposed/java_init.list·module.prop·scope.list·native_init.list와 런타임 엔트리 클래스를 생성한다.",
+   "mechanism": "YukiHookXposedGenerator.startProcess가 어노테이션 심볼을 찾아 spec(Xposed82GenerateSpec: INIT_FILE_PATH assets/xposed_init / LibXposedGenerateSpec: targetApiVersion>=102면 LibXposed102Entry)을 선택, createXposedEntrySource로 생성 엔트리 작성, createResources/createModuleProperties로 리소스 파일 기록. 레거시는 runtime manifest가 xposedmodule/xposedminversion=82 메타데이터 제공, generateModuleStatus로 모듈 상태 클래스 생성.",
+   "alt_approaches": [
+    {
+     "approach": "build-system",
+     "how": "수동으로 META-INF/xposed 파일 작성(libxposed/example)",
+     "tradeoff": "의존성 없음, R8 규칙 직접 관리"
+    }
+   ],
+   "code": [
+    {
+     "path": "yukihook-core/src/main/java/com/highcapable/yukihookapi/annotation/xposed/YukiHookLibXposedEntry.kt",
+     "lines": "60-96",
+     "symbols": [
+      "YukiHookLibXposedEntry",
+      "entryClassName",
+      "minApiVersion",
+      "targetApiVersion",
+      "staticScope",
+      "hotReload"
+     ],
+     "role": "모던 엔트리 어노테이션"
+    },
+    {
+     "path": "yukihook-core/src/main/java/com/highcapable/yukihookapi/annotation/xposed/YukiHookXposed82Entry.kt",
+     "lines": "50-59",
+     "symbols": [
+      "YukiHookXposed82Entry",
+      "generateModuleStatus"
+     ],
+     "role": "레거시 엔트리 어노테이션"
+    },
+    {
+     "path": "yukihook-compiler/src/main/java/com/highcapable/yukihookapi/compiler/subprocessor/YukiHookXposedGenerator.kt",
+     "lines": "90-530",
+     "symbols": [
+      "startProcess",
+      "generateResources",
+      "createResources",
+      "createModuleProperties",
+      "createXposedEntrySource"
+     ],
+     "role": "KSP 생성기"
+    },
+    {
+     "path": "yukihook-compiler/src/main/java/com/highcapable/yukihookapi/compiler/subprocessor/spec/LibXposedGenerateSpec.kt",
+     "lines": "1-80",
+     "symbols": [
+      "LibXposed102Entry"
+     ],
+     "role": "런타임 엔트리 선택"
+    }
+   ],
+   "call_flow": "@YukiHookLibXposedEntry class HookEntry : IYukiHookXposedInit → KSP → META-INF/xposed/{java_init.list,module.prop,scope.list} + HookEntry_YukiHookLibXposedEntry",
+   "android_apis": [],
+   "android_notes": "코어 minSdk 21, libxposed 런타임 minSdk 26. 런타임 아티팩트(xposed82 / libxposed)를 하나 선택.",
+   "example": "@YukiHookLibXposedEntry(targetApiVersion = 102, scope = [\"com.android.systemui\"], staticScope = false)\nobject HookEntry : IYukiHookXposedInit {\n  override fun onHook() = encase {\n    loadApp(\"com.android.systemui\") { /* hooks */ }\n  }\n}",
+   "test_method": "빌드 산출 APK에서 META-INF/xposed/* 확인",
+   "failure_modes": "KSP 미설정 시 엔트리 미생성 → 프레임워크가 모듈 인식 못함; 두 런타임 동시 의존 시 충돌",
+   "recovery": "해당 없음",
+   "related": [
+    "lxapi:module-prop-scope-declaration",
+    "lxexample:module-packaging"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 — 라이브러리로 의존하거나 패턴을 차용 가능(고지 유지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 21,
+   "android_max": 37,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "yuki:hook-dsl",
+   "name_ko": "YukiHook 후킹 DSL (loadApp/loadSystem, hook { before/after/replaceTo })",
+   "name_en": "YukiHook hooking DSL",
+   "synonyms": [
+    "Kotlin 후킹 DSL",
+    "YukiHookAPI 사용법",
+    "replaceToTrue",
+    "loadApp",
+    "encase",
+    "레거시/모던 겸용 후킹"
+   ],
+   "keywords": [
+    "encase",
+    "PackageParam.loadApp",
+    "loadSystem",
+    "loadZygote",
+    "withProcess",
+    "hook",
+    "before",
+    "after",
+    "replaceTo",
+    "replaceToTrue",
+    "ClassicMemberHooker",
+    "ChainMemberHooker"
+   ],
+   "description": "encase { loadApp(pkg) { ... } } 안에서 Class/Member.hook { before {}; after {}; replaceTo(v) } 형태로 후킹하는 Kotlin DSL. 동일 코드가 xposed82 런타임에서는 XposedBridge.hookMethod로, libxposed 런타임에서는 XposedInterface.hook().intercept로 변환된다(체인형 intercept도 제공).",
+   "mechanism": "YukiHook.encase가 IYukiHookXposedInit.onHook 블록을 PackageParam으로 실행. PackageParam.loadApp/loadSystem/loadZygote/withProcess로 패키지·프로세스 조건 등록. Member.hook → YukiHookCreator ClassicMemberHooker(before/after/replaceAny/replaceUnit/replaceTo*) 또는 ChainMemberHooker. 런타임 브리지: Xposed82HookApi.hookClassicMember(XC_MethodHook 래핑) / LibXposedHookApi.hook(api.hook(...).intercept, classic 콜백은 ClassicInvocationAdapter로 변환). Android P+는 HiddenApiBypassResolver로 hidden API 예외.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "EzXHelper createHook DSL",
+     "tradeoff": "더 가벼움, 런타임 추상화 적음"
+    },
+    {
+     "approach": "xposed",
+     "how": "원시 XposedHelpers/libxposed API",
+     "tradeoff": "의존성 없음"
+    }
+   ],
+   "code": [
+    {
+     "path": "yukihook-core/src/main/java/com/highcapable/yukihookapi/YukiHook.kt",
+     "lines": "290-351",
+     "symbols": [
+      "encase"
+     ],
+     "role": "진입"
+    },
+    {
+     "path": "yukihook-core/src/main/java/com/highcapable/yukihookapi/hook/param/PackageParam.kt",
+     "lines": "360-560",
+     "symbols": [
+      "loadApp",
+      "loadSystem",
+      "loadZygote",
+      "withProcess"
+     ],
+     "role": "스코프 조건"
+    },
+    {
+     "path": "yukihook-core/src/main/java/com/highcapable/yukihookapi/hook/core/YukiHookCreator.kt",
+     "lines": "415-670",
+     "symbols": [
+      "ChainMemberHooker",
+      "ClassicMemberHooker",
+      "before",
+      "after",
+      "replaceTo",
+      "replaceToTrue"
+     ],
+     "role": "후크 DSL"
+    },
+    {
+     "path": "yukihook-runtime-xposed82/src/main/kotlin/com/highcapable/yukihookapi/runtime/xposed82/Xposed82HookApi.kt",
+     "lines": "115-140",
+     "symbols": [
+      "hookClassicMember"
+     ],
+     "role": "레거시 런타임"
+    },
+    {
+     "path": "yukihook-runtime-libxposed/src/main/kotlin/com/highcapable/yukihookapi/runtime/libxposed/LibXposedHookApi.kt",
+     "lines": "55-80",
+     "symbols": [
+      "hook"
+     ],
+     "role": "libxposed 런타임"
+    },
+    {
+     "path": "yukihook-core/src/main/java/com/highcapable/yukihookapi/hook/core/internal/HiddenApiBypassResolver.kt",
+     "lines": "30-51",
+     "symbols": [
+      "HiddenApiBypassResolver"
+     ],
+     "role": "hidden API 예외"
+    }
+   ],
+   "call_flow": "HookEntry.onHook → encase → loadApp(pkg) → Member.hook { after {...} } → YukiHookCreator → (runtime) XposedBridge.hookMethod | XposedInterface.hook().intercept",
+   "android_apis": [],
+   "android_notes": "libxposed 런타임에서 onPackageLoaded 콜백은 API 29+.",
+   "example": "loadApp(\"com.android.systemui\") {\n  \"com.android.systemui.statusbar.policy.Clock\".toClass()\n    .resolve().firstMethod { name = \"updateClock\" }\n    .hook { after { (instance as TextView).text = \"Yuki\" } }\n}",
+   "test_method": "YLog 출력 확인",
+   "failure_modes": "클래스/메서드 미발견 시 오류 로그(중단 안 함); 런타임 의존성 누락 시 NoClassDefFoundError",
+   "recovery": "모듈 비활성",
+   "related": [
+    "xposedbridge:method-hook-xc-methodhook",
+    "lxapi:hook-interceptor-chain",
+    "ezx:hook-dsl-api101"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 — 라이브러리로 의존하거나 패턴을 차용 가능(고지 유지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 21,
+   "android_max": 37,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "yuki:module-active-status",
+   "name_ko": "모듈 활성화 상태 감지 (YukiHook.Status.isModuleActive: 레거시 자기후킹 생성 클래스 / libxposed 서비스)",
+   "name_en": "Module active status detection (YukiHook.Status)",
+   "synonyms": [
+    "isModuleActive",
+    "모듈 활성화 확인",
+    "Xposed 활성 여부",
+    "프레임워크 이름 얻기",
+    "executorName"
+   ],
+   "keywords": [
+    "YukiHook.Status",
+    "isModuleActive",
+    "Xposed82ModuleStatus",
+    "LibXposedService.isAvailable",
+    "observeFrameworkService",
+    "generateModuleStatus"
+   ],
+   "description": "모듈 앱에서 YukiHook.Status.isModuleActive로 활성 여부를 확인. xposed82 런타임은 KSP가 생성한 상태 클래스(특수 이름 메서드)를 모듈 자신의 프로세스에서 후킹해 true/프레임워크 정보를 반환하게 하고, libxposed 런타임은 XposedServiceHelper로 서비스 binder를 받았는지(LibXposedService.isAvailable)로 판단한다.",
+   "mechanism": "Xposed82ModuleStatus.install: 모듈 패키지 로드 시 생성 클래스의 '__--', '-__-' 등 메서드를 XposedBridge로 후킹해 isActive/executorName/apiLevel 반환(모듈 자기 스코프 필요). LibXposedService.initialize가 XposedServiceHelper.registerListener로 서비스 수신 → isAvailable. Status.observeFrameworkService로 바인드 이벤트 구독.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "직접 self-hook 또는 XposedServiceHelper",
+     "tradeoff": "라이브러리 불필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "yukihook-core/src/main/java/com/highcapable/yukihookapi/YukiHook.kt",
+     "lines": "125-200",
+     "symbols": [
+      "Status",
+      "observeFrameworkService",
+      "isModuleActive"
+     ],
+     "role": "공개 API"
+    },
+    {
+     "path": "yukihook-runtime-xposed82/src/main/kotlin/com/highcapable/yukihookapi/runtime/xposed82/Xposed82ModuleStatus.kt",
+     "lines": "35-98",
+     "symbols": [
+      "Xposed82ModuleStatus",
+      "install"
+     ],
+     "role": "레거시 자기 후킹"
+    },
+    {
+     "path": "yukihook-runtime-libxposed/src/main/kotlin/com/highcapable/yukihookapi/runtime/libxposed/LibXposedService.kt",
+     "lines": "55-130",
+     "symbols": [
+      "LibXposedService.isAvailable",
+      "initialize",
+      "registerListener"
+     ],
+     "role": "libxposed 서비스"
+    },
+    {
+     "path": "yukihook-runtime-libxposed/src/main/kotlin/com/highcapable/yukihookapi/runtime/YukiHookBridge.kt",
+     "lines": "55-70",
+     "symbols": [
+      "isModuleActive"
+     ],
+     "role": "런타임 연결"
+    }
+   ],
+   "call_flow": "(libxposed) Application → LibXposedService.initialize → XposedServiceHelper.onServiceBind → Status.isModuleActive=true | (xposed82) 프레임워크가 모듈 앱 주입 → Xposed82ModuleStatus.install 자기 후킹",
+   "android_apis": [],
+   "android_notes": "libxposed 쪽 결과는 비동기 — observeFrameworkService 사용 권장.",
+   "example": "YukiHook.Status.observeFrameworkService { active ->\n  binding.status.text = if (active) \"Active: ${YukiHook.Status.executorName}\" else \"Inactive\"\n}",
+   "test_method": "모듈 활성/비활성 상태로 앱 실행 비교",
+   "failure_modes": "레거시: 모듈 자기 스코프 누락 시 false; R8로 상태 클래스 변경 시 실패(생성 규칙 필요)",
+   "recovery": "해당 없음",
+   "related": [
+    "xposedbridge:module-active-self-hook",
+    "lxservice:binder-delivery-activation"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 — 라이브러리로 의존하거나 패턴을 차용 가능(고지 유지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 21,
+   "android_max": 37,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "yuki:prefs-bridge",
+   "name_ko": "YukiHookPreferences: 모듈 앱↔후킹 대상 설정 공유 브리지 (레거시 New-XSP / libxposed Remote)",
+   "name_en": "YukiHookPreferences settings bridge",
+   "synonyms": [
+    "모듈 설정 공유",
+    "prefs 브리지",
+    "XSharedPreferences 래퍼",
+    "remote preferences 래퍼",
+    "MODE_WORLD_READABLE 자동 처리"
+   ],
+   "keywords": [
+    "YukiHookPreferences",
+    "Xposed82Preferences",
+    "LibXposedPreferences",
+    "installHooks",
+    "getRemotePreferences",
+    "PROP_CAP_REMOTE",
+    "XSharedPreferences"
+   ],
+   "description": "같은 prefs API를 모듈 앱(쓰기)과 후킹 프로세스(읽기)에서 사용. xposed82 런타임은 모듈 앱의 ContextImpl 파일 권한 처리를 후킹해 MODE_WORLD_READABLE을 허용하고 후킹측은 XSharedPreferences로 읽으며, libxposed 런타임은 모듈 앱측 XposedService.getRemotePreferences / 후킹측 XposedInterface.getRemotePreferences를 사용한다.",
+   "mechanism": "Xposed82Preferences.installHooks: 모듈 프로세스에서 ContextImpl.setFilePermissionsFromMode/getSharedPreferences/deleteSharedPreferences를 후킹해 world-readable 모드 허용, dataDir에 o+x. Host 측은 XSharedPreferences(pkg, name) 래핑(읽기 전용). LibXposedPreferences: Module 측 LibXposedService.preferences(name), Host 측 api.getRemotePreferences(name)(PROP_CAP_REMOTE 확인). YukiHookPreferences는 name/native(원본 SharedPreferences)/edit() 제공.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "YukiHookDataChannel 브로드캐스트로 실시간 전달",
+     "tradeoff": "프로세스 실행 중일 때만"
+    }
+   ],
+   "code": [
+    {
+     "path": "yukihook-core/src/main/java/com/highcapable/yukihookapi/hook/xposed/preference/YukiHookPreferences.kt",
+     "lines": "45-300",
+     "symbols": [
+      "YukiHookPreferences",
+      "edit"
+     ],
+     "role": "공개 API"
+    },
+    {
+     "path": "yukihook-runtime-xposed82/src/main/kotlin/com/highcapable/yukihookapi/runtime/xposed82/Xposed82Preferences.kt",
+     "lines": "43-215",
+     "symbols": [
+      "Xposed82Preferences",
+      "installHooks",
+      "Host"
+     ],
+     "role": "레거시 구현"
+    },
+    {
+     "path": "yukihook-runtime-libxposed/src/main/kotlin/com/highcapable/yukihookapi/runtime/libxposed/LibXposedPreferences.kt",
+     "lines": "32-74",
+     "symbols": [
+      "LibXposedPreferences",
+      "PROP_CAP_REMOTE"
+     ],
+     "role": "libxposed 구현"
+    }
+   ],
+   "call_flow": "모듈 앱 prefs().edit { putBoolean(...) } → (82) world-readable 파일 / (lx) RemotePreferences → 후킹측 prefs.getBoolean",
+   "android_apis": [
+    "android.content.SharedPreferences"
+   ],
+   "android_notes": "레거시 방식은 LSPosed/Vector new-XSP가 필요(xposedsharedprefs 메타데이터는 런타임 manifest 제공).",
+   "example": "// 모듈 앱\nprefs().edit { putBoolean(\"hide_clock\", true) }\n// 후킹 코드 (encase 내부)\nif (prefs.getBoolean(\"hide_clock\", false)) { /* hook */ }",
+   "test_method": "모듈 앱에서 값 변경 후 대상 앱 재시작/리스너로 확인",
+   "failure_modes": "레거시: 프레임워크가 new-XSP 미지원 시 읽기 실패; libxposed: PROP_CAP_REMOTE 없으면 예외",
+   "recovery": "모듈 앱 데이터 초기화",
+   "related": [
+    "vector:new-xsharedpreferences",
+    "lxservice:remote-preferences-writer",
+    "xposedbridge:xsharedpreferences"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 — 라이브러리로 의존하거나 패턴을 차용 가능(고지 유지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 21,
+   "android_max": 37,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "yuki:data-channel",
+   "name_ko": "YukiHookDataChannel: 모듈 앱 ↔ 후킹 앱 브로드캐스트 데이터 채널",
+   "name_en": "YukiHookDataChannel broadcast channel between module app and host",
+   "synonyms": [
+    "모듈 앱과 후킹 앱 실시간 통신",
+    "브로드캐스트 IPC",
+    "dataChannel put wait",
+    "호스트 앱에 명령 보내기"
+   ],
+   "keywords": [
+    "YukiHookDataChannel",
+    "hostActionName",
+    "moduleActionName",
+    "register",
+    "registerReceiver",
+    "put",
+    "wait",
+    "checkVersionMatch"
+   ],
+   "description": "모듈 앱(Activity)과 후킹된 호스트 앱 사이에 패키지별 고유 액션명의 브로드캐스트로 키-값 데이터를 주고받는다. 실행 중인 대상 앱에 설정 변경을 즉시 반영하거나 호스트 상태를 조회할 때 사용.",
+   "mechanism": "register()가 호스트 측(Application 컨텍스트)과 모듈 측에 각각 hostActionName/moduleActionName(패키지명 기반)으로 BroadcastReceiver 등록(exported). put(key, value)이 Intent extra로 전송, wait(key){}가 수신 콜백. 큰 데이터는 분할 전송. checkVersionMatch로 모듈·호스트 측 모듈 버전 일치 확인.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "libxposed remote preferences 리스너",
+     "tradeoff": "프레임워크 경유, 보안·안정성↑"
+    }
+   ],
+   "code": [
+    {
+     "path": "yukihook-core/src/main/java/com/highcapable/yukihookapi/hook/xposed/channel/YukiHookDataChannel.kt",
+     "lines": "175-480",
+     "symbols": [
+      "hostActionName",
+      "moduleActionName",
+      "register",
+      "put",
+      "wait",
+      "checkVersionMatch"
+     ],
+     "role": "채널 구현"
+    }
+   ],
+   "call_flow": "모듈 Activity dataChannel(pkg).put(k, v) → sendBroadcast(hostAction) → 호스트 receiver → wait(k) 콜백",
+   "android_apis": [
+    "Context.registerReceiver",
+    "Context.sendBroadcast"
+   ],
+   "android_notes": "Android 13+ registerReceiver exported 플래그 필요(라이브러리 처리).",
+   "example": "// 호스트(후킹 코드)\ndataChannel.wait<Boolean>(\"hide_clock\") { hide -> applyHide(hide) }\n// 모듈 앱\ndataChannel(\"com.android.systemui\").put(\"hide_clock\", true)",
+   "test_method": "모듈 앱에서 put 후 호스트 로그 확인",
+   "failure_modes": "호스트 미실행 시 유실; 브로드캐스트는 다른 앱도 송신 가능(검증 필요)",
+   "recovery": "해당 없음",
+   "related": [
+    "yuki:prefs-bridge",
+    "lxservice:remote-preferences-writer"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 — 라이브러리로 의존하거나 패턴을 차용 가능(고지 유지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 21,
+   "android_max": 37,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "yuki:module-scope-request",
+   "name_ko": "YukiHookModuleScope: libxposed 스코프 요청/삭제 래퍼",
+   "name_en": "YukiHookModuleScope scope request wrapper",
+   "synonyms": [
+    "스코프 요청",
+    "requestScope 래퍼",
+    "모듈 적용 앱 추가"
+   ],
+   "keywords": [
+    "YukiHookModuleScope",
+    "request",
+    "remove",
+    "LibXposedModuleScope",
+    "OnScopeEventListener"
+   ],
+   "description": "모듈 앱에서 YukiHookModuleScope.request(packages) { approved/failed }로 프레임워크에 스코프 추가를 요청. libxposed 런타임에서만 동작(LibXposedService.requestScope로 위임), xposed82 런타임에서는 미지원.",
+   "mechanism": "ModuleScopeBridge 구현 LibXposedModuleScope가 XposedService.OnScopeEventListener로 콜백 변환.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "XposedService.requestScope 직접 호출",
+     "tradeoff": "라이브러리 불필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "yukihook-core/src/main/java/com/highcapable/yukihookapi/hook/xposed/scope/YukiHookModuleScope.kt",
+     "lines": "95-150",
+     "symbols": [
+      "request",
+      "remove"
+     ],
+     "role": "공개 API"
+    },
+    {
+     "path": "yukihook-runtime-libxposed/src/main/kotlin/com/highcapable/yukihookapi/runtime/libxposed/LibXposedModuleScope.kt",
+     "lines": "32-52",
+     "symbols": [
+      "LibXposedModuleScope",
+      "onScopeRequestApproved"
+     ],
+     "role": "구현"
+    }
+   ],
+   "call_flow": "YukiHookModuleScope.request → LibXposedModuleScope.request → LibXposedService.requestScope → IXposedService",
+   "android_apis": [],
+   "android_min": 26,
+   "android_notes": "libxposed 런타임 전용(minSdk 26).",
+   "example": "YukiHookModuleScope.request(listOf(\"com.android.systemui\")) {\n  onApproved { toast(\"ok: $it\") }; onFailed { toast(it) }\n}",
+   "test_method": "요청 후 프레임워크 승인 알림 확인",
+   "failure_modes": "서비스 미연결 시 실패",
+   "recovery": "YukiHookModuleScope.remove",
+   "related": [
+    "lxservice:scope-request"
+   ],
+   "confidence": "low",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 — 라이브러리로 의존하거나 패턴을 차용 가능(고지 유지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_max": 37,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "yuki:host-resource-activity-injection",
+   "name_ko": "AppParasitism: 호스트 앱에 모듈 리소스 주입·모듈 Activity 등록(기생)",
+   "name_en": "AppParasitism: module resources and activities in host app",
+   "synonyms": [
+    "호스트 앱에서 모듈 Activity 띄우기",
+    "모듈 리소스 주입",
+    "injectModuleAppResources",
+    "registerModuleAppActivities",
+    "기생 Activity"
+   ],
+   "keywords": [
+    "AppParasitism",
+    "injectModuleResources",
+    "registerModuleActivities",
+    "addAssetPath",
+    "Instrumentation",
+    "ModuleAppActivity"
+   ],
+   "description": "후킹된 호스트 앱 안에서 모듈 APK의 리소스(레이아웃/문자열)를 사용하고, 호스트 manifest에 없는 모듈 Activity를 프록시 Activity를 통해 실행할 수 있게 한다. 호스트 앱 설정 화면에 모듈 UI를 붙일 때 사용.",
+   "mechanism": "injectModuleResources가 호스트 Resources의 AssetManager에 모듈 APK 경로 추가(addAssetPath). registerModuleActivities는 ActivityThread의 Instrumentation/Handler 콜백을 후킹해 프록시(호스트에 존재하는) Activity Intent를 모듈 Activity로 치환하고 ClassLoader를 모듈 쪽으로 연결. 리소스 ID 충돌 방지를 위해 모듈 aapt --package-id 0x64 등 별도 ID 권장.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "EzXHelper addModuleAssetPath",
+     "tradeoff": "리소스만, Activity 등록 없음"
+    },
+    {
+     "approach": "xposed",
+     "how": "레거시 XModuleResources.fwd",
+     "tradeoff": "리소스 교체 전용"
+    }
+   ],
+   "code": [
+    {
+     "path": "yukihook-core/src/main/java/com/highcapable/yukihookapi/hook/xposed/parasitic/AppParasitism.kt",
+     "lines": "550-600",
+     "symbols": [
+      "AppParasitism",
+      "injectModuleResources",
+      "registerModuleActivities"
+     ],
+     "role": "구현"
+    }
+   ],
+   "call_flow": "onAppLifecycle/attachBaseContext → injectModuleAppResources() → registerModuleAppActivities(proxy) → startActivity(Intent(ctx, ModuleActivity))",
+   "android_apis": [
+    "android.content.res.AssetManager",
+    "android.app.Instrumentation"
+   ],
+   "android_notes": "Android 버전별 ActivityThread 내부 구조 차이 처리.",
+   "example": "onAppLifecycle { attachBaseContext { ctx, _ -> ctx.injectModuleAppResources(); ctx.registerModuleAppActivities() } }\n// android { androidResources.additionalParameters += listOf(\"--package-id\", \"0x64\") }",
+   "test_method": "호스트 앱에서 모듈 Activity 실행",
+   "failure_modes": "ID 충돌 시 잘못된 리소스; OEM ActivityThread 변경 시 실패",
+   "recovery": "모듈 비활성",
+   "related": [
+    "ezx:module-resources-injection",
+    "xposedbridge:resources-hook"
+   ],
+   "confidence": "low",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 — 라이브러리로 의존하거나 패턴을 차용 가능(고지 유지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 21,
+   "android_max": 37,
+   "permissions": [],
+   "vendor_notes": ""
+  }
+ ]
+}

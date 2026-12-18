@@ -1,0 +1,50 @@
+{
+  "slug": "bileizhen/XBlocker",
+  "url": "https://github.com/bileizhen/XBlocker",
+  "description": "LSPosed module filtering spam replies in the Android X client (Miuix + Compose UI)",
+  "language": "Kotlin",
+  "license": "MIT",
+  "license_class": "permissive",
+  "stars": 57,
+  "forks": 3,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-11-24T10:19:27Z",
+  "latest_release": "v0.3.6",
+  "latest_release_at": "2026-11-24T10:21:30Z",
+  "topics": [],
+  "maintenance": "active",
+  "categories": [
+    "xposed-framework"
+  ],
+  "score": 14.43,
+  "tier": "curated",
+  "via": [
+    "awesome:docs/apps-and-modules/app-modifications.md",
+    "xposed-modules-repo"
+  ],
+  "xposed_package": "io.github.bileizhen.xblocker",
+  "fdroid_id": null,
+  "default_branch": "main",
+  "remote_head": "bac9619065d1746ed4e75f3351c30d40ee9b56aa",
+  "aliases": [
+    "bileizhen/xblocker"
+  ],
+  "android_versions": null,
+  "code_quality": null,
+  "root_requirement": null,
+  "security_risk": null,
+  "reuse_value": null,
+  "key_paths": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "analyzed_commit": null,
+  "permissions": null,
+  "buildability": null,
+  "notes": null,
+  "dependencies": null,
+  "analysis_status": null,
+  "refreshed_at": "2026-12-18T01:57:53Z"
+}

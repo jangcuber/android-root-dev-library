@@ -1,0 +1,6 @@
+id=ardl_apatch_example
+name=ARDL APatch Example
+version=v0.1.0
+versionCode=1
+author=you
+description=Template: APatch (APM) module; same layout as Magisk, APATCH env vars.

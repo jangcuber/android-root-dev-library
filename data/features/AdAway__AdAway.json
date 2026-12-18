@@ -1,0 +1,713 @@
+{
+  "project": "AdAway/AdAway",
+  "commit": "928cda71929da85031e72d644d385404ee709066",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:power-perf-net-domain",
+  "project_summary": {
+    "features_summary": "루트 hosts 파일 교체(remount 또는 Magisk systemless hosts)와 루트 없는 VpnService DNS 싱크홀 두 방식의 광고 차단. hosts 소스 조건부 업데이트, 허용/리다이렉트 병합, tcpdump DNS 로그, 로컬 웹서버 / Hosts-file and VPN-DNS ad blocker",
+    "android_versions": {
+      "min_api": 26,
+      "target_api": 33,
+      "notes": "v6 계열; Android 10+ 루트 방식은 Magisk systemless hosts 전제."
+    },
+    "devices_roms": "Any; root mode needs Magisk(systemless hosts) on system-as-root devices",
+    "root_requirement": "none",
+    "permissions": [
+      "android.permission.INTERNET",
+      "android.permission.ACCESS_NETWORK_STATE",
+      "android.permission.RECEIVE_BOOT_COMPLETED",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.POST_NOTIFICATIONS",
+      "android.permission.QUERY_ALL_PACKAGES",
+      "android.permission.REQUEST_INSTALL_PACKAGES",
+      "android.permission.BIND_VPN_SERVICE"
+    ],
+    "dependencies": [
+      "libsu",
+      "pcap4j",
+      "dnsjava",
+      "OkHttp (+dnsoverhttps)",
+      "Room",
+      "WorkManager",
+      "tcpdump (submodule, native)",
+      "mongoose webserver (native)"
+    ],
+    "buildability": "gradle + NDK (tcpdump/webserver modules); not built here (unverified)",
+    "code_quality": 4,
+    "security_risk": "Root mode writes /system/etc/hosts and remounts partitions; exported SEND_COMMAND receiver protected by custom permission. Bad blocklists can break apps; VPN mode sees all DNS queries.",
+    "reuse_value": 4,
+    "alternatives": [
+      "Magisk systemless hosts + manual hosts",
+      "DNS66 / personalDNSfilter",
+      "NetGuard",
+      "Private DNS (AdGuard DNS, NextDNS)"
+    ],
+    "key_paths": {
+      "root model": "app/src/main/java/org/adaway/model/root/RootModel.java",
+      "shell utils": "app/src/main/java/org/adaway/model/root/ShellUtils.java",
+      "vpn": "app/src/main/java/org/adaway/vpn",
+      "source update": "app/src/main/java/org/adaway/model/source",
+      "webserver": "webserver/jni/webserver.c"
+    }
+  },
+  "features": [
+    {
+      "id": "adaway:root-hosts-write",
+      "name_ko": "루트로 /system/etc/hosts 교체 (파티션 remount rw → dd → ro 복귀)",
+      "name_en": "Replace /system/etc/hosts via root with temporary partition remount",
+      "synonyms": [
+        "hosts 파일 광고 차단",
+        "루트 광고차단 hosts",
+        "system 파티션 rw 마운트",
+        "hosts file adblock root",
+        "remount system rw",
+        "호스트 파일 수정"
+      ],
+      "keywords": [
+        "/system/etc/hosts",
+        "mount -o rw,remount",
+        "/proc/mounts",
+        "dd if= of=",
+        "chown 0:0",
+        "chmod 644",
+        "HEADER1",
+        "isWritable",
+        "test -w"
+      ],
+      "category": "network",
+      "vendors": [
+        "all"
+      ],
+      "description": "다운로드한 차단 목록으로 앱 private 디렉터리에 hosts 파일을 생성(헤더+loopback+0.0.0.0/:: 리다이렉트)한 뒤 루트 셸로 /system/etc/hosts에 복사한다. 대상이 쓰기 불가면 /proc/mounts에서 대상 경로의 마운트포인트를 찾아 rw로 remount 하고, 복사 후 finally 블록에서 ro로 되돌린다. 첫 줄 헤더로 적용 여부를 판별한다.",
+      "mechanism": "RootModel.apply → createNewHostsFile(openFileOutput 'hosts': writeHostsHeader/writeLoopbackToHosts/writeHosts, IPv6 옵션 시 :: 추가) → copyHostsFile: hasEnoughSpaceOnPartition → ShellUtils.isWritable(File.canWrite, 'test -w') → 불가 시 remountPartition(READ_WRITE): findPartition은 'cat /proc/mounts | cut -d \" \" -f2' 결과와 대상·부모 경로를 비교 → 'mount -o rw,remount <mp>' → Shell.cmd('dd if=<private> of=/system/etc/hosts','chown 0:0','chmod 644') → finally remount ro. checkApplied는 'head -n 1 /system/etc/hosts'가 HEADER1로 시작하는지 검사. revert는 127.0.0.1/::1 localhost만 담은 파일로 동일 경로 복사.",
+      "approach": "root-shell",
+      "alt_approaches": [
+        {
+          "approach": "magisk-module",
+          "how": "Magisk 'Systemless hosts' 모듈이 /data/adb/modules/hosts/system/etc/hosts를 bind/magic mount → 쓰기 가능, remount 불필요",
+          "tradeoff": "Magisk 의존, 재부팅 1회 필요"
+        },
+        {
+          "approach": "public-api",
+          "how": "VpnService 기반 DNS 필터(adaway:vpn-dns-blocking)",
+          "tradeoff": "루트 불필요, 다른 VPN과 공존 불가"
+        },
+        {
+          "approach": "other",
+          "how": "Private DNS(DoT) 광고차단 서버 지정",
+          "tradeoff": "앱 코드 불필요, 사용자 정의 목록 제한"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/org/adaway/model/root/RootModel.java",
+          "lines": "84-117",
+          "symbols": [
+            "apply",
+            "revert"
+          ],
+          "role": "apply/revert entry"
+        },
+        {
+          "path": "app/src/main/java/org/adaway/model/root/RootModel.java",
+          "lines": "143-245",
+          "symbols": [
+            "checkApplied",
+            "createNewHostsFile",
+            "writeHosts"
+          ],
+          "role": "hosts generation + applied check"
+        },
+        {
+          "path": "app/src/main/java/org/adaway/model/root/RootModel.java",
+          "lines": "247-318",
+          "symbols": [
+            "revertHostFile",
+            "copyHostsFile",
+            "hasEnoughSpaceOnPartition"
+          ],
+          "role": "root copy with remount"
+        },
+        {
+          "path": "app/src/main/java/org/adaway/model/root/ShellUtils.java",
+          "lines": "55-98",
+          "symbols": [
+            "isWritable",
+            "remountPartition",
+            "findPartition"
+          ],
+          "role": "mountpoint lookup and remount"
+        },
+        {
+          "path": "app/src/main/java/org/adaway/util/Constants.java",
+          "lines": "35-38",
+          "symbols": [
+            "ANDROID_SYSTEM_ETC_HOSTS",
+            "COMMAND_CHOWN"
+          ],
+          "role": "target path/commands"
+        }
+      ],
+      "call_flow": "HomeViewModel apply → AdBlockModel(RootModel).apply → createNewHostsFile → copyNewHostsFile → copyHostsFile → ShellUtils.remountPartition → libsu Shell.cmd(dd/chown/chmod) → remount ro",
+      "android_apis": [
+        "libsu Shell.cmd",
+        "Context.openFileOutput",
+        "File.getFreeSpace"
+      ],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 26,
+      "android_max": null,
+      "android_notes": "Android 10+ system-as-root/dynamic partitions(EROFS, dm-verity)에서 /system remount는 대부분 실패 → Magisk systemless hosts 사용 전제. 실패 시 COPY_FAIL 오류.",
+      "vendor_notes": "Samsung 등 EROFS/ext4 read-only super 파티션 기기는 직접 remount 불가. KernelSU/APatch는 Magisk 'hosts' 모듈과 동등한 overlay 모듈이 필요.",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0. 패턴(임시 파일 → test -w → remount → dd → chown/chmod → remount ro)은 단순해 재구현 권장.",
+      "license_note": "GPL-3.0",
+      "example": "f=/data/data/<pkg>/files/hosts; t=/system/etc/hosts\nif ! test -w $t; then\n  mp=$(cut -d' ' -f2 /proc/mounts | grep -x -e /system/etc -e /system -e / | tail -1)\n  mount -o rw,remount $mp\nfi\ndd if=$f of=$t && chown 0:0 $t && chmod 644 $t\nmount -o ro,remount $mp 2>/dev/null",
+      "test_method": "su -c 'head -3 /system/etc/hosts; getent hosts doubleclick.net' 또는 adb shell ping ad 도메인이 0.0.0.0/127.0.0.1로 해석되는지 확인",
+      "failure_modes": "remount 실패(dm-verity/EROFS), 공간 부족(NOT_ENOUGH_SPACE), 앱이 자체 DNS(DoH)·Private DNS 사용 시 우회, 대용량 hosts로 일부 기기 DNS 지연.",
+      "recovery": "앱에서 Disable(revert: localhost만 남김); 수동: su -c 'printf \"127.0.0.1 localhost\\n::1 localhost\\n\" > /system/etc/hosts' (Magisk systemless면 /data/adb/modules/hosts/system/etc/hosts), 또는 Magisk에서 hosts 모듈 제거 후 재부팅.",
+      "related": [
+        "adaway:systemless-hosts-magisk",
+        "adaway:hosts-source-update",
+        "adaway:vpn-dns-blocking"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "adaway:systemless-hosts-magisk",
+      "name_ko": "Magisk Systemless hosts 모듈 연계 (system 무수정 hosts)",
+      "name_en": "Systemless hosts via Magisk built-in hosts module",
+      "synonyms": [
+        "systemless hosts",
+        "시스템리스 호스트",
+        "Magisk hosts 모듈",
+        "system 파티션 수정 없이 hosts",
+        "magic mount hosts"
+      ],
+      "keywords": [
+        "Systemless hosts",
+        "/data/adb/modules/hosts",
+        "enable_systemless_magisk",
+        "magic mount",
+        "bind mount /system/etc/hosts"
+      ],
+      "category": "root-solution",
+      "vendors": [
+        "all"
+      ],
+      "description": "현재 AdAway는 자체 systemless 구현 대신 Magisk 앱 설정의 'Systemless hosts' 옵션을 켜도록 안내한다. Magisk가 /data/adb/modules/hosts/system/etc/hosts를 /system/etc/hosts 위에 마운트하면, 그 파일은 쓰기 가능하므로 adaway:root-hosts-write의 isWritable 검사가 통과해 remount 없이 dd로 갱신된다.",
+      "mechanism": "strings: enable_systemless_magisk / disable_systemless_magisk 안내 문구. Magisk(MagiskManager → Settings → Systemless hosts)가 modules/hosts 모듈 디렉터리와 기본 hosts를 생성 → 부팅 시 magic mount. AdAway RootModel.copyHostsFile → ShellUtils.isWritable('test -w /system/etc/hosts') 성공 → remount 생략, 'dd of=/system/etc/hosts'가 bind된 /data 쪽 파일에 기록.",
+      "approach": "magisk-module",
+      "alt_approaches": [
+        {
+          "approach": "kernelsu-module",
+          "how": "system/etc/hosts를 포함한 KSU/APatch 모듈(OverlayFS) 직접 생성",
+          "tradeoff": "모듈 제작 필요, 동일 원리"
+        },
+        {
+          "approach": "root-shell",
+          "how": "mount --bind /data/local/tmp/hosts /system/etc/hosts (부팅마다 service.sh)",
+          "tradeoff": "마운트 네임스페이스 분리 시 일부 앱에 미적용 가능"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/res/values/strings.xml",
+          "lines": "136-145",
+          "symbols": [
+            "enable_systemless_magisk",
+            "disable_systemless_magisk"
+          ],
+          "role": "user guidance (no own implementation)"
+        },
+        {
+          "path": "app/src/main/java/org/adaway/model/root/ShellUtils.java",
+          "lines": "63-73",
+          "symbols": [
+            "isWritable"
+          ],
+          "role": "skips remount when bind-mounted file is writable"
+        }
+      ],
+      "call_flow": "User enables Magisk Systemless hosts + reboot → AdAway apply → isWritable true → dd directly",
+      "android_apis": [
+        "Magisk module system"
+      ],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 26,
+      "android_max": null,
+      "android_notes": "Android 10+ system-as-root 기기에서 사실상 유일한 루트 hosts 방식. 과거 버전 AdAway의 자체 systemless(마운트 스크립트) 코드는 이 커밋에 없음.",
+      "vendor_notes": "Magisk 전용 옵션. KernelSU/APatch는 'systemless hosts' 대체 모듈 필요.",
+      "reuse": "reference-only",
+      "reuse_notes": "GPL-3.0; 코드라기보다 운영 패턴. 자체 모듈 구성은 Magisk 문서 참고.",
+      "license_note": "GPL-3.0",
+      "example": "# Magisk 모듈 구조(직접 구성 시)\n/data/adb/modules/hosts/module.prop\n/data/adb/modules/hosts/system/etc/hosts   # 실제 쓰기 대상\n# 재부팅 후\nsu -c 'test -w /system/etc/hosts && echo writable'",
+      "test_method": "su -c 'grep hosts /proc/mounts; ls -l /data/adb/modules/hosts/system/etc/hosts'",
+      "failure_modes": "재부팅 전 적용 안 됨; Zygisk DenyList/마운트 네임스페이스 분리로 숨김 대상 앱은 원본 hosts 사용; Magisk 제거 시 무효.",
+      "recovery": "Magisk에서 hosts 모듈 제거 또는 'touch /data/adb/modules/hosts/disable' 후 재부팅.",
+      "related": [
+        "adaway:root-hosts-write"
+      ],
+      "confidence": "medium"
+    },
+    {
+      "id": "adaway:vpn-dns-blocking",
+      "name_ko": "루트 없는 VpnService DNS 싱크홀 광고 차단",
+      "name_en": "Rootless ad blocking via local VpnService DNS proxy",
+      "synonyms": [
+        "비루트 광고차단",
+        "VPN 광고 차단",
+        "DNS 필터 VPN",
+        "DNS66 방식",
+        "no root adblock",
+        "local vpn dns sinkhole"
+      ],
+      "keywords": [
+        "VpnService.Builder",
+        "addDnsServer",
+        "addRoute /32",
+        "addDisallowedApplication",
+        "allowBypass",
+        "TEST-NET-1 192.0.2.0/24",
+        "2001:db8::/32",
+        "dnsjava Message",
+        "NEGATIVE_CACHE_SOA_RECORD",
+        "protect(DatagramSocket)",
+        "Os.poll"
+      ],
+      "category": "network",
+      "vendors": [
+        "all"
+      ],
+      "description": "시스템 DNS 서버마다 TEST-NET(192.0.2.x 등) 가짜 주소를 할당해 VPN 인터페이스에 DNS로 등록하고 그 /32만 라우팅해, DNS 패킷만 tun으로 들어오게 한다. 질의 도메인을 DB(host_entries)에서 조회해 BLOCKED면 SOA만 담은 NOERROR 빈 응답, REDIRECTED면 A/AAAA 레코드를 위조 응답, ALLOWED면 protect된 UDP 소켓으로 실제 DNS에 전달한다. 일반 트래픽은 VPN을 통과하지 않는다.",
+      "mechanism": "VpnBuilder.establish: DnsServerMapper.configureVpn(ConnectivityManager LinkProperties DNS → TEST_NET 서브넷 별칭; builder.addAddress, addDnsServer(alias), IPv4는 addRoute(alias,32)) → excludeApplicationsFromVpn(사용자/시스템 앱 addDisallowedApplication, 'allExceptBrowsers') → allowBypass, setBlocking(true), setMetered(false)(Q+), allowFamily v4/v6 → establish. VpnWorker.doOne: Os.poll(tun fd + DNS 소켓 fd들) → DnsPacketProxy.handleDnsRequest(pcap4j IpSelector로 UDP 파싱, dnsjava Message) → BLOCKED/REDIRECTED 응답을 IP/UDP 패킷으로 재구성해 tun에 write, ALLOWED는 forwardPacket(new DatagramSocket + vpnService.protect). DohPacketProxy는 DoH 업스트림 옵션. VpnWatchdog가 ping으로 tun 생존 확인, VpnConnectionMonitor가 네트워크 변경 시 재수립.",
+      "approach": "public-api",
+      "alt_approaches": [
+        {
+          "approach": "root-shell",
+          "how": "hosts 파일 교체(adaway:root-hosts-write) 또는 iptables DNAT로 53 포트를 로컬 DNS로",
+          "tradeoff": "VPN 슬롯 불필요, 루트 필요"
+        },
+        {
+          "approach": "other",
+          "how": "Android 9+ Private DNS에 차단형 DoT 서버",
+          "tradeoff": "사용자 목록 불가"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/org/adaway/vpn/worker/VpnBuilder.java",
+          "lines": "52-118",
+          "symbols": [
+            "establish",
+            "excludeApplicationsFromVpn"
+          ],
+          "role": "VPN interface setup"
+        },
+        {
+          "path": "app/src/main/java/org/adaway/vpn/dns/DnsServerMapper.java",
+          "lines": "38-97",
+          "symbols": [
+            "TEST_NET_ADDRESS_BLOCKS",
+            "configureVpn"
+          ],
+          "role": "fake DNS alias mapping"
+        },
+        {
+          "path": "app/src/main/java/org/adaway/vpn/dns/DnsPacketProxy.java",
+          "lines": "140-250",
+          "symbols": [
+            "handleDnsRequest",
+            "getHostEntry"
+          ],
+          "role": "block/redirect/forward decision"
+        },
+        {
+          "path": "app/src/main/java/org/adaway/vpn/worker/VpnWorker.java",
+          "lines": "198-330",
+          "symbols": [
+            "runVpn",
+            "doOne",
+            "forwardPacket"
+          ],
+          "role": "tun poll loop, protected upstream sockets"
+        },
+        {
+          "path": "app/src/main/java/org/adaway/vpn/VpnService.java",
+          "lines": "119-145",
+          "symbols": [
+            "onStartCommand",
+            "START_STICKY"
+          ],
+          "role": "service lifecycle"
+        }
+      ],
+      "call_flow": "HomeActivity VpnService.prepare → VpnServiceControls.start → VpnService.onStartCommand → VpnWorker.start → runVpn → VpnBuilder.establish → loop doOne → DnsPacketProxy.handleDnsRequest → queueDeviceWrite / forwardPacket",
+      "android_apis": [
+        "android.net.VpnService",
+        "VpnService.Builder",
+        "VpnService.protect",
+        "android.system.Os.poll",
+        "ConnectivityManager.getLinkProperties"
+      ],
+      "permissions": [
+        "android.permission.BIND_VPN_SERVICE",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.QUERY_ALL_PACKAGES",
+        "android.permission.INTERNET"
+      ],
+      "root_requirement": "none",
+      "android_min": 26,
+      "android_max": null,
+      "android_notes": "setMetered는 API 29+. Android 9+ Private DNS(DoT) 활성 시 853 직통으로 우회됨(사용자가 끄도록 안내). Always-on VPN과 결합 가능, 다른 VPN과 동시 사용 불가. 앱 내장 DoH/하드코딩 DNS도 우회.",
+      "vendor_notes": "일부 OEM 배터리 최적화가 VPN 서비스를 종료 → 배터리 최적화 제외 필요.",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0 (DNS66 계승). 'DNS 서버만 /32 라우팅' 기법은 재구현 쉬움; dnsjava(BSD)/pcap4j(MIT) 의존.",
+      "license_note": "GPL-3.0",
+      "example": "val b = Builder().addAddress(\"192.0.2.1\", 24)\nfor ((i, dns) in sysDns.withIndex()) {\n  val alias = \"192.0.2.${i + 2}\"\n  b.addDnsServer(alias); b.addRoute(alias, 32)   // only DNS enters tun\n}\nval tun = b.allowBypass().setBlocking(true).establish()\n// loop: read IP/UDP:53 → parse DNS → blocked? write NOERROR+SOA : forward via protect()ed socket",
+      "test_method": "VPN 켠 뒤 adb shell 'nslookup doubleclick.net' 또는 브라우저로 광고 도메인 접속; 'dumpsys connectivity | grep VPN'",
+      "failure_modes": "Private DNS/DoH 앱 우회, 네트워크 전환 시 DNS 매핑 갱신 지연, IPv6 전용 망에서 DNS 누락, 서비스 강제종료 시 인터넷은 정상(DNS만 원복).",
+      "recovery": "알림/앱에서 VPN 중지 또는 설정 > VPN에서 연결 해제; Always-on 설정 해제.",
+      "related": [
+        "adaway:root-hosts-write",
+        "adaway:allow-redirect-merge",
+        "pcapdroid:vpn-capture"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "adaway:hosts-source-update",
+      "name_ko": "hosts 소스 다운로드·파싱·주기적 업데이트 (If-Modified-Since/ETag)",
+      "name_en": "Hosts source download, parsing and periodic update",
+      "synonyms": [
+        "차단 목록 업데이트",
+        "hosts 소스 구독",
+        "blocklist update",
+        "StevenBlack hosts",
+        "광고 목록 자동 갱신"
+      ],
+      "keywords": [
+        "If-Modified-Since",
+        "ETag",
+        "Last-Modified",
+        "HOSTS_PARSER",
+        "PeriodicWorkRequest 6 HOURS",
+        "NetworkType.UNMETERED",
+        "OkHttp Cache",
+        "BOGUS_IPV4 0.0.0.0"
+      ],
+      "category": "network",
+      "vendors": [
+        "all"
+      ],
+      "description": "등록된 hosts 소스 URL(또는 GitHub/GitLab/Gist 커밋 API)을 OkHttp로 조건부 요청(If-Modified-Since/ETag)해 변경분만 받고, 정규식 '^\\s*([^#\\s]+)\\s+([^#\\s]+)'로 줄을 파싱해 127.0.0.1/0.0.0.0/::1은 BLOCKED, 그 외 IP는 리다이렉트 허용 소스일 때 REDIRECTED로 Room DB(hosts_lists)에 배치 삽입한다. WorkManager로 6시간 주기 자동 갱신(옵션: 비과금 네트워크만).",
+      "mechanism": "SourceModel.checkForUpdate(소스별 Last-Modified HEAD/GitHostsSource API → online date 비교) → retrieveHostsSources → downloadHostSource(OkHttp, 조건부 헤더, 304면 skip) → SourceLoader.parse: SourceReader 스레드 → 3개 HostListItemParser(parseHostListItem/parseAllowListItem) → ItemInserter(100개 배치) → syncHostEntries. SourceUpdateService.enable: PeriodicWorkRequest(HostsSourcesUpdateWorker, 6h, 네트워크 제약) → 업데이트 후 자동 apply 옵션.",
+      "approach": "public-api",
+      "alt_approaches": [
+        {
+          "approach": "other",
+          "how": "서버에서 미리 병합된 단일 hosts 다운로드",
+          "tradeoff": "클라이언트 단순, 커스터마이즈 제한"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/org/adaway/model/source/SourceModel.java",
+          "lines": "60-180",
+          "symbols": [
+            "IF_MODIFIED_SINCE_HEADER",
+            "checkForUpdate"
+          ],
+          "role": "update check"
+        },
+        {
+          "path": "app/src/main/java/org/adaway/model/source/SourceModel.java",
+          "lines": "304-440",
+          "symbols": [
+            "retrieveHostsSources",
+            "syncHostEntries"
+          ],
+          "role": "download + db sync"
+        },
+        {
+          "path": "app/src/main/java/org/adaway/model/source/SourceLoader.java",
+          "lines": "37-182",
+          "symbols": [
+            "HOSTS_PARSER",
+            "parse",
+            "parseHostListItem"
+          ],
+          "role": "multi-threaded parser"
+        },
+        {
+          "path": "app/src/main/java/org/adaway/model/source/SourceUpdateService.java",
+          "lines": "55-114",
+          "symbols": [
+            "enable",
+            "getWorkRequest",
+            "HostsSourcesUpdateWorker"
+          ],
+          "role": "periodic WorkManager job"
+        }
+      ],
+      "call_flow": "HostsSourcesUpdateWorker.doWork / UI → SourceModel.checkForUpdate → retrieveHostsSources → SourceLoader.parse → HostEntryDao.sync → AdBlockModel.apply (optional)",
+      "android_apis": [
+        "androidx.work.PeriodicWorkRequest",
+        "OkHttp",
+        "Room"
+      ],
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE"
+      ],
+      "root_requirement": "none",
+      "android_min": 26,
+      "android_max": null,
+      "android_notes": "WorkManager 주기 최소 15분; Doze 시 지연. 파싱 결과는 루트/VPN 방식 공통.",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0. 조건부 GET + 생산자/소비자 파서 구조 참고.",
+      "license_note": "GPL-3.0",
+      "example": "val re = Regex(\"^\\\\s*([^#\\\\s]+)\\\\s+([^#\\\\s]+).*$\")\nreader.lineSequence().mapNotNull { re.matchEntire(it) }.forEach { m ->\n  val (ip, host) = m.destructured\n  if (ip in setOf(\"0.0.0.0\",\"127.0.0.1\",\"::1\") && host != \"localhost\") dao.insertBlocked(host)\n}",
+      "test_method": "소스 추가 후 업데이트 → 앱 내 'Lists'에서 항목 수 확인; adb shell dumpsys jobscheduler | grep adaway",
+      "failure_modes": "대형 목록(수백만 줄)으로 메모리/시간 증가, 소스 서버 Last-Modified 미제공 시 매번 다운로드, 잘못된 목록이 필수 도메인 차단.",
+      "recovery": "소스 비활성화 후 재적용, 또는 허용 목록 추가(adaway:allow-redirect-merge).",
+      "related": [
+        "adaway:allow-redirect-merge",
+        "adaway:root-hosts-write",
+        "adaway:vpn-dns-blocking"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "adaway:allow-redirect-merge",
+      "name_ko": "차단/허용(와일드카드)/리다이렉트 목록 병합",
+      "name_en": "Merge blocked, allowed (wildcard) and redirected host lists",
+      "synonyms": [
+        "화이트리스트 와일드카드",
+        "허용 목록",
+        "도메인 리다이렉트",
+        "allowlist wildcard",
+        "hosts redirect custom ip"
+      ],
+      "keywords": [
+        "host_entries",
+        "hosts_lists",
+        "LIKE :hostPattern",
+        "ANY_CHAR_PATTERN",
+        "REDIRECTED",
+        "importBlocked",
+        "allowHost"
+      ],
+      "category": "network",
+      "vendors": [
+        "all"
+      ],
+      "description": "Room DB에서 활성 BLOCKED 항목을 host_entries로 복사한 뒤, 허용 목록의 '*'/'?'를 SQL LIKE의 '%'/'_'로 바꿔 일치 항목을 삭제하고, 리다이렉트 항목을 REPLACE 삽입해 최종 결정 테이블을 만든다. 루트 hosts 생성과 VPN DNS 조회가 모두 이 테이블을 사용한다.",
+      "mechanism": "HostEntryDao.sync(): clear → importBlocked(INSERT SELECT DISTINCT ... type=0 enabled=1) → getEnabledAllowedHosts → 와일드카드 치환 → allowHost(DELETE WHERE host LIKE) → getEnabledRedirectedHosts(source_id DESC 우선) → redirectHost(@Insert REPLACE). VPN은 getTypeOfHost/getEntry로 조회(기본 ALLOWED).",
+      "approach": "public-api",
+      "alt_approaches": [],
+      "code": [
+        {
+          "path": "app/src/main/java/org/adaway/db/dao/HostEntryDao.java",
+          "lines": "28-80",
+          "symbols": [
+            "importBlocked",
+            "allowHost",
+            "sync"
+          ],
+          "role": "merge logic"
+        }
+      ],
+      "call_flow": "SourceModel.syncHostEntries → HostEntryDao.sync → RootModel.writeHosts / VpnModel.getEntry",
+      "android_apis": [
+        "Room"
+      ],
+      "permissions": [],
+      "root_requirement": "none",
+      "android_min": 26,
+      "android_max": null,
+      "android_notes": "",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0; SQL 패턴은 간단히 재구현 가능.",
+      "license_note": "GPL-3.0",
+      "example": "DELETE FROM entries;\nINSERT INTO entries SELECT DISTINCT host,type,redir FROM lists WHERE type=0 AND enabled=1;\n-- allow '*.example.com' -> '%.example.com'\nDELETE FROM entries WHERE host LIKE '%.example.com';\nINSERT OR REPLACE INTO entries VALUES('tracker.x','2','10.0.0.5');",
+      "test_method": "허용 목록에 '*.example.com' 추가 후 적용 → hosts 파일/VPN 질의에서 제외 확인",
+      "failure_modes": "LIKE는 '_' 문자 포함 도메인에서 과매칭 가능; 대량 목록에서 sync 시간 증가.",
+      "recovery": "허용/리다이렉트 항목 비활성화 후 재적용.",
+      "related": [
+        "adaway:hosts-source-update"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "adaway:root-dns-log-tcpdump",
+      "name_ko": "번들 tcpdump로 DNS 질의 기록 (루트)",
+      "name_en": "DNS request logging with bundled tcpdump (root)",
+      "synonyms": [
+        "DNS 로그",
+        "광고 도메인 찾기",
+        "tcpdump 안드로이드",
+        "dns query log root",
+        "차단할 도메인 확인"
+      ],
+      "keywords": [
+        "libtcpdump_exec.so",
+        "-i any -p -l -v -t -s 512",
+        "udp dst port 53",
+        "dns_log.txt",
+        "nativeLibraryDir",
+        "LD_LIBRARY_PATH",
+        "killall"
+      ],
+      "category": "network",
+      "vendors": [
+        "all"
+      ],
+      "description": "앱 nativeLibraryDir에 lib*_exec.so 이름으로 포함한 tcpdump를 루트로 백그라운드 실행해 모든 인터페이스의 UDP 53 질의를 캐시 디렉터리 로그 파일에 기록하고, 정규식으로 A?/AAAA? 질의 호스트명을 추출해 사용자가 차단/허용 목록에 추가하게 한다.",
+      "mechanism": "TcpdumpUtils.startTcpdump → ShellUtils.runBundledExecutable: 'LD_LIBRARY_PATH=<nativeLibDir> <nativeLibDir>/libtcpdump_exec.so -i any -p -l -v -t -s 512 \\'udp dst port 53\\' >> <cache>/dns_log.txt 2>&1 &' (libsu) → getLogs: TCPDUMP_HOSTNAME_REGEX '(?:A\\?|AAAA\\?)\\s(\\S+)\\.\\s' → stop: killall libtcpdump_exec.so. 실행 여부: 'ps -A | grep'.",
+      "approach": "root-shell",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "VPN 모드에서 DnsPacketProxy가 질의를 직접 기록",
+          "tradeoff": "루트 불필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/org/adaway/model/root/TcpdumpUtils.java",
+          "lines": "47-110",
+          "symbols": [
+            "TCPDUMP_HOSTNAME_REGEX",
+            "startTcpdump",
+            "stopTcpdump"
+          ],
+          "role": "tcpdump control"
+        },
+        {
+          "path": "app/src/main/java/org/adaway/model/root/ShellUtils.java",
+          "lines": "20-46",
+          "symbols": [
+            "runBundledExecutable",
+            "killBundledExecutable",
+            "isBundledExecutableRunning"
+          ],
+          "role": "run binaries from nativeLibraryDir"
+        }
+      ],
+      "call_flow": "LogViewModel/RootModel.setRecordingLogs → TcpdumpUtils.startTcpdump → runBundledExecutable → getLogs parse",
+      "android_apis": [
+        "ApplicationInfo.nativeLibraryDir",
+        "libsu"
+      ],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 26,
+      "android_max": null,
+      "android_notes": "Android 10+ W^X: 앱 데이터 디렉터리 실행 금지 → 실행 파일을 jniLibs에 lib*.so로 넣어 nativeLibraryDir(extractNativeLibs=true)에서 실행하는 기법. Private DNS/DoH 트래픽은 53이 아니라 기록 안 됨.",
+      "vendor_notes": "SELinux enforcing 커널에서도 su 컨텍스트로 동작; 일부 커널 AF_PACKET 제한 시 실패.",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0(앱), tcpdump 자체는 BSD. 'lib<name>_exec.so' 번들 실행 기법은 널리 재사용 가능.",
+      "license_note": "GPL-3.0",
+      "example": "d=$(dumpsys package <pkg> | grep nativeLibraryDir | cut -d= -f2)\nsu -c \"LD_LIBRARY_PATH=$d $d/libtcpdump_exec.so -i any -l -v -t -s 512 'udp dst port 53' >> /data/local/tmp/dns.txt 2>&1 &\"\ngrep -oE '(A|AAAA)\\? [^ ]+' /data/local/tmp/dns.txt | sort -u",
+      "test_method": "로그 기록 켜고 브라우징 → 앱 DNS 로그 화면 또는 su -c 'tail <cache>/dns_log.txt'",
+      "failure_modes": "tcpdump 프로세스가 앱 종료 후에도 남음(배터리), 로그 파일 무한 증가.",
+      "recovery": "su -c 'killall libtcpdump_exec.so'; 앱 캐시 삭제.",
+      "related": [
+        "adaway:root-hosts-write"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "adaway:local-webserver",
+      "name_ko": "차단 도메인용 로컬 HTTP/HTTPS 웹서버 (빈 페이지 응답)",
+      "name_en": "Local web server answering blocked domains on 127.0.0.1:80/443",
+      "synonyms": [
+        "광고 자리 빈 페이지",
+        "로컬 웹서버",
+        "blocked host placeholder",
+        "localhost 443"
+      ],
+      "keywords": [
+        "mongoose",
+        "mg_http_listen",
+        "http://localhost:80",
+        "https://localhost:443",
+        "localhost-2410.crt",
+        "--resources",
+        "--icon"
+      ],
+      "category": "network",
+      "vendors": [
+        "all"
+      ],
+      "description": "hosts가 127.0.0.1로 돌린 광고 요청이 연결 거부로 지연되는 것을 막기 위해 mongoose 기반 네이티브 웹서버를 루트로 80/443에 띄워 빈/아이콘 응답을 준다. HTTPS는 사용자 설치 CA 인증서(localhost) 필요.",
+      "mechanism": "WebServerUtils.startWebServer: assets 리소스를 files/webserver로 풀고 runBundledExecutable('webserver', '--resources <path> [--icon]') → webserver.c main: mg_http_listen(HTTP_URL localhost:80), mg_http_listen(HTTPS_URL localhost:443, TLS cert) → 상태 확인은 OkHttp로 https://localhost/internal-test 요청. 1024 미만 포트 바인딩 때문에 루트 필요.",
+      "approach": "native",
+      "alt_approaches": [
+        {
+          "approach": "other",
+          "how": "0.0.0.0으로 리다이렉트(즉시 실패)",
+          "tradeoff": "웹서버 불필요, 일부 앱 타임아웃"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/org/adaway/util/WebServerUtils.java",
+          "lines": "62-110",
+          "symbols": [
+            "startWebServer",
+            "stopWebServer",
+            "isWebServerRunning"
+          ],
+          "role": "start/stop/probe"
+        },
+        {
+          "path": "webserver/jni/webserver.c",
+          "lines": "12-160",
+          "symbols": [
+            "HTTP_URL",
+            "HTTPS_URL",
+            "mg_http_listen"
+          ],
+          "role": "native mongoose server"
+        }
+      ],
+      "call_flow": "Prefs web server enable / RootModel.syncPreferences → WebServerUtils.startWebServer → libwebserver_exec.so (root)",
+      "android_apis": [
+        "NDK",
+        "libsu"
+      ],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 26,
+      "android_max": null,
+      "android_notes": "HTTPS 응답은 사용자 CA 신뢰가 필요하지만 Android 7+ 앱은 기본적으로 사용자 CA를 신뢰하지 않음 → 대부분 브라우저 외 효과 제한.",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0(앱), mongoose는 GPL-2.0/상용 듀얼 라이선스.",
+      "license_note": "GPL-3.0 (mongoose: GPL-2.0 or commercial)",
+      "example": "su -c \"$LIBDIR/libwebserver_exec.so --resources /data/data/<pkg>/files/webserver > /dev/null 2>&1 &\"\ncurl -k https://localhost/internal-test",
+      "test_method": "su -c 'netstat -tlnp | grep -E \":80|:443\"'; 브라우저에서 http://localhost",
+      "failure_modes": "80/443 포트 점유 충돌, 프로세스 잔존.",
+      "recovery": "su -c 'killall libwebserver_exec.so'; 설정에서 웹서버 끄기.",
+      "related": [
+        "adaway:root-hosts-write",
+        "adaway:root-dns-log-tcpdump"
+      ],
+      "confidence": "medium"
+    }
+  ]
+}

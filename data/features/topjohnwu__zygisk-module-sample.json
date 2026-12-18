@@ -1,0 +1,103 @@
+{
+  "project": "topjohnwu/zygisk-module-sample",
+  "commit": "8ce26128f81baaed0b969aaf7f52f886b61af4ab",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:root-domain",
+  "project_summary": {
+    "features_summary": "공식 Zygisk 모듈 템플릿: Zygisk API v5 헤더(zygisk.hpp), 예제 모듈(preAppSpecialize, companion 프로세스), ndk-build 설정(STL 없음/번들 libcxx) / official Zygisk module template with API v5 header, example module with companion, ndk-build setup",
+    "android_versions": {"min_api": 26, "target_api": 37, "notes": "module/build.gradle.kts minSdk 26, compileSdk 37; Application.mk APP_PLATFORM android-21. API v5 requires Magisk 27000+."},
+    "devices_roms": "any device running Magisk Zygisk (or ZygiskNext/ReZygisk on KernelSU/APatch)",
+    "root_requirement": "root",
+    "permissions": [],
+    "dependencies": ["NDK r21+", "libcxx submodule"],
+    "buildability": "ndk-build in module/ (or Android Studio); not built here",
+    "code_quality": 5,
+    "security_risk": "Template only; code runs inside zygote and every app process.",
+    "reuse_value": 5,
+    "alternatives": ["LSPosed (Java hooking on top of Zygisk)", "Dr-TSNG/ZygiskNext (Zygisk for KernelSU/APatch)"],
+    "key_paths": {
+      "API header": "module/jni/zygisk.hpp",
+      "example": "module/jni/example.cpp",
+      "build": "module/jni/Android.mk, module/jni/Application.mk"
+    }
+  },
+  "features": [
+    {
+      "id": "zygisk:module-skeleton",
+      "name_ko": "Zygisk 모듈 기본 골격(ModuleBase, preAppSpecialize/postAppSpecialize, 프로세스 필터, dlclose)",
+      "name_en": "Zygisk module skeleton (ModuleBase, pre/postAppSpecialize, process filtering, self-dlclose)",
+      "synonyms": ["zygisk 모듈 만들기", "앱 프로세스에 코드 주입", "preAppSpecialize 예제", "특정 앱만 후킹", "zygisk 템플릿", "zygisk.hpp"],
+      "keywords": ["ModuleBase", "onLoad", "preAppSpecialize", "postAppSpecialize", "preServerSpecialize", "AppSpecializeArgs", "nice_name", "REGISTER_ZYGISK_MODULE", "DLCLOSE_MODULE_LIBRARY", "ZYGISK_API_VERSION"],
+      "category": "module-dev",
+      "vendors": ["all"],
+      "description": "zygisk::ModuleBase를 상속해 onLoad(api, env)에서 Api/JNIEnv를 저장하고, preAppSpecialize(args)에서 args->nice_name(프로세스 이름)이나 uid로 대상 앱을 판별한다. 대상이 아니면 setOption(DLCLOSE_MODULE_LIBRARY)로 특수화 후 라이브러리를 언로드해 흔적을 남기지 않는다. system_server는 preServerSpecialize로 처리한다. REGISTER_ZYGISK_MODULE 매크로가 진입점 zygisk_module_entry를 만든다.",
+      "mechanism": "Zygisk가 memfd에서 .so를 dlopen -> zygisk_module_entry(api_table, env) -> 모듈 인스턴스 onLoad -> fork 직후 preAppSpecialize(아직 zygote 권한, args 수정 가능) -> 특수화 -> postAppSpecialize(앱 권한/SELinux 컨텍스트) -> DLCLOSE 옵션 시 dlclose.",
+      "approach": "zygisk",
+      "alt_approaches": [
+        {"approach": "xposed", "how": "LSPosed 모듈(Java)", "tradeoff": "Java 메서드 훅은 쉽지만 LSPosed 필요"},
+        {"approach": "magisk-module", "how": "파일 교체/프로퍼티 변경", "tradeoff": "프로세스 내부 동작은 못 바꿈"}
+      ],
+      "code": [
+        {"path": "module/jni/zygisk.hpp", "lines": "100-180", "symbols": ["ModuleBase", "onLoad", "preAppSpecialize", "postAppSpecialize", "AppSpecializeArgs", "ServerSpecializeArgs"], "role": "API surface"},
+        {"path": "module/jni/zygisk.hpp", "lines": "182-205", "symbols": ["Option", "DLCLOSE_MODULE_LIBRARY", "FORCE_DENYLIST_UNMOUNT", "StateFlag", "PROCESS_ON_DENYLIST"], "role": "options and state flags"},
+        {"path": "module/jni/zygisk.hpp", "lines": "286-310", "symbols": ["REGISTER_ZYGISK_MODULE"], "role": "entry point macro"},
+        {"path": "module/jni/example.cpp", "lines": "27-62", "symbols": ["MyModule", "preAppSpecialize", "preServerSpecialize", "preSpecialize"], "role": "example module"},
+        {"path": "module/jni/Application.mk", "lines": "1-4", "symbols": ["APP_STL"], "role": "no NDK STL, hidden visibility, no exceptions/RTTI"}
+      ],
+      "call_flow": "zygote fork -> Zygisk run_modules_pre -> zygisk_module_entry -> MyModule::onLoad -> preAppSpecialize -> (setOption DLCLOSE) -> postAppSpecialize -> dlclose",
+      "android_apis": ["JNI", "android_dlopen_ext"],
+      "permissions": ["root (Zygisk)"],
+      "root_requirement": "root",
+      "android_min": 26,
+      "android_max": null,
+      "android_notes": "Output must be placed as $MODPATH/zygisk/<abi>.so (arm64-v8a.so, armeabi-v7a.so, x86.so, x86_64.so).",
+      "vendor_notes": "",
+      "reuse": "copy",
+      "reuse_notes": "0BSD: copy header and template freely, no attribution needed. Do not fork; use as template.",
+      "license_note": "0BSD",
+      "example": "class Mod : public zygisk::ModuleBase {\n  zygisk::Api *api; JNIEnv *env;\n  void onLoad(zygisk::Api *a, JNIEnv *e) override { api = a; env = e; }\n  void preAppSpecialize(zygisk::AppSpecializeArgs *args) override {\n    const char *n = env->GetStringUTFChars(args->nice_name, nullptr);\n    bool target = n && strcmp(n, \"com.target.app\") == 0;\n    env->ReleaseStringUTFChars(args->nice_name, n);\n    if (!target) api->setOption(zygisk::Option::DLCLOSE_MODULE_LIBRARY);\n  }\n};\nREGISTER_ZYGISK_MODULE(Mod)",
+      "test_method": "adb logcat -s MyModule after installing module zip with zygisk/<abi>.so and enabling Zygisk",
+      "failure_modes": "Using NDK STL causes symbol conflicts in zygote; crashing in preAppSpecialize crashes zygote (Magisk rolls back after repeated crashes); module marked zygisk/unloaded when API incompatible",
+      "recovery": "Magisk safe mode (volume-down) disables Zygisk; touch /data/adb/modules/<id>/disable",
+      "related": ["magisk:zygisk-loader", "zygisk:companion-and-hooks"],
+      "confidence": "high"
+    },
+    {
+      "id": "zygisk:companion-and-hooks",
+      "name_ko": "Zygisk companion 루트 프로세스와 JNI/PLT 훅 API",
+      "name_en": "Zygisk root companion process and JNI/PLT hook APIs",
+      "synonyms": ["zygisk companion", "앱 프로세스에서 루트 작업", "connectCompanion", "PLT 훅", "JNI 네이티브 메서드 교체", "모듈 디렉터리 fd"],
+      "keywords": ["connectCompanion", "REGISTER_ZYGISK_COMPANION", "companion_handler", "getModuleDir", "getFlags", "exemptFd", "hookJniNativeMethods", "pltHookRegister", "pltHookCommit", "PROCESS_GRANTED_ROOT"],
+      "category": "module-dev",
+      "vendors": ["all"],
+      "description": "앱 프로세스는 특수화 후 권한이 없으므로, preAppSpecialize에서 api->connectCompanion()으로 루트 데몬(zygiskd) 안의 companion_handler와 소켓을 열어 루트 권한 작업(파일 읽기, 설정 조회)을 요청한다. getModuleDir()은 모듈 디렉터리 fd, getFlags()는 PROCESS_GRANTED_ROOT/PROCESS_ON_DENYLIST, exemptFd()는 fd 유지, hookJniNativeMethods/pltHookRegister+pltHookCommit은 JNI/네이티브 함수 훅을 제공한다.",
+      "mechanism": "connectCompanion은 magiskd(zygiskd)에 연결해 모듈 인덱스를 보내고, 데몬은 해당 모듈 라이브러리의 zygisk_companion_entry를 별도 루트 프로세스에서 실행해 소켓 fd로 handler(fd)를 호출. pltHookRegister는 (dev, inode, symbol) 기준으로 로드된 ELF의 PLT 항목을 교체 예약하고 pltHookCommit에서 일괄 적용.",
+      "approach": "zygisk",
+      "alt_approaches": [
+        {"approach": "root-shell", "how": "앱 프로세스에서 su 실행", "tradeoff": "대상 앱에 루트 권한 필요, 탐지 쉬움"}
+      ],
+      "code": [
+        {"path": "module/jni/zygisk.hpp", "lines": "220-285", "symbols": ["connectCompanion", "getModuleDir", "setOption", "getFlags", "exemptFd", "hookJniNativeMethods", "pltHookRegister", "pltHookCommit"], "role": "Api methods"},
+        {"path": "module/jni/zygisk.hpp", "lines": "303-312", "symbols": ["REGISTER_ZYGISK_COMPANION"], "role": "companion entry macro"},
+        {"path": "module/jni/example.cpp", "lines": "50-79", "symbols": ["preSpecialize", "companion_handler", "connectCompanion"], "role": "companion round-trip example"}
+      ],
+      "call_flow": "preAppSpecialize -> api->connectCompanion() -> zygiskd -> zygisk_companion_entry -> companion_handler(fd) -> write result -> app reads fd",
+      "android_apis": ["unix sockets", "ELF PLT"],
+      "permissions": ["root (Zygisk)"],
+      "root_requirement": "root",
+      "android_min": 26,
+      "android_max": null,
+      "android_notes": "Companion must be used in pre*Specialize (before privileges drop). Close the fd; companion runs as root in u:r:magisk:s0 (Magisk) or the implementation's domain.",
+      "vendor_notes": "",
+      "reuse": "copy",
+      "reuse_notes": "0BSD.",
+      "license_note": "0BSD",
+      "example": "static void companion(int fd) {           // runs as root\n  char buf[256] = {0};\n  int c = open(\"/data/adb/modules/mymod/target\", O_RDONLY);\n  int n = c >= 0 ? read(c, buf, sizeof(buf) - 1) : 0; if (c >= 0) close(c);\n  write(fd, &n, sizeof(n)); write(fd, buf, n);\n}\nREGISTER_ZYGISK_COMPANION(companion)\n// in preAppSpecialize: int fd = api->connectCompanion(); read size+data; close(fd);",
+      "test_method": "logcat shows 'companion r=[...]' and matching 'process=[...] r=[...]' lines from example",
+      "failure_modes": "Blocking companion stalls app startup; leaking fds into app process (use exemptFd only when needed)",
+      "recovery": "Disable module",
+      "related": ["zygisk:module-skeleton", "magisk:zygisk-loader"],
+      "confidence": "high"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "slug": "tananaev/rootless-logcat",
+  "url": "https://github.com/tananaev/rootless-logcat",
+  "description": "Android Logcat app without Root",
+  "language": "Kotlin",
+  "license": "Apache-2.0",
+  "license_class": "permissive",
+  "stars": 251,
+  "forks": 57,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-09-01T12:37:23Z",
+  "latest_release": "v2.4",
+  "latest_release_at": "2026-05-17T18:21:12Z",
+  "topics": [
+    "android",
+    "java",
+    "adb"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "terminal-shell"
+  ],
+  "score": 14.0,
+  "tier": "curated",
+  "via": [
+    "fdroid",
+    "search:root android app in:description language:kotlin"
+  ],
+  "xposed_package": null,
+  "fdroid_id": "com.tananaev.logcat",
+  "default_branch": "master",
+  "remote_head": "0fc0a320b4766f1a1de93de786e4e2f6a7fd09ec",
+  "aliases": [],
+  "android_versions": null,
+  "code_quality": null,
+  "root_requirement": null,
+  "security_risk": null,
+  "reuse_value": null,
+  "key_paths": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "analyzed_commit": null,
+  "permissions": null,
+  "buildability": null,
+  "notes": null,
+  "dependencies": null,
+  "analysis_status": null,
+  "refreshed_at": "2026-12-18T01:57:53Z"
+}

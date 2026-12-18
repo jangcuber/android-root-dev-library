@@ -1,0 +1,1384 @@
+{
+  "summary": {
+    "at": "2026-12-18T02:16:42Z",
+    "queries": 69,
+    "hit@1": 0.899,
+    "hit@5": 1.0,
+    "project_hit@5": 1.0,
+    "mrr": 0.943,
+    "known_gaps": [],
+    "probes": 0
+  },
+  "sets": {
+    "own": {
+      "summary": {
+        "at": "2026-12-18T02:16:42Z",
+        "queries": 69,
+        "hit@1": 0.899,
+        "hit@5": 1.0,
+        "project_hit@5": 1.0,
+        "mrr": 0.943,
+        "known_gaps": [],
+        "probes": 0
+      },
+      "rows": [
+        {
+          "id": "Q001",
+          "query": "볼륨 버튼 길게 누르면 손전등 켜기",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "lineagefwb:torch-longpress-power",
+            "gravitybox:power-longpress-torch",
+            "pixelxpert:screen-off-key-actions",
+            "keymapper:trigger-state-machine",
+            "gravitybox:volume-key-wake-and-skip-track"
+          ]
+        },
+        {
+          "id": "Q002",
+          "query": "화면 꺼진 상태에서 볼륨키 길게 눌러 다음 곡",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "lineagesdk:volbtn-music-skip",
+            "pixelxpert:screen-off-key-actions",
+            "gravitybox:volume-key-wake-and-skip-track",
+            "firefdskit:volume-key-skip-track",
+            "aosp-fwb:volume-key-media-routing"
+          ]
+        },
+        {
+          "id": "Q003",
+          "query": "루트 없이 볼륨 버튼 리매핑 접근성 서비스",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "keymapper:a11y-key-event-capture",
+            "keymapper:key-passthrough-imitate",
+            "keymapper:ime-key-relay",
+            "keymapper:constraints",
+            "keymapper:floating-button-trigger"
+          ]
+        },
+        {
+          "id": "Q004",
+          "query": "screen off key remap without xposed using evdev",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "keymapper:evdev-grab-screen-off",
+            "keymapper:key-event-injection",
+            "keymapper:constraints",
+            "aosp-fwb:pwm-intercept-key-before-queueing",
+            "keymapper:key-passthrough-imitate"
+          ]
+        },
+        {
+          "id": "Q005",
+          "query": "long press double press trigger state machine",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "keymapper:trigger-state-machine",
+            "lineagefwb:hw-key-custom-actions",
+            "aosp-fwb:doze-aod-state-machine",
+            "lineagesdk:volbtn-music-skip",
+            "lawnchair:home-gesture-actions"
+          ]
+        },
+        {
+          "id": "Q006",
+          "query": "input keyevent injection via shizuku",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "keymapper:key-event-injection",
+            "taptap:shizuku-privileged-actions",
+            "autotask:privileged-input-injection",
+            "autotask:shizuku-uiautomation",
+            "keymapper:ime-key-relay"
+          ]
+        },
+        {
+          "id": "Q007",
+          "query": "상태바 시계 초 단위 표시",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "aosp-fwb:statusbar-clock-seconds",
+            "hyperceiler:statusbar-clock-seconds-format",
+            "pixelxpert:statusbar-clock-seconds-format",
+            "oneuix:statusbar-clock-seconds-format",
+            "suit2:clock-seconds-battery-percent"
+          ]
+        },
+        {
+          "id": "Q008",
+          "query": "삼성 원유아이 상태바 시계 초 표시",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "oneuix:statusbar-clock-seconds-format",
+            "firefdskit:statusbar-clock-seconds-date",
+            "oneuix:realtime-network-speed",
+            "gravitybox:statusbar-clock-customization",
+            "aosp-fwb:statusbar-clock-seconds"
+          ]
+        },
+        {
+          "id": "Q009",
+          "query": "하이퍼OS 상태바 시계 초",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "hyperceiler:statusbar-clock-seconds-format",
+            "gravitybox:statusbar-clock-customization",
+            "aosp-fwb:statusbar-clock-seconds",
+            "pixelxpert:statusbar-clock-seconds-format",
+            "suit2:clock-seconds-battery-percent"
+          ]
+        },
+        {
+          "id": "Q010",
+          "query": "상태바 더블탭으로 화면 끄기",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "oneuix:statusbar-double-tap-sleep",
+            "pixelxpert:double-tap-sleep-wake-gestures",
+            "aosp-fwb:statusbar-double-tap-sleep",
+            "firefdskit:shade-double-tap-sleep",
+            "gravitybox:statusbar-double-tap-sleep"
+          ]
+        },
+        {
+          "id": "Q011",
+          "query": "네트워크 속도 표시 상태바",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "pixelxpert:network-traffic-indicator",
+            "oneuix:realtime-network-speed",
+            "lineagesdk:network-traffic-indicator",
+            "gravitybox:network-traffic-meter",
+            "lineageparts:statusbar-settings-ui"
+          ]
+        },
+        {
+          "id": "Q012",
+          "query": "상태바 아이콘 숨기기 icon_blacklist",
+          "rank": 2,
+          "project_rank": 1,
+          "top": [
+            "firefdskit:hide-statusbar-icon-system",
+            "aosp-fwb:statusbar-icon-hide-list",
+            "suit2:statusbar-icon-blacklist",
+            "lawnchair:quickstep-recents-integration",
+            "lineageparts:statusbar-settings-ui"
+          ]
+        },
+        {
+          "id": "Q013",
+          "query": "빠른 설정 타일 만들기 TileService",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "aosp-fwb:tileservice-lifecycle",
+            "hail:qs-tile",
+            "gravitybox:custom-qs-tiles-customtile-hijack",
+            "pixelxpert:volume-qs-tile",
+            "bit:require-unlock-and-long-press"
+          ]
+        },
+        {
+          "id": "Q014",
+          "query": "와이파이 토글 타일 시즈쿠",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "bit:wifi-toggle-svc",
+            "gravitybox:custom-qs-tiles-customtile-hijack",
+            "suit2:night-display-tile",
+            "bit:airplane-nfc-bluetooth-toggle",
+            "aosp-fwb:tileservice-lifecycle"
+          ]
+        },
+        {
+          "id": "Q015",
+          "query": "모바일 데이터 켜고 끄기 루트 shizuku",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "bit:mobile-data-toggle-svc",
+            "firefdskit:mobile-data-icon-style",
+            "afwall:interface-routing",
+            "bit:internet-cycle-tile",
+            "materialfiles:root-remote-file-service"
+          ]
+        },
+        {
+          "id": "Q016",
+          "query": "QS panel rows columns grid",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "aosp-fwb:qs-grid-config-resources",
+            "pixelxpert:qs-tile-grid-rows-columns",
+            "iconify:qs-grid-rows-columns",
+            "gravitybox:qs-columns-and-quick-pulldown",
+            "gravitybox:custom-qs-tiles-customtile-hijack"
+          ]
+        },
+        {
+          "id": "Q017",
+          "query": "배터리 충전 제한 80%",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "lineagesdk:charging-control",
+            "acc:pause-resume-daemon",
+            "bcl:charge-limit-service",
+            "acc:charging-voltage-limit",
+            "smartpack:kernel-charging-control"
+          ]
+        },
+        {
+          "id": "Q018",
+          "query": "charging switch sysfs autodetect",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "acc:charging-switch-database",
+            "acc:charging-switch-autodetect",
+            "acc:charging-current-limit",
+            "acc:charging-voltage-limit",
+            "bcl:charge-limit-service"
+          ]
+        },
+        {
+          "id": "Q019",
+          "query": "배터리 온도 높으면 충전 중지",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "acc:temperature-cooldown",
+            "hyperceiler:statusbar-battery-detail-indicator",
+            "lineagesdk:charging-control",
+            "bcl:charge-limit-service",
+            "acc:pause-resume-daemon"
+          ]
+        },
+        {
+          "id": "Q020",
+          "query": "CPU 거버너 변경 부팅 시 적용",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "smartpack:apply-on-boot",
+            "smartpack:cpu-freq-governor",
+            "suit2:icon-blacklist-boot-reapply",
+            "iconify:fabricated-overlay-cmd",
+            "kernelsu:soft-reboot-late-load"
+          ]
+        },
+        {
+          "id": "Q021",
+          "query": "zram swap 설정",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "smartpack:vm-zram",
+            "lineageparts:button-settings-ui",
+            "lineagesdk:settings-keys-catalog",
+            "suit2:settings-writer-fallback-chain",
+            "suit2:exported-settings-receiver"
+          ]
+        },
+        {
+          "id": "Q022",
+          "query": "touch boost userspace performance",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "uperf:touch-hint-state-machine",
+            "smartpack:cpu-input-boost",
+            "uperf:disable-vendor-boost",
+            "uperf:context-aware-thread-sched",
+            "smartpack:cpu-freq-governor"
+          ]
+        },
+        {
+          "id": "Q023",
+          "query": "앱별 다크모드 강제",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "darq:per-app-force-dark-sysprop",
+            "darq:xposed-force-dark-hooks",
+            "appsettings:per-app-orientation",
+            "darq:oxygenos-force-dark-secure-keys",
+            "crdroid:cutout-force-fullscreen"
+          ]
+        },
+        {
+          "id": "Q024",
+          "query": "현재 실행중인 앱 감지 foreground app",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "darq:foreground-app-process-observer",
+            "colorblendr:systemui-restart-reapply",
+            "keymapper:constraints",
+            "lxservice:binder-delivery-activation",
+            "vector:module-service-injection-scope-request"
+          ]
+        },
+        {
+          "id": "Q025",
+          "query": "후면 두번 탭 제스처",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "taptap:tflite-backtap-detection",
+            "gravitybox:statusbar-double-tap-sleep",
+            "hyperceiler:home-double-tap-global-actions",
+            "pixelxpert:double-tap-sleep-wake-gestures",
+            "lawnchair:home-gesture-actions"
+          ]
+        },
+        {
+          "id": "Q026",
+          "query": "잠금화면 위젯 표시",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "lsw:accessibility-overlay-on-keyguard",
+            "lsw:widget-click-unlock-interception",
+            "lsw:systemui-state-detection-a11y",
+            "gravitybox:lockscreen-quick-unlock-pin-scramble",
+            "aosp-fwb:keyguard-lock-timeout"
+          ]
+        },
+        {
+          "id": "Q027",
+          "query": "플로팅 창 freeform 앱 실행",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "taskbar:freeform-launch-bounds",
+            "taskbar:overlay-taskbar-window",
+            "taskbar:enable-freeform-settings",
+            "autotask:a11y-event-triggers",
+            "autotask:floating-inspector"
+          ]
+        },
+        {
+          "id": "Q028",
+          "query": "third party launcher recents provider",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "qswitch:recents-provider-rro",
+            "lsw:appwidget-bind-permission",
+            "pixelxpert:launcher-corner-swipe-actions",
+            "lawnchair:quickstep-recents-integration",
+            "darq:foreground-app-process-observer"
+          ]
+        },
+        {
+          "id": "Q029",
+          "query": "앱 동결 비활성화 pm suspend",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "appmanager:freeze-disable-suspend-hide",
+            "hyperceiler:framework-allow-disable-protected-package",
+            "hail:freeze-working-modes",
+            "hail:root-shell-freeze",
+            "hail:shizuku-freeze-binder"
+          ]
+        },
+        {
+          "id": "Q030",
+          "query": "사용자 0 에서 앱 삭제 debloat",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "canta:shizuku-uninstall-for-user",
+            "appmanager:uninstall-per-user-keep-data",
+            "canta:reinstall-existing",
+            "appmanager:debloater-list",
+            "appmanager:batch-operations"
+          ]
+        },
+        {
+          "id": "Q031",
+          "query": "app ops 변경 cmd appops",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "appmanager:app-ops-read-write",
+            "jamesdsp:shizuku-grant-permissions",
+            "keymapper:xiaomi-optimizations",
+            "appmanager:batch-operations",
+            "hail:root-shell-freeze"
+          ]
+        },
+        {
+          "id": "Q032",
+          "query": "컴포넌트 차단 intent firewall",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "appmanager:ifw-component-blocker",
+            "afwall:boot-leak-protection",
+            "afwall:uid-chain-rules",
+            "pcapdroid:vpn-firewall",
+            "smartpack:wakelock-blocker"
+          ]
+        },
+        {
+          "id": "Q033",
+          "query": "루트 앱 데이터 백업 복원",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "appmanager:backup-restore-apk-data",
+            "neobackup:root-tar-data-backup",
+            "neobackup:restore-ownership-selinux",
+            "neobackup:special-files-backup",
+            "mmt:out-of-module-install-restore"
+          ]
+        },
+        {
+          "id": "Q034",
+          "query": "split apk install packageinstaller session root",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "sai:rootless-session-install",
+            "shizukuapi:package-installer-via-shizuku",
+            "appmanager:package-installer-session-flags",
+            "sai:shell-pm-session-install",
+            "neobackup:apk-restore-pm-session"
+          ]
+        },
+        {
+          "id": "Q035",
+          "query": "시즈쿠 권한 요청",
+          "rank": 2,
+          "project_rank": 2,
+          "top": [
+            "jamesdsp:shizuku-grant-permissions",
+            "shizukuapi:permission-request-client",
+            "shizuku:permission-confirmation-flow",
+            "iwo:shizuku-or-libsu-root-binding",
+            "lsw:wallpaper-access-companion"
+          ]
+        },
+        {
+          "id": "Q036",
+          "query": "Shizuku UserService AIDL 실행",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "shizukuapi:user-service-aidl",
+            "shizuku:user-service-process-launch",
+            "materialfiles:root-remote-file-service",
+            "iwo:shizuku-or-libsu-root-binding",
+            "darq:shizuku-userservice-root-service"
+          ]
+        },
+        {
+          "id": "Q037",
+          "query": "call system service binder via shizuku wrapper",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "shizukuapi:binder-wrapper-system-service",
+            "hail:shizuku-freeze-binder",
+            "keymapper:system-bridge-process",
+            "appmanager:proxy-binder-privileged-ipc",
+            "jamesdsp:shizuku-grant-permissions"
+          ]
+        },
+        {
+          "id": "Q038",
+          "query": "무선 디버깅으로 시즈쿠 시작",
+          "rank": 2,
+          "project_rank": 2,
+          "top": [
+            "keymapper:system-bridge-start-adb-shizuku-root",
+            "shizuku:wireless-adb-pairing-self-start",
+            "shizuku:start-on-boot",
+            "colorblendr:wireless-adb-self-shell",
+            "bit:root-shizuku-shell-backend"
+          ]
+        },
+        {
+          "id": "Q039",
+          "query": "hidden api 호출 리플렉션 제한 우회",
+          "rank": 3,
+          "project_rank": 1,
+          "top": [
+            "hiddenapibypass:unsafe-artmethod-reflection",
+            "hail:shizuku-freeze-binder",
+            "refine:refineas-hidden-api-stub-remap",
+            "jamesdsp:capture-policy-detection",
+            "vector:framework-dex-obfuscation-trust"
+          ]
+        },
+        {
+          "id": "Q040",
+          "query": "magisk 모듈 설치 스크립트 customize.sh",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "magisk:module-install-script",
+            "kernelsu:module-installer-env",
+            "qswitch:multi-root-module-install",
+            "mmt:root-manager-aware-installer",
+            "iconify:magisk-module-packaging"
+          ]
+        },
+        {
+          "id": "Q041",
+          "query": "부팅 시 스크립트 실행 service.sh post-fs-data",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "magisk:boot-scripts",
+            "kernelsu:boot-stages",
+            "mmt:portable-boot-scripts",
+            "uperf:module-boot-crash-guard",
+            "afwall:boot-leak-protection"
+          ]
+        },
+        {
+          "id": "Q042",
+          "query": "모듈 때문에 부트루프 복구 안전모드",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "magisk:safe-mode-bootloop",
+            "kernelsu:safe-mode-volume-key",
+            "hyperceiler:version-gated-loader-safe-mode",
+            "iconify:libxposed-modpack-skeleton",
+            "pixelxpert:root-proxy-and-xposed-launcher"
+          ]
+        },
+        {
+          "id": "Q043",
+          "query": "resetprop 시스템 프로퍼티 변경",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "magisk:resetprop",
+            "iconify:qs-transparency-blur",
+            "xlua:fake-device-identifiers",
+            "qswitch:multi-root-module-install",
+            "vector:dex2oat-inline-wrapper"
+          ]
+        },
+        {
+          "id": "Q044",
+          "query": "sepolicy rule 추가",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "kernelsu:sepolicy-live-patch",
+            "magisk:sepolicy-rule",
+            "qswitch:multi-root-module-install",
+            "kernelsu:hot-install",
+            "apatch:apmodule-env"
+          ]
+        },
+        {
+          "id": "Q045",
+          "query": "KernelSU WebUI 모듈 설정 화면",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "kernelsu:webui-js-api",
+            "gravitybox:custom-qs-tiles-customtile-hijack",
+            "kernelsu:module-config",
+            "apatch:apmodule-env",
+            "kernelsu-next:webui-next-api"
+          ]
+        },
+        {
+          "id": "Q046",
+          "query": "KernelSU 앱 프로필 루트 권한 제한",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "kernelsu:app-profile",
+            "hail:root-shell-freeze",
+            "kernelsu:driver-fd-ioctl",
+            "apatch:su-grant-path",
+            "bcl:charge-limit-service"
+          ]
+        },
+        {
+          "id": "Q047",
+          "query": "zygisk module before app specialize",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "zygisk:module-skeleton",
+            "magisk:zygisk-loader",
+            "vector:zygisk-process-filter-injection",
+            "magisk:denylist",
+            "zygisk:companion-and-hooks"
+          ]
+        },
+        {
+          "id": "Q048",
+          "query": "xposed 모듈 hook 메서드 기본 예제",
+          "rank": 4,
+          "project_rank": 4,
+          "top": [
+            "pixelxpert:root-proxy-and-xposed-launcher",
+            "vector:legacy-api-compat",
+            "xlua:declarative-hook-definitions",
+            "xposedbridge:module-active-self-hook",
+            "xlua:settingsprovider-ipc-bridge"
+          ]
+        },
+        {
+          "id": "Q049",
+          "query": "modern xposed api scope 선언",
+          "rank": 2,
+          "project_rank": 2,
+          "top": [
+            "pixelxpert:root-proxy-and-xposed-launcher",
+            "lxapi:module-prop-scope-declaration",
+            "vector:modern-hook-interceptor-chain",
+            "lxexample:module-packaging",
+            "vector:module-apk-parsing-legacy-vs-modern"
+          ]
+        },
+        {
+          "id": "Q050",
+          "query": "xposed 모듈 설정 공유 remote preferences",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "yuki:prefs-bridge",
+            "vector:remote-preferences-daemon",
+            "lxapi:remote-preferences-files",
+            "lxservice:remote-preferences-writer",
+            "pixelxpert:root-proxy-and-xposed-launcher"
+          ]
+        },
+        {
+          "id": "Q051",
+          "query": "모듈 활성화 여부 확인",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "yuki:module-active-status",
+            "xposedbridge:module-active-self-hook",
+            "lxservice:binder-delivery-activation",
+            "vector:module-service-injection-scope-request",
+            "iconify:overlay-install-enable"
+          ]
+        },
+        {
+          "id": "Q052",
+          "query": "난독화된 앱 메서드 찾기 업데이트 대응",
+          "rank": 2,
+          "project_rank": 2,
+          "top": [
+            "hyperceiler:dexkit-obfuscation-resolve",
+            "dexkit:find-method-matchers",
+            "dexkit:descriptor-serialization",
+            "dexkit:cache-bridge-app-version",
+            "dexkit:callers-invokes-graph"
+          ]
+        },
+        {
+          "id": "Q053",
+          "query": "PhoneWindowManager interceptKeyBeforeQueueing hook",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "gravitybox:hwkey-custom-actions",
+            "aosp-fwb:pwm-intercept-key-before-queueing",
+            "firefdskit:volume-key-skip-track",
+            "vector:legacy-api-compat",
+            "pixelxpert:root-proxy-and-xposed-launcher"
+          ]
+        },
+        {
+          "id": "Q054",
+          "query": "전원 버튼 메뉴 커스텀 재부팅 옵션",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "lineagesdk:power-menu-actions",
+            "oneuix:custom-power-menu",
+            "gravitybox:advanced-power-menu-reboot",
+            "firefdskit:advanced-power-menu",
+            "pixelxpert:power-menu-advanced-reboot"
+          ]
+        },
+        {
+          "id": "Q055",
+          "query": "FLAG_SECURE 스크린샷 차단 해제",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "firefdskit:disable-secure-flag-app",
+            "disableflagsecure:secure-layer-capture-bypass",
+            "aosp-fwb:screenshot-pipeline",
+            "appmanager:ifw-component-blocker",
+            "hyperceiler:framework-disable-flag-secure"
+          ]
+        },
+        {
+          "id": "Q056",
+          "query": "iptables 앱별 방화벽",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "afwall:uid-chain-rules",
+            "afwall:interface-routing",
+            "afwall:purge-and-recovery",
+            "kernelsu:app-profile",
+            "uperf:scene-power-mode-switch"
+          ]
+        },
+        {
+          "id": "Q057",
+          "query": "방화벽 규칙 때문에 인터넷 끊김 복구",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "afwall:purge-and-recovery",
+            "afwall:tethering-rules",
+            "afwall:uid-chain-rules",
+            "afwall:boot-leak-protection",
+            "pcapdroid:vpn-firewall"
+          ]
+        },
+        {
+          "id": "Q058",
+          "query": "hosts 파일 광고차단 systemless",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "adaway:root-hosts-write",
+            "adaway:systemless-hosts-magisk",
+            "magisk:magic-mount",
+            "adaway:vpn-dns-blocking",
+            "adaway:hosts-source-update"
+          ]
+        },
+        {
+          "id": "Q059",
+          "query": "시스템 전체 이퀄라이저 루트 없이",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "jamesdsp:playback-capture-dsp",
+            "dexkit:find-method-matchers",
+            "darq:sunrise-sunset-dark-theme",
+            "aosp-fwb:refresh-rate-display-mode-director",
+            "materialfiles:libarchive-archive-fs"
+          ]
+        },
+        {
+          "id": "Q060",
+          "query": "오버레이 RRO 런타임 컴파일 설치",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "iconify:runtime-overlay-compile-aapt2",
+            "iconify:overlay-install-enable",
+            "iwo:user-service-session-installer",
+            "iconify:magisk-module-packaging",
+            "iwo:install-for-user-and-installer-spoof"
+          ]
+        },
+        {
+          "id": "Q061",
+          "query": "모넷 색상 변경 theme_customization_overlay_packages",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "colorblendr:theme-customization-settings-json",
+            "colorblendr:samsung-oneui-palette",
+            "aosp-fwb:settings-keys-systemui",
+            "colorblendr:fabricated-overlay-transaction",
+            "iconify:fabricated-overlay-cmd"
+          ]
+        },
+        {
+          "id": "Q062",
+          "query": "화면 주사율 고정 높이기",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "aosp-fwb:refresh-rate-display-mode-director",
+            "hyperceiler:custom-refresh-rate-unlock",
+            "pixelxpert:lockscreen-tweaks",
+            "gravitybox:lockscreen-quick-unlock-pin-scramble",
+            "oneuix:disable-72h-pin-verify"
+          ]
+        },
+        {
+          "id": "Q063",
+          "query": "백그라운드 앱 죽이지 않게 powerkeeper",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "hyperceiler:powerkeeper-dont-kill-apps",
+            "hyperceiler:dexkit-obfuscation-resolve",
+            "hyperceiler:custom-refresh-rate-unlock",
+            "appmanager:running-apps-kill-force-stop",
+            "appmanager:app-ops-read-write"
+          ]
+        },
+        {
+          "id": "Q064",
+          "query": "애니메이션 배율 변경",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "suit2:animation-scales",
+            "suit2:qs-tuner-qqs-count",
+            "pixelxpert:lockscreen-tweaks",
+            "taskbar:overlay-taskbar-window",
+            "pixelxpert:qs-tile-grid-rows-columns"
+          ]
+        },
+        {
+          "id": "Q065",
+          "query": "데모 모드 상태바 스크린샷용",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "suit2:systemui-demo-mode",
+            "darq:xposed-force-dark-hooks",
+            "hyperceiler:statusbar-battery-detail-indicator",
+            "pixelxpert:network-traffic-indicator",
+            "lineagesdk:network-traffic-indicator"
+          ]
+        },
+        {
+          "id": "Q066",
+          "query": "UI 자동화 접근성 노드 클릭 매크로",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "autotask:shizuku-uiautomation",
+            "autotask:ui-object-matching",
+            "lawnchair:sleep-and-shade-actions",
+            "autotask:a11y-uiautomation-adapter",
+            "autotask:a11y-event-triggers"
+          ]
+        },
+        {
+          "id": "Q067",
+          "query": "LineageOS 하드웨어 키 동작 설정",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "lineagefwb:hw-key-custom-actions",
+            "lineageparts:button-settings-ui",
+            "lineagesdk:settings-keys-catalog",
+            "taptap:shizuku-privileged-actions",
+            "gravitybox:hwkey-custom-actions"
+          ]
+        },
+        {
+          "id": "Q068",
+          "query": "터미널 에뮬레이터 pty jni",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "termux:pty-subprocess-jni",
+            "termux:terminal-emulator-parser",
+            "mmrl:installer-terminal-api",
+            "shizukuapi:rish-interactive-shell",
+            "magisk:su-namespace-options"
+          ]
+        },
+        {
+          "id": "Q069",
+          "query": "root file manager libsu remote filesystem",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "materialfiles:root-remote-file-service",
+            "libsu:remote-filesystem",
+            "colorblendr:fabricated-overlay-transaction",
+            "vector:module-apk-parsing-legacy-vs-modern",
+            "lxservice:remote-files"
+          ]
+        }
+      ]
+    },
+    "blind": {
+      "summary": {
+        "at": "2026-12-18T02:16:42Z",
+        "queries": 34,
+        "hit@1": 0.824,
+        "hit@5": 1.0,
+        "project_hit@5": 1.0,
+        "mrr": 0.904,
+        "known_gaps": [
+          "BK02",
+          "BE07"
+        ],
+        "probes": 4
+      },
+      "rows": [
+        {
+          "id": "BK01",
+          "query": "볼륨 버튼 길게 눌러서 음악 다음곡 넘기기",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "lineagesdk:volbtn-music-skip",
+            "gravitybox:volume-key-wake-and-skip-track",
+            "firefdskit:volume-key-skip-track",
+            "pixelxpert:screen-off-key-actions",
+            "keymapper:trigger-state-machine"
+          ]
+        },
+        {
+          "id": "BK03",
+          "query": "충전 80%에서 멈추게",
+          "rank": 2,
+          "project_rank": 2,
+          "top": [
+            "bcl:charge-limit-service",
+            "acc:pause-resume-daemon",
+            "lineagesdk:charging-control",
+            "smartpack:kernel-charging-control",
+            "acc:charging-current-limit"
+          ]
+        },
+        {
+          "id": "BK04",
+          "query": "상태바 시계에 초 단위 표시",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "aosp-fwb:statusbar-clock-seconds",
+            "hyperceiler:statusbar-clock-seconds-format",
+            "pixelxpert:statusbar-clock-seconds-format",
+            "oneuix:statusbar-clock-seconds-format",
+            "suit2:clock-seconds-battery-percent"
+          ]
+        },
+        {
+          "id": "BK05",
+          "query": "네비게이션 바 숨기고 제스처 핸들 없애기",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "taskbar:hide-navbar-overscan",
+            "pixelxpert:back-gesture-edge-area",
+            "aosp-fwb:navbar-buttons-layout",
+            "aosp-fwb:back-gesture-edge-width",
+            "lineageparts:button-settings-ui"
+          ]
+        },
+        {
+          "id": "BK06",
+          "query": "잠금화면 시계 크기 바꾸기",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "iconify:lockscreen-clock",
+            "lsw:accessibility-overlay-on-keyguard",
+            "pixelxpert:statusbar-clock-seconds-format",
+            "appsettings:per-app-dpi-fontscale",
+            "gravitybox:lockscreen-quick-unlock-pin-scramble"
+          ]
+        },
+        {
+          "id": "BK07",
+          "query": "앱별 인터넷 차단 방화벽",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "afwall:uid-chain-rules",
+            "afwall:interface-routing",
+            "pcapdroid:vpn-firewall",
+            "afwall:boot-leak-protection",
+            "appmanager:net-policy-restrict-network"
+          ]
+        },
+        {
+          "id": "BK08",
+          "query": "시스템 앱 비활성화 삭제 루트 없이",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "appmanager:uninstall-per-user-keep-data",
+            "appmanager:batch-operations",
+            "hail:device-owner-freeze",
+            "hail:dhizuku-freeze",
+            "appmanager:freeze-disable-suspend-hide"
+          ]
+        },
+        {
+          "id": "BK09",
+          "query": "화면 주사율 120Hz 고정",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "aosp-fwb:refresh-rate-display-mode-director",
+            "hyperceiler:custom-refresh-rate-unlock",
+            "pixelxpert:lockscreen-tweaks",
+            "gravitybox:lockscreen-quick-unlock-pin-scramble",
+            "oneuix:disable-72h-pin-verify"
+          ]
+        },
+        {
+          "id": "BK10",
+          "query": "CPU 거버너 변경하고 클럭 제한",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "smartpack:cpu-freq-governor",
+            "smartpack:gpu-freq-governor",
+            "uperf:scene-power-mode-switch",
+            "pixelxpert:statusbar-height-cutout-brightness-range",
+            "uperf:disable-vendor-boost"
+          ]
+        },
+        {
+          "id": "BK11",
+          "query": "앱 데이터 포함 백업 복원",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "appmanager:backup-restore-apk-data",
+            "neobackup:root-tar-data-backup",
+            "mmt:out-of-module-install-restore",
+            "neobackup:restore-ownership-selinux",
+            "neobackup:special-files-backup"
+          ]
+        },
+        {
+          "id": "BK12",
+          "query": "다른 앱 위에 떠있는 플로팅 창 만들기",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "taskbar:overlay-taskbar-window",
+            "taskbar:freeform-launch-bounds",
+            "keymapper:floating-button-trigger",
+            "autotask:floating-inspector",
+            "lsw:accessibility-overlay-on-keyguard"
+          ]
+        },
+        {
+          "id": "BK13",
+          "query": "매지스크 모듈 부팅 스크립트 작성법",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "magisk:boot-scripts",
+            "uperf:module-boot-crash-guard",
+            "acc:boot-service-lifecycle",
+            "qswitch:multi-root-module-install",
+            "kernelsu:boot-stages"
+          ]
+        },
+        {
+          "id": "BK14",
+          "query": "엑스포즈드로 메서드 후킹해서 반환값 바꾸기",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "xposedbridge:method-hook-xc-methodhook",
+            "xlua:lua-hook-runtime",
+            "lxapi:hook-interceptor-chain",
+            "xlua:declarative-hook-definitions",
+            "lsplant:art-method-hook"
+          ]
+        },
+        {
+          "id": "BK15",
+          "query": "시즈쿠로 숨겨진 API 호출",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "shizukuapi:binder-wrapper-system-service",
+            "hail:shizuku-freeze-binder",
+            "refine:refineas-hidden-api-stub-remap",
+            "autotask:a11y-uiautomation-adapter",
+            "shizukuapi:user-service-aidl"
+          ]
+        },
+        {
+          "id": "BK16",
+          "query": "삼성 원UI 상단바 아이콘 숨기기",
+          "rank": 4,
+          "project_rank": 3,
+          "top": [
+            "aosp-fwb:statusbar-icon-hide-list",
+            "firefdskit:hide-statusbar-icon-system",
+            "suit2:statusbar-icon-blacklist",
+            "suit2:samsung-touchwiz-icon-slots",
+            "lawnchair:quickstep-recents-integration"
+          ]
+        },
+        {
+          "id": "BK17",
+          "query": "최근 앱 화면에서 메모리 정보 표시",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "hyperceiler:recents-real-memory",
+            "oneuix:recents-memory-info",
+            "appsettings:resident-recents",
+            "taskbar:recent-apps-usagestats",
+            "pixelxpert:taskbar-on-phone"
+          ]
+        },
+        {
+          "id": "BK18",
+          "query": "광고 차단 hosts 파일 수정",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "adaway:root-hosts-write",
+            "adaway:vpn-dns-blocking",
+            "adaway:hosts-source-update",
+            "appmanager:ifw-component-blocker",
+            "adaway:local-webserver"
+          ]
+        },
+        {
+          "id": "BE01",
+          "query": "remap power button double press to flashlight",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "pixelxpert:screen-off-key-actions",
+            "keymapper:key-passthrough-imitate",
+            "lineagefwb:torch-longpress-power",
+            "gravitybox:power-longpress-torch",
+            "gravitybox:hwkey-custom-actions"
+          ]
+        },
+        {
+          "id": "BE02",
+          "query": "add custom quick settings tile",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "aosp-fwb:tileservice-lifecycle",
+            "gravitybox:custom-qs-tiles-customtile-hijack",
+            "pixelxpert:volume-qs-tile",
+            "hail:qs-tile",
+            "bit:active-tile-sync-service"
+          ]
+        },
+        {
+          "id": "BE03",
+          "query": "hide notification icons in status bar",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "aosp-fwb:statusbar-disable-flags",
+            "aosp-fwb:statusbar-icon-hide-list",
+            "suit2:statusbar-icon-blacklist",
+            "firefdskit:hide-statusbar-icon-system",
+            "lineagefwb:statusbar-clock-ampm-autohide"
+          ]
+        },
+        {
+          "id": "BE04",
+          "query": "always on display customization",
+          "rank": 2,
+          "project_rank": 2,
+          "top": [
+            "aosp-fwb:settings-keys-systemui",
+            "crdroid:aod-schedule",
+            "crdroid:cutout-force-fullscreen",
+            "aosp-fwb:doze-aod-state-machine",
+            "pixelxpert:lockscreen-tweaks"
+          ]
+        },
+        {
+          "id": "BE05",
+          "query": "block heads-up notifications for specific apps",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "suit2:headsup-safe-volume-legacy-toggles",
+            "pixelxpert:notification-headsup-timeout-ongoing",
+            "appsettings:per-app-locale",
+            "uperf:soc-config-select",
+            "lsw:lockscreen-notification-count"
+          ]
+        },
+        {
+          "id": "BE06",
+          "query": "limit charging current and battery charge control via sysfs",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "acc:charging-current-limit",
+            "smartpack:kernel-charging-control",
+            "acc:temperature-cooldown",
+            "bcl:charge-limit-service",
+            "acc:charging-voltage-limit"
+          ]
+        },
+        {
+          "id": "BE08",
+          "query": "install split APK silently with root",
+          "rank": 2,
+          "project_rank": 2,
+          "top": [
+            "sai:rootless-session-install",
+            "neobackup:apk-restore-pm-session",
+            "shizukuapi:package-installer-via-shizuku",
+            "sai:shell-pm-session-install",
+            "sai:split-apk-device-filter"
+          ]
+        },
+        {
+          "id": "BE09",
+          "query": "root file manager browse /data",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "materialfiles:root-remote-file-service",
+            "libsu:remote-filesystem",
+            "appmanager:backup-restore-apk-data",
+            "neobackup:root-tar-data-backup",
+            "neobackup:special-files-backup"
+          ]
+        },
+        {
+          "id": "BE10",
+          "query": "terminal emulator with su shell",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "termux:pty-subprocess-jni",
+            "keymapper:shell-command-action",
+            "mmrl:installer-terminal-api",
+            "libsu:shell-builder",
+            "termux:terminal-emulator-parser"
+          ]
+        },
+        {
+          "id": "BE11",
+          "query": "launcher grid size and icon pack support",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "lawnchair:icon-pack-appfilter",
+            "iconify:qs-grid-rows-columns",
+            "iconify:battery-icon-styles",
+            "aosp-fwb:qs-grid-config-resources",
+            "smartpack:vm-zram"
+          ]
+        },
+        {
+          "id": "BE12",
+          "query": "KernelSU module webui",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "kernelsu:webui-js-api",
+            "apatch:apmodule-env",
+            "mmrl:webui-insets-theme",
+            "kernelsu-next:webui-next-api",
+            "kernelsu:module-config"
+          ]
+        },
+        {
+          "id": "BE13",
+          "query": "libxposed modern API hook with XposedModule onPackageLoaded",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "pixelxpert:root-proxy-and-xposed-launcher",
+            "lxapi:module-entry-lifecycle",
+            "hail:xposed-unsuspend-before-launch",
+            "lxexample:module-packaging",
+            "vector:modern-hook-interceptor-chain"
+          ]
+        },
+        {
+          "id": "BE14",
+          "query": "systemless overlay to change framework resources (RRO)",
+          "rank": 2,
+          "project_rank": 2,
+          "top": [
+            "aosp-fwb:qs-grid-config-resources",
+            "qswitch:recents-provider-rro",
+            "iconify:runtime-overlay-compile-aapt2",
+            "iconify:overlay-install-enable",
+            "iconify:magisk-module-packaging"
+          ]
+        },
+        {
+          "id": "BE15",
+          "query": "Pixel back tap gesture to launch app",
+          "rank": 2,
+          "project_rank": 2,
+          "top": [
+            "pixelxpert:launcher-corner-swipe-actions",
+            "taptap:tflite-backtap-detection",
+            "pixelxpert:lockscreen-hold-to-torch",
+            "pixelxpert:screen-off-key-actions",
+            "lawnchair:home-gesture-actions"
+          ]
+        },
+        {
+          "id": "BE16",
+          "query": "disable screenshot secure flag FLAG_SECURE",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "aosp-fwb:screenshot-pipeline",
+            "disableflagsecure:secure-layer-capture-bypass",
+            "firefdskit:disable-secure-flag-app",
+            "hyperceiler:framework-disable-flag-secure",
+            "disableflagsecure:secure-virtual-display"
+          ]
+        },
+        {
+          "id": "BE17",
+          "query": "HyperOS unlock max refresh rate per app",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "hyperceiler:custom-refresh-rate-unlock",
+            "aosp-fwb:refresh-rate-display-mode-director",
+            "aosp-fwb:settings-keys-systemui",
+            "hyperceiler:recents-real-memory",
+            "hyperceiler:qs-custom-tile-sunlight"
+          ]
+        },
+        {
+          "id": "BE18",
+          "query": "APatch kernel patch module KPM",
+          "rank": 1,
+          "project_rank": 1,
+          "top": [
+            "apatch:kpm-load",
+            "apatch:supercall-superkey",
+            "apatch:apmodule-env",
+            "mmrl:multi-root-module-manager",
+            "qswitch:multi-root-module-install"
+          ]
+        }
+      ]
+    }
+  }
+}

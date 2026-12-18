@@ -1,0 +1,284 @@
+{
+ "project": "LSPosed/LSPlant",
+ "commit": "afa900775f9d3a39970b0d6b7c7d4202ded61042",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:xposed-domain",
+ "project_summary": {
+  "features_summary": "ART Java 메서드 후킹 C++ 라이브러리: Init/Hook/UnHook/IsHooked/Deoptimize/MakeClassInheritable/MakeDexFileTrusted. LSPosed·Vector 엔진, 루트 없이 앱 임베딩 가능",
+  "android_versions": {
+   "min_api": 21,
+   "target_api": 37,
+   "notes": "Android 5.0 – 17; ABI armeabi-v7a/arm64-v8a/x86/x86_64/riscv64"
+  },
+  "devices_roms": "AOSP ART 기반 전반",
+  "root_requirement": "none",
+  "permissions": [],
+  "dependencies": [
+   "inline hook 구현(Dobby/ShadowHook 등, 사용자가 제공)",
+   "ART symbol resolver(xDL 등)",
+   "C++20/NDK"
+  ],
+  "buildability": "Gradle prefab AAR(org.lsposed.lsplant:lsplant); not built here",
+  "code_quality": 5,
+  "security_risk": "프로세스 내 ART 조작; Google Play 정책·안티치트와 충돌 가능",
+  "reuse_value": 5,
+  "alternatives": [
+   "Pine",
+   "SandHook",
+   "YAHFA"
+  ],
+  "key_paths": {
+   "api": "lsplant/src/main/jni/include/lsplant.hpp",
+   "impl": "lsplant/src/main/jni/lsplant.cc",
+   "test": "test/src/main/jni/test.cpp"
+  }
+ },
+ "features": [
+  {
+   "id": "lsplant:art-method-hook",
+   "name_ko": "LSPlant ART 메서드 후킹 엔진 (Init/Hook/UnHook) 임베딩",
+   "name_en": "LSPlant ART method hooking engine (Init/Hook/UnHook)",
+   "synonyms": [
+    "ART 후킹 라이브러리",
+    "Java 메서드 네이티브 후킹",
+    "루트 없는 앱 내부 후킹",
+    "lsplant::Hook",
+    "Xposed 엔진"
+   ],
+   "keywords": [
+    "lsplant::Init",
+    "InitInfo",
+    "inline_hooker",
+    "art_symbol_resolver",
+    "lsplant::Hook",
+    "UnHook",
+    "IsHooked",
+    "callback(Object[])"
+   ],
+   "description": "LSPosed/Vector가 쓰는 ART Java 메서드 후킹 C++ 라이브러리. 앱이 자기 프로세스에서 직접 임베딩할 수 있으며(루트 불필요), 인라인 훅 함수와 libart 심볼 리졸버를 InitInfo로 넘겨 Init 후 Hook(env, target, hooker_object, callback_method)으로 대상 Java 메서드를 hooker 객체의 callback으로 리다이렉트하고 원본 백업 Method를 받는다.",
+   "mechanism": "Init이 libart 내부 심볼(ArtMethod, ClassLinker, Instrumentation 등)을 resolver로 찾고 필요한 ART 함수에 inline_hooker로 훅 설치. Hook은 BuildDex로 대상 시그니처에 맞는 트램펄린 스텁 클래스를 생성(dex_builder), DoHook으로 ArtMethod 엔트리포인트를 교체, 백업 ArtMethod 복제를 반환. JIT 이동 기록(RecordJitMovement). callback은 'public Object callback(Object[] args)' 형태여야 하며 args[0]은 this(정적 메서드면 null).",
+   "alt_approaches": [
+    {
+     "approach": "native",
+     "how": "Pine / SandHook / YAHFA",
+     "tradeoff": "LSPlant가 최신 Android 지원·유지보수 면에서 우위"
+    },
+    {
+     "approach": "xposed",
+     "how": "프레임워크 위에서 XposedInterface.hook 사용",
+     "tradeoff": "루트+프레임워크 필요, 임베딩 불필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "lsplant/src/main/jni/include/lsplant.hpp",
+     "lines": "14-160",
+     "symbols": [
+      "InitInfo",
+      "inline_hooker",
+      "art_symbol_resolver",
+      "Init",
+      "Hook",
+      "UnHook",
+      "IsHooked"
+     ],
+     "role": "공개 API"
+    },
+    {
+     "path": "lsplant/src/main/jni/lsplant.cc",
+     "lines": "821-970",
+     "symbols": [
+      "Init",
+      "Hook",
+      "UnHook",
+      "IsHooked"
+     ],
+     "role": "구현"
+    },
+    {
+     "path": "test/src/main/jni/test.cpp",
+     "lines": "30-86",
+     "symbols": [
+      "JNI_OnLoad",
+      "DobbyHook",
+      "xdl_open"
+     ],
+     "role": "임베딩 예(Dobby+xDL)"
+    }
+   ],
+   "call_flow": "JNI_OnLoad → lsplant::Init(env, {inline_hooker=DobbyHook, art_symbol_resolver=xdl_dsym}) → lsplant::Hook(env, targetMethod, hooker, callbackMethod) → backup Method",
+   "android_apis": [
+    "JNI",
+    "java.lang.reflect.Method"
+   ],
+   "android_notes": "README: Android 5.0~17(API 21~37), armeabi-v7a/arm64-v8a/x86/x86_64/riscv64. Maven org.lsposed.lsplant:lsplant(prefab) 또는 lsplant-standalone.",
+   "example": "// JNI_OnLoad (개념)\nlsplant::InitInfo info{\n  .inline_hooker = [](void* t, void* r){ void* bk=nullptr; return DobbyHook(t, r, &bk)==0 ? bk : nullptr; },\n  .inline_unhooker = [](void* f){ return DobbyDestroy(f)==0; },\n  .art_symbol_resolver = [](std::string_view s){ return xdl_dsym(art, s.data(), nullptr); }};\nlsplant::Init(env, info);\njobject backup = lsplant::Hook(env, targetMethod, hookerObj, callbackMethod);",
+   "test_method": "test 모듈(UnitTest) 패턴: 후킹 후 대상 호출 결과 비교",
+   "failure_modes": "새 Android 버전 ART 레이아웃 변경 시 Init 실패; Play 정책상 동적 코드 변경 앱은 위험",
+   "recovery": "UnHook(env, target)",
+   "related": [
+    "vector:modern-hook-interceptor-chain",
+    "lsplant:deoptimize-method"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "LGPL-3.0",
+   "reuse": "adapt",
+   "reuse_notes": "LGPL-3.0 — 동적 링크(prefab AAR/공유 라이브러리)로 사용하면 비-GPL 앱에도 포함 가능; 정적 링크(standalone) 시 LGPL 재링크 의무 검토.",
+   "root_requirement": "none",
+   "approach": "native",
+   "category": "xposed-framework",
+   "android_min": 21,
+   "android_max": 37,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "lsplant:deoptimize-method",
+   "name_ko": "LSPlant Deoptimize: 인라인/AOT 메서드를 인터프리터 실행으로 전환",
+   "name_en": "LSPlant Deoptimize",
+   "synonyms": [
+    "deoptimize",
+    "인라인 해제",
+    "후크 안 불림 해결",
+    "SetEntryPointsToInterpreter"
+   ],
+   "keywords": [
+    "lsplant::Deoptimize",
+    "SetEntryPointsToInterpreter",
+    "GetNativeFunction"
+   ],
+   "description": "대상 메서드(또는 후킹된 경우 그 백업)의 엔트리포인트를 인터프리터 브리지로 바꿔, 그 메서드 내부에서 인라인되어 있던 호출이 다시 실제 호출로 실행되게 한다.",
+   "mechanism": "Deoptimize(env, method): 후킹돼 있으면 백업 ArtMethod 대상으로, ClassLinker::SetEntryPointsToInterpreter 호출. 네이티브 메서드는 불가.",
+   "alt_approaches": [
+    {
+     "approach": "root-shell",
+     "how": "dex2oat --inline-max-code-units=0으로 재컴파일",
+     "tradeoff": "시스템 전역, 루트 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "lsplant/src/main/jni/include/lsplant.hpp",
+     "lines": "162-180",
+     "symbols": [
+      "Deoptimize"
+     ],
+     "role": "API"
+    },
+    {
+     "path": "lsplant/src/main/jni/lsplant.cc",
+     "lines": "973-990",
+     "symbols": [
+      "Deoptimize",
+      "SetEntryPointsToInterpreter"
+     ],
+     "role": "구현"
+    }
+   ],
+   "call_flow": "lsplant::Deoptimize(env, callerMethod) → ClassLinker::SetEntryPointsToInterpreter",
+   "android_apis": [
+    "JNI"
+   ],
+   "android_notes": "",
+   "example": "// 후킹한 짧은 메서드 B가 A에 인라인됐다면\nlsplant::Deoptimize(env, methodA);",
+   "test_method": "A를 통한 호출에서 후크 동작 확인",
+   "failure_modes": "네이티브 메서드/추상 메서드 false 반환",
+   "recovery": "해당 없음",
+   "related": [
+    "vector:deopt-inlined-callers",
+    "lxapi:deoptimize"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "LGPL-3.0",
+   "reuse": "adapt",
+   "reuse_notes": "LGPL-3.0 — 동적 링크(prefab AAR/공유 라이브러리)로 사용하면 비-GPL 앱에도 포함 가능; 정적 링크(standalone) 시 LGPL 재링크 의무 검토.",
+   "root_requirement": "none",
+   "approach": "native",
+   "category": "xposed-framework",
+   "android_min": 21,
+   "android_max": 37,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "lsplant:make-dex-trusted-inheritable",
+   "name_ko": "MakeDexFileTrusted(히든 API 신뢰 DEX)·MakeClassInheritable(final 해제)",
+   "name_en": "MakeDexFileTrusted and MakeClassInheritable",
+   "synonyms": [
+    "hidden api 우회 dex",
+    "final 클래스 상속",
+    "trusted dex",
+    "boot classpath 취급"
+   ],
+   "keywords": [
+    "MakeDexFileTrusted",
+    "MakeClassInheritable",
+    "mCookie",
+    "hidden api"
+   ],
+   "description": "MakeDexFileTrusted는 DexFile cookie를 받아 ART가 해당 DEX를 플랫폼 도메인으로 취급하게 해 hidden API 제한을 없앤다. MakeClassInheritable은 final 클래스의 final 플래그를 제거해 상속 가능하게 만든다.",
+   "mechanism": "DexFile 구조의 hiddenapi_domain을 kCorePlatform으로 설정(버전별 처리). MakeClassInheritable은 Class access_flags에서 kAccFinal 제거 및 생성자 final 해제.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "AndroidHiddenApiBypass.addHiddenApiExemptions(\"L\")",
+     "tradeoff": "프로세스 전역 예외, 네이티브 불필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "lsplant/src/main/jni/include/lsplant.hpp",
+     "lines": "182-206",
+     "symbols": [
+      "MakeClassInheritable",
+      "MakeDexFileTrusted"
+     ],
+     "role": "API"
+    },
+    {
+     "path": "lsplant/src/main/jni/lsplant.cc",
+     "lines": "990-1060",
+     "symbols": [
+      "MakeClassInheritable",
+      "MakeDexFileTrusted"
+     ],
+     "role": "구현"
+    }
+   ],
+   "call_flow": "Vector Context::InitHooks → lsplant::MakeDexFileTrusted(env, cookie)",
+   "android_apis": [
+    "JNI",
+    "dalvik.system.DexFile"
+   ],
+   "android_notes": "hidden API 제한은 Android 9(28)+.",
+   "example": "jobject cookie = env->GetObjectField(dexFileObj, mCookieField);\nlsplant::MakeDexFileTrusted(env, cookie);",
+   "test_method": "hidden API 리플렉션 호출 성공 여부",
+   "failure_modes": "ART 내부 구조 변경 시 실패(false)",
+   "recovery": "해당 없음",
+   "related": [
+    "vector:framework-dex-obfuscation-trust",
+    "hiddenapibypass:exemptions-lspass"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "LGPL-3.0",
+   "reuse": "adapt",
+   "reuse_notes": "LGPL-3.0 — 동적 링크(prefab AAR/공유 라이브러리)로 사용하면 비-GPL 앱에도 포함 가능; 정적 링크(standalone) 시 LGPL 재링크 의무 검토.",
+   "root_requirement": "none",
+   "approach": "native",
+   "category": "xposed-framework",
+   "android_min": 21,
+   "android_max": 37,
+   "permissions": [],
+   "vendor_notes": ""
+  }
+ ]
+}

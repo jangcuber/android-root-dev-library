@@ -1,0 +1,50 @@
+{
+  "slug": "techjarves/Mobile-Harness",
+  "url": "https://github.com/techjarves/Mobile-Harness",
+  "description": "Claude Code on Android:  AI-powered mobile coding IDE for Android — chat with a coding agent, run Linux commands, edit files, review diffs, and preview web apps directly from your phone. No root required.",
+  "language": "Kotlin",
+  "license": "MIT",
+  "license_class": "permissive",
+  "stars": 1115,
+  "forks": 307,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-11-30T11:12:45Z",
+  "latest_release": "v1.0.11",
+  "latest_release_at": "2026-11-29T18:13:12Z",
+  "topics": [
+    "claude-code",
+    "mobile-ide"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "files"
+  ],
+  "score": 14.3,
+  "tier": "curated",
+  "via": [
+    "search:root android app in:description language:kotlin"
+  ],
+  "xposed_package": null,
+  "fdroid_id": null,
+  "default_branch": "main",
+  "remote_head": "60e1172082f43f1e38fdf57da5a0b1502df041dc",
+  "aliases": [],
+  "android_versions": null,
+  "code_quality": null,
+  "root_requirement": null,
+  "security_risk": null,
+  "reuse_value": null,
+  "key_paths": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "analyzed_commit": null,
+  "permissions": null,
+  "buildability": null,
+  "notes": null,
+  "dependencies": null,
+  "analysis_status": null,
+  "refreshed_at": "2026-12-18T01:57:53Z"
+}

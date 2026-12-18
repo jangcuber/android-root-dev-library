@@ -1,0 +1,914 @@
+{
+  "project": "SoClear/OneUIX",
+  "commit": "e7405b70bbb793a3fcedb778e816fa3cb8be11c3",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:vendor-rom-domain",
+  "project_summary": {
+    "features_summary": "Samsung One UI용 libxposed(API 102) 모듈: SystemUI 상태바/QS/AOD/전원메뉴, system_server(보안·전원·회전), 전화·카메라·런처·갤러리 등 삼성 앱 기능 제한 해제",
+    "android_versions": {
+      "min_api": 33,
+      "target_api": 37,
+      "notes": "ro.build.version.oneui(ONE_UI_VERSION) 값으로 One UI 7(70000)/8.5(80500)/9(90000) 분기, Build.VERSION.SDK_INT 34/35/36 분기 다수"
+    },
+    "devices_roms": "Samsung One UI 5~9 전용 (특히 중국/홍콩 펌웨어 대상 기능 다수)",
+    "root_requirement": "xposed",
+    "permissions": [],
+    "dependencies": [
+      "libxposed api 102",
+      "libxposed service",
+      "DexKit",
+      "kotlinx.serialization",
+      "Jetpack Compose (설정 UI)"
+    ],
+    "buildability": "gradle (kts), compileOnly stub 모듈로 삼성 GlobalActions 클래스 제공, native CMake(libonuix_network); not built here (unverified)",
+    "code_quality": 4,
+    "security_risk": "system_server 훅(strong auth 72h 비활성화, ASKS 설치 제한 해제, FLAG_SECURE 해제)은 보안 약화; RebootActivity는 su로 reboot 실행",
+    "reuse_value": 4,
+    "alternatives": [
+      "Firefds/FirefdsKit",
+      "LSPosed/DisableFlagSecure"
+    ],
+    "key_paths": {
+      "entry": "hook/src/main/java/io/github/soclear/oneuix/hook/Main.kt",
+      "systemui": "hook/src/main/java/io/github/soclear/oneuix/hook/systemui/",
+      "status bar": "hook/src/main/java/io/github/soclear/oneuix/hook/systemui/statusbar/StatusBar.kt",
+      "system_server": "hook/src/main/java/io/github/soclear/oneuix/hook/Android.kt",
+      "native net speed": "hook/src/main/c/",
+      "scope": "hook/src/main/resources/META-INF/xposed/scope.list",
+      "dexkit cache": "hook/src/main/java/io/github/soclear/oneuix/hook/util/HookConfig.kt"
+    }
+  },
+  "features": [
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "AGPL-3.0 — 설계 참고 후 재구현 권장. 같은 AGPL 프로젝트가 아니면 코드 복사 금지.",
+      "license_note": "AGPL-3.0",
+      "permissions": [],
+      "related": [
+        "oneuix:statusbar-double-tap-sleep",
+        "oneuix:realtime-network-speed"
+      ],
+      "android_max": null,
+      "id": "oneuix:statusbar-clock-seconds-format",
+      "name_ko": "One UI 상태바 시계 초 표시/사용자 포맷",
+      "name_en": "One UI status bar clock: per-second update and custom DateTimeFormatter",
+      "synonyms": [
+        "상태바 시계 초 표시",
+        "시계 초단위",
+        "상태바 시계 포맷 변경",
+        "statusbar clock seconds samsung",
+        "QSClock custom format"
+      ],
+      "keywords": [
+        "QSClockIndicatorView",
+        "QSClockBellTower",
+        "QSClockQuickStarHelper",
+        "notifyTimeChanged",
+        "updateSecondsClockHandler",
+        "ro.build.version.oneui",
+        "fontFeatureSettings tnum"
+      ],
+      "category": "statusbar-qs",
+      "description": "삼성 SystemUI의 상태바 시계(QSClockIndicatorView)를 매초 갱신하고 원하는 DateTimeFormatter 패턴으로 텍스트를 바꾼다. One UI 9(ro.build.version.oneui>=90000)와 그 이전 버전에서 훅 지점이 다르다.",
+      "mechanism": "One UI 9+: QSClockBellTower 생성자 after-hook에서 mHandler/mUpdateNotifyNewClockTime를 꺼내 1초 경계마다 재게시(postAtTime). 이전 버전: QuickStar용 QSClockQuickStarHelper.updateSecondsClockHandler 후 mSecondsHandler가 null이면 새 Handler를 넣고 mSecondTick을 post. 포맷 변경은 QSClockIndicatorView.notifyTimeChanged(QSClockBellSound)를 대체해 LocalDateTime.now()를 format한 문자열을 setText. 숫자 폭 흔들림 방지로 fontFeatureSettings=\"tnum\".",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "Good Lock QuickStar의 '초 표시' 옵션(삼성 공식)",
+          "tradeoff": "포맷 자유도 없음, Good Lock 지역 제한"
+        },
+        {
+          "approach": "xposed",
+          "how": "AOSP 계열은 Clock.updateShowSeconds/ StatusBar clock_seconds secure 키 사용",
+          "tradeoff": "삼성은 AOSP Clock 대신 QSClock* 계열을 씀"
+        }
+      ],
+      "code": [
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/systemui/statusbar/StatusBar.kt",
+          "lines": "172-253",
+          "symbols": [
+            "StatusBar.updateStatusBarClockEverySecond"
+          ],
+          "role": "초 단위 갱신 (One UI 9 분기 포함)"
+        },
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/systemui/statusbar/StatusBar.kt",
+          "lines": "297-326",
+          "symbols": [
+            "StatusBar.setStatusBarClockFormat",
+            "StatusBar.setStatusBarClockText"
+          ],
+          "role": "notifyTimeChanged 대체로 포맷 적용"
+        },
+        {
+          "path": "common/src/main/java/io/github/soclear/oneuix/common/Utils.kt",
+          "lines": "1-5",
+          "symbols": [
+            "ONE_UI_VERSION"
+          ],
+          "role": "ro.build.version.oneui 읽기"
+        }
+      ],
+      "call_flow": "Main.onPackageReady(com.android.systemui) -> StatusBar.updateStatusBarClockEverySecond/ setStatusBarClockFormat -> afterAttachTry(Application.attach) -> hook QSClockBellTower.<init> / QSClockIndicatorView.notifyTimeChanged",
+      "android_apis": [
+        "Handler.postAtTime",
+        "DateTimeFormatter.ofPattern",
+        "TextView.setFontFeatureSettings"
+      ],
+      "android_min": 33,
+      "android_notes": "minSdk 33 (One UI 5+). One UI 9(Android 16 계열)에서 QSClockBellTower 경로로 바뀜.",
+      "vendor_notes": "Samsung 전용 클래스(QSClock*). AOSP/Pixel에는 해당 클래스 없음.",
+      "example": "hook(QSClockIndicatorView.notifyTimeChanged) { tv = thisObject as TextView; tv.text = fmt.format(LocalDateTime.now()); return null }\nhook ctor QSClockBellTower after { h = this.mHandler; r = this.mUpdateNotifyNewClockTime; h.post(loop { r.run(); h.postAtTime(this, nextSecond) }) }",
+      "test_method": "모듈 활성 후 SystemUI 재시작, 상태바 시계가 매초 바뀌는지 확인; logcat 'OneUIX' 오류 확인",
+      "failure_modes": "One UI 업데이트로 필드명(mHandler, mSecondTick) 변경 시 무동작; 매초 갱신으로 약간의 배터리 소모",
+      "recovery": "LSPosed Manager에서 One UI X 모듈 해제 또는 com.android.systemui scope 제거 후 `adb shell pkill -f com.android.systemui`; 부팅 루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 /data/adb/modules/<lsposed>/disable",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "AGPL-3.0 — 설계 참고 후 재구현 권장. 같은 AGPL 프로젝트가 아니면 코드 복사 금지.",
+      "license_note": "AGPL-3.0",
+      "permissions": [
+        "android.permission.DEVICE_POWER (SystemUI 보유)"
+      ],
+      "related": [],
+      "android_max": null,
+      "id": "oneuix:statusbar-double-tap-sleep",
+      "name_ko": "상태바 더블탭으로 화면 끄기 (삼성)",
+      "name_en": "Double-tap status bar to sleep (One UI)",
+      "synonyms": [
+        "상태바 두번 탭 화면 끄기",
+        "더블탭 잠금",
+        "double tap to sleep statusbar",
+        "DT2S"
+      ],
+      "keywords": [
+        "PhoneStatusBarView.onTouchEvent",
+        "PowerManager.goToSleep",
+        "MotionEvent.ACTION_DOWN"
+      ],
+      "category": "statusbar-qs",
+      "description": "상태바를 두 번 탭하면 PowerManager.goToSleep(hidden API)를 SystemUI 프로세스에서 호출해 화면을 끈다.",
+      "mechanism": "PhoneStatusBarView.onTouchEvent(MotionEvent) 를 가로채 ACTION_DOWN 간격이 40~300ms이면 이벤트를 소비하고 reflection으로 PowerManager.goToSleep(uptimeMillis) 호출. SystemUI는 DEVICE_POWER 권한을 가진 시스템 앱이므로 동작.",
+      "alt_approaches": [
+        {
+          "approach": "accessibility",
+          "how": "AccessibilityService.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) (API 28+)",
+          "tradeoff": "생체인식 해제 유지 불가(강제 잠금), 상태바 터치 감지는 오버레이 필요"
+        },
+        {
+          "approach": "device-admin",
+          "how": "DevicePolicyManager.lockNow()",
+          "tradeoff": "지문 해제 비활성화 부작용"
+        }
+      ],
+      "code": [
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/systemui/statusbar/StatusBar.kt",
+          "lines": "393-427",
+          "symbols": [
+            "StatusBar.doubleTapStatusBarToSleep",
+            "lockScreen"
+          ],
+          "role": "더블탭 감지 + goToSleep"
+        }
+      ],
+      "call_flow": "Main.onPackageReady(systemui) -> StatusBar.doubleTapStatusBarToSleep -> hook PhoneStatusBarView.onTouchEvent -> PowerManager.goToSleep",
+      "android_apis": [
+        "PowerManager.goToSleep (hidden)",
+        "MotionEvent"
+      ],
+      "android_min": 33,
+      "vendor_notes": "PhoneStatusBarView는 AOSP 클래스라 Pixel 등에서도 유사하게 적용 가능.",
+      "example": "hook(PhoneStatusBarView.onTouchEvent) { e -> if (e.action==DOWN && now-last in 40ms..300ms) { pm.call(\"goToSleep\", uptimeMillis()); return true } ; last=now; proceed() }",
+      "test_method": "상태바 빈 영역 더블탭 -> 화면 꺼짐 확인",
+      "failure_modes": "Android 버전에서 상태바 터치가 다른 View(예: StatusBarWindowView)로 라우팅되면 무동작",
+      "recovery": "LSPosed Manager에서 One UI X 모듈 해제 또는 com.android.systemui scope 제거 후 `adb shell pkill -f com.android.systemui`; 부팅 루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 /data/adb/modules/<lsposed>/disable",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "AGPL-3.0 — 설계 참고 후 재구현 권장. 같은 AGPL 프로젝트가 아니면 코드 복사 금지.",
+      "license_note": "AGPL-3.0",
+      "permissions": [],
+      "related": [
+        "lineagesdk:network-traffic-indicator"
+      ],
+      "android_max": null,
+      "id": "oneuix:realtime-network-speed",
+      "name_ko": "상태바 실시간 네트워크 속도 (삼성 Netspeed 강제 활성/커스터마이즈)",
+      "name_en": "Real-time network speed in One UI status bar",
+      "synonyms": [
+        "상태바 네트워크 속도",
+        "실시간 속도 표시",
+        "넷스피드",
+        "network traffic indicator samsung",
+        "net speed statusbar"
+      ],
+      "keywords": [
+        "NetspeedViewController",
+        "NetspeedView",
+        "BasicRune.STATUS_REAL_TIME_NETWORK_SPEED",
+        "SettingsHelper.isShowNetworkSpeedInStatusBar",
+        "/proc/net/dev",
+        "JNI"
+      ],
+      "category": "statusbar-qs",
+      "description": "중국판 등 일부 지역에만 있는 삼성 SystemUI 내장 실시간 네트워크 속도 뷰를 강제로 켜고, 레이아웃/단위/임계값/갱신주기를 native(JNI) 코드로 재구현한다.",
+      "mechanism": "One UI 8.5 이하: BasicRune.STATUS_REAL_TIME_NETWORK_SPEED 정적 필드를 class initializer 후 true로 세팅하고 SettingsHelper.isShowNetworkSpeedInStatusBar를 true 반환. 이후: NetspeedViewController$SettingObserver.updateSettingValues 후 mIsOnSecSettings=true. configure()는 liboneuix_network를 로드해 NetworkSpeedManager$1.handleMessage와 NetspeedView.update를 대체, native traffic_sample이 /proc/net/dev를 읽어 속도 계산 후 TextView에 렌더.",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "TrafficStats.getTotalRxBytes/TxBytes 폴링 + 알림/오버레이 표시",
+          "tradeoff": "상태바 내부에 넣을 수 없음"
+        },
+        {
+          "approach": "framework-patch",
+          "how": "LineageOS NetworkTraffic 뷰 (lineage-sdk NETWORK_TRAFFIC_* 키)",
+          "tradeoff": "ROM 빌드 필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/systemui/statusbar/NetWorkSpeed.kt",
+          "lines": "14-100",
+          "symbols": [
+            "NetWorkSpeed.supportRealTime",
+            "NetWorkSpeed.configure"
+          ],
+          "role": "Rune 플래그 강제 + native 렌더러 연결"
+        },
+        {
+          "path": "hook/src/main/c/traffic.c",
+          "lines": "23-85",
+          "symbols": [
+            "traffic_sample",
+            "count_interface"
+          ],
+          "role": "/proc/net/dev 파싱"
+        },
+        {
+          "path": "hook/src/main/c/network_speed.c",
+          "lines": "44-266",
+          "symbols": [
+            "initialize",
+            "tick",
+            "render"
+          ],
+          "role": "JNI 렌더링"
+        }
+      ],
+      "call_flow": "Main(systemui) -> NetWorkSpeed.supportRealTime + configure -> NetworkSpeedManager$1.handleMessage -> JNI tick -> traffic_sample(/proc/net/dev) -> NetspeedView.update -> JNI render",
+      "android_apis": [
+        "TrafficStats (대안)",
+        "System.loadLibrary"
+      ],
+      "android_min": 33,
+      "android_notes": "One UI 8.5 이하는 BasicRune 경로, 이후는 SettingObserver.mIsOnSecSettings 경로.",
+      "vendor_notes": "Samsung 내장 NetspeedView 재사용(CHN/HK 펌웨어에만 UI 노출).",
+      "example": "hookClassInitializer(BasicRune) after { STATUS_REAL_TIME_NETWORK_SPEED = true }\nhook(SettingsHelper.isShowNetworkSpeedInStatusBar) { true }\n// 렌더: 1s마다 /proc/net/dev rx/tx 합산 차이 -> \"1.2M/s\"",
+      "test_method": "모듈에서 실시간 속도 활성 -> SystemUI 재시작 -> 다운로드 중 상태바 값 변화 확인",
+      "failure_modes": "native lib 로드 실패(ABI), NetspeedView 필드명 변경",
+      "recovery": "LSPosed Manager에서 One UI X 모듈 해제 또는 com.android.systemui scope 제거 후 `adb shell pkill -f com.android.systemui`; 부팅 루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 /data/adb/modules/<lsposed>/disable",
+      "confidence": "medium"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "AGPL-3.0 — 설계 참고 후 재구현 권장. 같은 AGPL 프로젝트가 아니면 코드 복사 금지.",
+      "license_note": "AGPL-3.0",
+      "permissions": [],
+      "related": [],
+      "android_max": null,
+      "id": "oneuix:call-recording-unlock",
+      "name_ko": "삼성 통화 녹음 활성화 (CSC 기능 스푸핑)",
+      "name_en": "Enable Samsung call recording via CscFeature spoof",
+      "synonyms": [
+        "통화 녹음",
+        "삼성 통화녹음 켜기",
+        "call recording samsung",
+        "CscFeature_VoiceCall_ConfigRecording",
+        "통화녹음 지역제한 해제"
+      ],
+      "keywords": [
+        "SemCscFeature.getString",
+        "CscFeature_VoiceCall_ConfigRecording",
+        "RecordingAllowed",
+        "RecordingAllowedByMenu",
+        "com.samsung.android.dialer",
+        "com.samsung.android.incallui"
+      ],
+      "category": "vendor-samsung",
+      "description": "통화 녹음이 막힌 지역 펌웨어에서 삼성 전화/InCallUI/telephonyui 프로세스의 CSC 기능 조회 값을 바꿔 기본 통화 녹음 버튼을 노출한다.",
+      "mechanism": "com.samsung.android.feature.SemCscFeature의 모든 getString 오버로드를 훅해 키가 'CscFeature_VoiceCall_ConfigRecording'이면 'RecordingAllowed'(버튼) 또는 'RecordingAllowedByMenu'(메뉴)를 반환.",
+      "alt_approaches": [
+        {
+          "approach": "magisk-module",
+          "how": "/optics/configs/carriers/.../cscfeature.xml 또는 CSC 변경(Magisk 모듈로 overlay)",
+          "tradeoff": "암호화된 CSC XML 편집 필요, 업데이트 시 재작업"
+        },
+        {
+          "approach": "public-api",
+          "how": "AccessibilityService + MediaRecorder(VOICE_CALL)",
+          "tradeoff": "Android 10+에서 비시스템 앱은 통화 오디오 캡처 불가"
+        }
+      ],
+      "code": [
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/Call.kt",
+          "lines": "21-46",
+          "symbols": [
+            "Call.supportVoiceCallRecording"
+          ],
+          "role": "SemCscFeature.getString 스푸핑"
+        }
+      ],
+      "call_flow": "Main.onPackageReady(DIALER/INCALLUI/TELEPHONYUI) -> Call.supportVoiceCallRecording -> hook SemCscFeature.getString",
+      "android_apis": [
+        "com.samsung.android.feature.SemCscFeature (Samsung SDK)"
+      ],
+      "android_min": 33,
+      "vendor_notes": "Samsung 전용. CSC 키 기반이라 One UI 버전에 비교적 둔감.",
+      "example": "SemCscFeature.declaredMethods.filter{it.name==\"getString\"}.forEach{ hook(it){ if(args[0]==\"CscFeature_VoiceCall_ConfigRecording\") \"RecordingAllowed\" else proceed() } }",
+      "test_method": "LSPosed scope에 dialer/incallui/telephonyui 추가, 전화 앱 강제종료 후 통화 화면에 녹음 버튼 표시 확인",
+      "failure_modes": "녹음 자체는 지역 법률 문제; 일부 기기 오디오 HAL이 VOICE_CALL 소스 미지원",
+      "recovery": "LSPosed에서 전화 앱 scope 해제 후 `adb shell am force-stop com.samsung.android.dialer`",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "AGPL-3.0 — 설계 참고 후 재구현 권장. 같은 AGPL 프로젝트가 아니면 코드 복사 금지.",
+      "license_note": "AGPL-3.0",
+      "permissions": [],
+      "related": [
+        "lineagesdk:power-menu-actions"
+      ],
+      "android_max": null,
+      "id": "oneuix:custom-power-menu",
+      "name_ko": "삼성 전원 메뉴 커스텀 (리커버리/다운로드 재부팅, SystemUI 재시작)",
+      "name_en": "Custom Samsung power menu (reboot recovery/download, restart SystemUI, soft reboot)",
+      "synonyms": [
+        "전원 메뉴 커스텀",
+        "고급 재부팅",
+        "advanced reboot samsung",
+        "power menu recovery reboot",
+        "SamsungGlobalActions"
+      ],
+      "keywords": [
+        "SamsungGlobalActionsPresenter.createActions",
+        "clearActions",
+        "addAction",
+        "ActionViewModel",
+        "GlobalActionsContentItemView.setViewAttrs",
+        "setprop ctl.restart zygote"
+      ],
+      "category": "vendor-samsung",
+      "description": "삼성 전원 메뉴(SamsungGlobalActions)의 기본 항목 순서를 재배치/숨기고, 리커버리·다운로드 모드 재부팅, SystemUI 재시작, 소프트 리부트 항목을 추가한다.",
+      "mechanism": "SamsungGlobalActionsPresenter.createActions 이후 DEFAULT_ORDER 항목을 clearActions로 제거, 사용자 순서대로 mViewModelFactory.createActionViewModel(시스템 항목) 또는 CustomActionViewModel(커스텀)을 addAction. 아이콘은 GlobalActionsContentItemView.setViewAttrs 후 모듈 리소스 drawable로 교체. 실행은 모듈 RebootActivity가 `su -c reboot recovery|download` 또는 `setprop ctl.restart zygote` 실행. compile 시 stub 모듈로 삼성 클래스 시그니처를 제공.",
+      "alt_approaches": [
+        {
+          "approach": "framework-patch",
+          "how": "LineageOS PowerMenuConstants/GlobalActions에 advanced restart 추가 (lineage-sdk POWER_MENU_ACTIONS)",
+          "tradeoff": "ROM 필요"
+        },
+        {
+          "approach": "root-shell",
+          "how": "앱/타일에서 `su -c reboot recovery`",
+          "tradeoff": "전원 메뉴 통합 불가"
+        }
+      ],
+      "code": [
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/systemui/PowerMenu.kt",
+          "lines": "30-147",
+          "symbols": [
+            "PowerMenu.hookPowerMenuActions",
+            "PowerMenu.hookCustomActionIcons",
+            "PowerMenu.createSystemAction",
+            "PowerMenu.startRebootActivity"
+          ],
+          "role": "전원메뉴 항목 재구성"
+        },
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/RebootActivity.kt",
+          "lines": "7-20",
+          "symbols": [
+            "RebootActivity.onCreate"
+          ],
+          "role": "su로 재부팅 실행"
+        },
+        {
+          "path": "common/src/main/java/io/github/soclear/oneuix/common/PowerMenuAction.kt",
+          "lines": "1-40",
+          "symbols": [
+            "PowerMenuAction",
+            "DEFAULT_ORDER"
+          ],
+          "role": "항목 키 정의"
+        },
+        {
+          "path": "stub/src/main/java/com/samsung/android/globalactions/presentation/SamsungGlobalActionsPresenter.java",
+          "symbols": [
+            "SamsungGlobalActionsPresenter"
+          ],
+          "role": "compileOnly stub"
+        }
+      ],
+      "call_flow": "Main(systemui, customPowerMenu) -> PowerMenu.hookPowerMenuActions -> SamsungGlobalActionsPresenter.createActions(after) -> clearActions/addAction -> 클릭 시 RebootActivity -> su -c reboot <mode>",
+      "android_apis": [
+        "Process.killProcess",
+        "Context.startActivity"
+      ],
+      "android_min": 33,
+      "vendor_notes": "Samsung 전용 com.samsung.android.globalactions.* 패키지. 'download' 모드는 삼성 Odin 모드.",
+      "example": "hook(SamsungGlobalActionsPresenter.createActions) after { p -> DEFAULT_ORDER.forEach(p::clearActions); wanted.forEach { p.addAction(make(it)) } }\nRebootActivity: ProcessBuilder(\"su\",\"-c\",\"reboot recovery\").start()",
+      "test_method": "전원키 길게 -> 메뉴에 '리커버리 재부팅' 표시, 누르면 리커버리 진입",
+      "failure_modes": "root 없으면 재부팅 항목 무동작; 삼성 GlobalActions 리팩터링 시 createActions 시그니처 변경",
+      "recovery": "LSPosed Manager에서 One UI X 모듈 해제 또는 com.android.systemui scope 제거 후 `adb shell pkill -f com.android.systemui`; 부팅 루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 /data/adb/modules/<lsposed>/disable",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "AGPL-3.0 — 설계 참고 후 재구현 권장. 같은 AGPL 프로젝트가 아니면 코드 복사 금지.",
+      "license_note": "AGPL-3.0",
+      "permissions": [],
+      "related": [],
+      "android_max": null,
+      "id": "oneuix:disable-72h-pin-verify",
+      "name_ko": "72시간마다 잠금화면 PIN 재입력 요구 비활성화",
+      "name_en": "Disable 72-hour strong-auth (PIN) re-verification",
+      "synonyms": [
+        "72시간 비밀번호 요구 끄기",
+        "생체인증 후 PIN 재요구 해제",
+        "strong auth timeout disable",
+        "PIN 72h"
+      ],
+      "keywords": [
+        "LockSettingsStrongAuth.rescheduleStrongAuthTimeoutAlarm",
+        "STRONG_AUTH_REQUIRED_AFTER_TIMEOUT",
+        "system_server"
+      ],
+      "category": "privacy-security",
+      "description": "AOSP의 strong auth 타임아웃(기본 72시간) 알람 예약을 막아 지문/얼굴만으로 계속 잠금해제하도록 한다. 보안 약화 기능.",
+      "mechanism": "system_server의 com.android.server.locksettings.LockSettingsStrongAuth.rescheduleStrongAuthTimeoutAlarm 모든 오버로드를 no-op(return null)로 대체.",
+      "alt_approaches": [
+        {
+          "approach": "device-admin",
+          "how": "DevicePolicyManager.setRequiredStrongAuthTimeout(admin, long) — 최대값 72h 이하로만 설정 가능",
+          "tradeoff": "늘리기는 불가, 줄이기만 가능"
+        }
+      ],
+      "code": [
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/Android.kt",
+          "lines": "91-105",
+          "symbols": [
+            "Android.disablePinVerifyPer72h"
+          ],
+          "role": "알람 예약 차단"
+        }
+      ],
+      "call_flow": "Main.onSystemServerStarting -> Android.disablePinVerifyPer72h -> hook LockSettingsStrongAuth.rescheduleStrongAuthTimeoutAlarm",
+      "android_apis": [
+        "DevicePolicyManager.setRequiredStrongAuthTimeout (대안)"
+      ],
+      "android_min": 33,
+      "vendor_notes": "AOSP 클래스라 삼성 외 ROM에도 적용 가능(vendors는 모듈 대상 기준).",
+      "example": "system_server: LockSettingsStrongAuth.declaredMethods.filter{it.name==\"rescheduleStrongAuthTimeoutAlarm\"}.forEach{ hook(it){ null } }",
+      "test_method": "재부팅 후 72시간 경과(또는 시간 변경) 뒤에도 생체인증 잠금해제가 가능한지 확인",
+      "failure_modes": "보안 정책 위반, 업무용 프로필(Knox) 정책과 충돌 가능",
+      "recovery": "system_server hook이므로 LSPosed에서 '시스템 프레임워크' scope 해제 후 재부팅; 부팅 불가 시 Magisk/KSU safe mode 또는 adb로 /data/adb/modules/zygisk_lsposed/disable 생성",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "AGPL-3.0 — 설계 참고 후 재구현 권장. 같은 AGPL 프로젝트가 아니면 코드 복사 금지.",
+      "license_note": "AGPL-3.0",
+      "permissions": [],
+      "related": [],
+      "android_max": null,
+      "id": "oneuix:max-never-killed-apps",
+      "name_ko": "삼성 '항상 열어둘 앱'(Keep open) 최대 개수 변경",
+      "name_en": "Change Samsung max never-killed (Keep open) app count",
+      "synonyms": [
+        "백그라운드 앱 유지 개수",
+        "앱 잠금 고정 개수 늘리기",
+        "keep open apps limit",
+        "DynamicHiddenApp"
+      ],
+      "keywords": [
+        "com.android.server.am.DynamicHiddenApp",
+        "MAX_NEVERKILLEDAPP_NUM",
+        "system_server"
+      ],
+      "category": "vendor-samsung",
+      "description": "최근 앱 화면에서 '열어둔 상태로 유지'로 지정할 수 있는 앱 개수 상한을 삼성 AM 확장 클래스의 정적 필드를 바꿔 늘린다.",
+      "mechanism": "system_server 시작 시 com.android.server.am.DynamicHiddenApp 클래스를 로드해 static MAX_NEVERKILLEDAPP_NUM 필드를 reflection으로 설정.",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "배터리 최적화 제외(REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) + 포그라운드 서비스",
+          "tradeoff": "삼성 Keep open 목록과 별개, 메모리 회수에서 완전 보호 불가"
+        }
+      ],
+      "code": [
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/Android.kt",
+          "lines": "59-70",
+          "symbols": [
+            "Android.setMaxNeverKilledAppNum"
+          ],
+          "role": "정적 필드 변경"
+        }
+      ],
+      "call_flow": "Main.onSystemServerStarting -> Android.setMaxNeverKilledAppNum -> DynamicHiddenApp.MAX_NEVERKILLEDAPP_NUM = n",
+      "android_apis": [],
+      "android_min": 33,
+      "vendor_notes": "Samsung 전용 클래스. static final 상수로 인라인된 빌드에서는 무효일 수 있음.",
+      "example": "system_server: cl.loadClass(\"com.android.server.am.DynamicHiddenApp\").getDeclaredField(\"MAX_NEVERKILLEDAPP_NUM\").apply{isAccessible=true}.setInt(null, 10)",
+      "test_method": "최근 앱에서 앱 아이콘 > '열어둔 상태로 유지'를 기본 상한 이상 지정 가능 여부 확인",
+      "failure_modes": "메모리 부족 시 LMK 강제 종료/버벅임",
+      "recovery": "system_server hook이므로 LSPosed에서 '시스템 프레임워크' scope 해제 후 재부팅; 부팅 불가 시 Magisk/KSU safe mode 또는 adb로 /data/adb/modules/zygisk_lsposed/disable 생성",
+      "confidence": "medium"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "AGPL-3.0 — 설계 참고 후 재구현 권장. 같은 AGPL 프로젝트가 아니면 코드 복사 금지.",
+      "license_note": "AGPL-3.0",
+      "permissions": [],
+      "related": [],
+      "android_max": null,
+      "id": "oneuix:no-wake-on-unplug",
+      "name_ko": "충전기 분리 시 화면 켜짐 방지",
+      "name_en": "Don't wake screen when charger is unplugged",
+      "synonyms": [
+        "충전기 뽑을 때 화면 켜짐 끄기",
+        "unplug wake disable",
+        "PLUGGED wake",
+        "충전 해제 화면 켜짐"
+      ],
+      "keywords": [
+        "PowerManagerService.wakePowerGroupLocked",
+        "android.server.power:PLUGGED:false",
+        "updateIsPoweredLocked",
+        "config_unplugTurnsOnScreen"
+      ],
+      "category": "battery-charging",
+      "description": "PowerManagerService가 충전 상태 변화 시 화면을 깨우는 동작 중 '분리(false)'인 경우만 막는다.",
+      "mechanism": "system_server의 PowerManagerService.wakePowerGroupLocked 모든 오버로드를 훅해 4번째 인자(reason 문자열)가 'android.server.power:PLUGGED:false'면 호출을 건너뜀.",
+      "alt_approaches": [
+        {
+          "approach": "overlay-rro",
+          "how": "framework-res config_unplugTurnsOnScreen=false RRO",
+          "tradeoff": "연결·분리 모두 영향, 삼성은 별도 로직이 있을 수 있음"
+        }
+      ],
+      "code": [
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/Android.kt",
+          "lines": "139-161",
+          "symbols": [
+            "Android.disableScreenWakeOnPowerUnplugged"
+          ],
+          "role": "wake reason 필터링"
+        }
+      ],
+      "call_flow": "Main.onSystemServerStarting -> Android.disableScreenWakeOnPowerUnplugged -> hook PowerManagerService.wakePowerGroupLocked",
+      "android_apis": [],
+      "android_min": 33,
+      "android_notes": "wakePowerGroupLocked는 Android 12+ PowerGroup 도입 이후 이름. 이전 버전은 wakeUpNoUpdateLocked.",
+      "vendor_notes": "AOSP 코드 경로라 다른 ROM에서도 동작 가능.",
+      "example": "hook(PowerManagerService.wakePowerGroupLocked){ if(args[3]==\"android.server.power:PLUGGED:false\") null else proceed() }",
+      "test_method": "화면 끈 상태에서 충전기 분리 -> 화면 유지 꺼짐 확인; 연결 시에는 정상 켜짐",
+      "failure_modes": "인자 위치 변경 시 무효",
+      "recovery": "system_server hook이므로 LSPosed에서 '시스템 프레임워크' scope 해제 후 재부팅; 부팅 불가 시 Magisk/KSU safe mode 또는 adb로 /data/adb/modules/zygisk_lsposed/disable 생성",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "AGPL-3.0 — 설계 참고 후 재구현 권장. 같은 AGPL 프로젝트가 아니면 코드 복사 금지.",
+      "license_note": "AGPL-3.0",
+      "permissions": [],
+      "related": [],
+      "android_max": null,
+      "id": "oneuix:allow-all-rotation",
+      "name_ko": "180도 포함 모든 방향 화면 회전 허용",
+      "name_en": "Allow all (incl. 180°) rotations on One UI",
+      "synonyms": [
+        "180도 회전",
+        "거꾸로 회전 허용",
+        "all rotation",
+        "upside down rotation",
+        "CoreRune FW_ALLOW_ALL_ROTATION"
+      ],
+      "keywords": [
+        "CoreRune.FW_ALLOW_ALL_ROTATION",
+        "FW_ORIENTATION_CONTROL",
+        "DisplayRotation.mAllowAllRotations",
+        "rotationForOrientation",
+        "RotationPolicy.areAllRotationsAllowed"
+      ],
+      "category": "display",
+      "description": "삼성 CoreRune 기능 플래그(One UI 8.x 이하) 또는 DisplayRotation 캐시 필드(One UI 9+)를 조작해 180도 역방향 회전을 허용한다.",
+      "mechanism": "One UI 9+(CoreRune이 static final로 인라인됨): DisplayRotation.rotationForOrientation 및 OrientationListener.onProposedRotationChanged 전에 mAllowAllRotations=1 설정. 이전: com.samsung.android.rune.CoreRune.FW_ALLOW_ALL_ROTATION/FW_ORIENTATION_CONTROL=true. 공통으로 RotationPolicy.areAllRotationsAllowed(Context)=true.",
+      "alt_approaches": [
+        {
+          "approach": "overlay-rro",
+          "how": "framework-res config_allowAllRotations=true RRO",
+          "tradeoff": "삼성은 CoreRune 플래그가 우선해 RRO만으로는 부족할 수 있음"
+        },
+        {
+          "approach": "public-api",
+          "how": "오버레이 윈도우 screenOrientation=reverse*",
+          "tradeoff": "앱별, 시스템 전체 아님"
+        }
+      ],
+      "code": [
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/CoreRune.kt",
+          "lines": "55-117",
+          "symbols": [
+            "CoreRune.allowAllRotation"
+          ],
+          "role": "One UI 버전별 회전 허용"
+        },
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/CoreRune.kt",
+          "lines": "16-53",
+          "symbols": [
+            "CoreRune.supportAppJumpBlockAndroid",
+            "CoreRune.supportAppJumpBlockSettings"
+          ],
+          "role": "같은 CoreRune 플래그 패턴(앱 점프 차단)"
+        }
+      ],
+      "call_flow": "Main.onSystemServerStarting -> CoreRune.allowAllRotation -> (ONE_UI_VERSION>=90000 ? hook DisplayRotation : set CoreRune static)",
+      "android_apis": [],
+      "android_min": 33,
+      "android_notes": "One UI 9(Android 16)부터 CoreRune 정적 플래그 수정이 효과 없음 -> 런타임 캐시 필드 사용.",
+      "vendor_notes": "Samsung 기능 플래그 클래스 com.samsung.android.rune.CoreRune 이용 패턴의 대표 예.",
+      "example": "if (oneui>=90000) hook(DisplayRotation.rotationForOrientation){ mAllowAllRotations.setInt(this,1); proceed() } else CoreRune.FW_ALLOW_ALL_ROTATION=true\nhook(RotationPolicy.areAllRotationsAllowed){ true }",
+      "test_method": "자동 회전 켜고 기기를 거꾸로 들어 화면 180도 회전 확인",
+      "failure_modes": "런처/일부 앱이 reverse portrait 미지원",
+      "recovery": "system_server hook이므로 LSPosed에서 '시스템 프레임워크' scope 해제 후 재부팅; 부팅 불가 시 Magisk/KSU safe mode 또는 adb로 /data/adb/modules/zygisk_lsposed/disable 생성",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "AGPL-3.0 — 설계 참고 후 재구현 권장. 같은 AGPL 프로젝트가 아니면 코드 복사 금지.",
+      "license_note": "AGPL-3.0",
+      "permissions": [],
+      "related": [],
+      "android_max": null,
+      "id": "oneuix:camera-feature-flags",
+      "name_ko": "삼성 카메라 숨은 기능 활성화 (셔터음 메뉴, LOG 비디오, 온도 제한 해제)",
+      "name_en": "Unlock Samsung Camera boolean features via DexKit (shutter sound menu, LOG video, thermal check)",
+      "synonyms": [
+        "삼성 카메라 셔터음 끄기 메뉴",
+        "카메라 과열 제한 해제",
+        "camera hidden features samsung",
+        "LOG 비디오",
+        "워터마크"
+      ],
+      "keywords": [
+        "initializeBooleanFeatureMap",
+        "EnumMap",
+        "SUPPORT_SHUTTER_SOUND_MENU",
+        "SUPPORT_THERMISTOR_TEMPERATURE",
+        "SUPPORT_LOG_VIDEO",
+        "DexKit",
+        "com.sec.android.app.camera"
+      ],
+      "category": "camera-sensors",
+      "description": "삼성 카메라 앱 내부의 boolean 기능 EnumMap을 초기화 직후 수정해 지역 제한 메뉴(셔터음, 자동 HDR, LOG 비디오, 프레임 워터마크 등)를 켜고, 온도(thermistor) 체크를 끈다.",
+      "mechanism": "DexKit으로 문자열 'initializeBooleanFeatureMap : Tag size = '를 쓰는 메서드/생성자와 기능 Enum.valueOf를 찾아 HookConfig(JSON, 앱 versionCode 키)로 캐시. 해당 메서드 after-hook에서 EnumMap<Enum,Boolean>을 찾아 원하는 키를 true/false로 덮어씀.",
+      "alt_approaches": [
+        {
+          "approach": "magisk-module",
+          "how": "/system/cameradata/camera-feature.xml 수정 overlay",
+          "tradeoff": "기기별 XML, 일부 기능은 앱 하드코딩"
+        }
+      ],
+      "code": [
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/Camera.kt",
+          "lines": "22-158",
+          "symbols": [
+            "Camera.setBooleanFeature",
+            "getBooleanFeatureMap",
+            "BooleanFeatureEnum"
+          ],
+          "role": "EnumMap 덮어쓰기"
+        },
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/Camera.kt",
+          "lines": "160-216",
+          "symbols": [
+            "getHookConfigFromDexKit"
+          ],
+          "role": "DexKit으로 난독화 대상 탐색"
+        },
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/util/HookConfig.kt",
+          "lines": "9-47",
+          "symbols": [
+            "getHookConfig"
+          ],
+          "role": "versionCode 기반 DexKit 결과 캐시"
+        }
+      ],
+      "call_flow": "Main(com.sec.android.app.camera) -> Camera.setBooleanFeature -> getHookConfig(file / DexKit) -> hook initializeBooleanFeatureMap -> map[enum]=true",
+      "android_apis": [],
+      "android_min": 33,
+      "vendor_notes": "Samsung 카메라 앱 버전마다 난독화가 달라 DexKit 사용. 셔터음 강제 지역(KR/JP)은 법적 의미 주의.",
+      "example": "cfg = cached(versionCode) ?: dexkit.findMethod{ usingStrings(\"initializeBooleanFeatureMap : Tag size = \") }\nhook(cfg.method) after { map = enumMapField(this); map[valueOf(\"SUPPORT_SHUTTER_SOUND_MENU\")] = true }",
+      "test_method": "카메라 강제 종료 후 설정에 셔터음 메뉴/LOG 옵션 표시 확인",
+      "failure_modes": "Enum 상수 이름 변경 시 해당 항목만 skip; 하드웨어 미지원 기능은 크래시 가능; 온도 체크 해제는 과열 위험",
+      "recovery": "LSPosed에서 카메라 scope 해제 + `adb shell pm clear com.sec.android.app.camera`(HookConfig 캐시도 삭제)",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "AGPL-3.0 — 설계 참고 후 재구현 권장. 같은 AGPL 프로젝트가 아니면 코드 복사 금지.",
+      "license_note": "AGPL-3.0",
+      "permissions": [],
+      "related": [],
+      "android_max": null,
+      "id": "oneuix:recents-memory-info",
+      "name_ko": "최근 앱 화면에 RAM/스왑 사용량 표시 (삼성 런처)",
+      "name_en": "Show RAM/swap usage in One UI Home recents",
+      "synonyms": [
+        "최근 앱 메모리 표시",
+        "최근앱 램 사용량",
+        "recents memory info",
+        "ram usage recents samsung"
+      ],
+      "keywords": [
+        "com.sec.android.app.launcher",
+        "RecentsActivity.onCreate",
+        "TaskStackChangeListeners$Impl.onTaskRemoved",
+        "ActivityManager.getMemoryInfo",
+        "/proc/meminfo SwapFree"
+      ],
+      "category": "launcher-recents",
+      "description": "One UI Home(com.sec.android.app.launcher)의 최근 앱 화면 하단에 가용/사용 RAM과 스왑(RAM Plus) 용량을 텍스트로 표시한다. Android 16(targetSdk 36) 런처와 이전 런처의 구현이 분기된다.",
+      "mechanism": "SDK>=36: RecentsActivity.onCreate 후 decorView(FrameLayout)에 태그 붙은 TextView 추가, onResume와 TaskStackChangeListeners$Impl.onTaskRemoved에서 ActivityManager.getMemoryInfo + /proc/meminfo(SwapTotal/SwapFree)로 갱신(300ms 디바운스). SDK<=35: HoneyPot 기반 레이아웃에 ConstraintSet으로 TextView 두 개 삽입.",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "ActivityManager.getMemoryInfo는 일반 앱도 사용 가능 — 위젯/알림으로 표시",
+          "tradeoff": "최근 앱 화면 내부 삽입은 런처 수정 필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/launcher/Launcher.kt",
+          "lines": "76-200",
+          "symbols": [
+            "Launcher.showMemoryUsageInRecents",
+            "Launcher.showMemoryUsageInRecentsTargetSdk36"
+          ],
+          "role": "Android 16 경로"
+        },
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/launcher/Launcher.kt",
+          "lines": "201-404",
+          "symbols": [
+            "Launcher.showMemoryUsageInRecentsTargetSdk35"
+          ],
+          "role": "Android 15 이하 경로"
+        }
+      ],
+      "call_flow": "Main(com.sec.android.app.launcher) -> Launcher.showMemoryUsageInRecents -> (SDK>=BAKLAVA ? TargetSdk36 : TargetSdk35) -> RecentsActivity hooks -> updateMemoryText",
+      "android_apis": [
+        "ActivityManager.getMemoryInfo",
+        "ActivityManager.MemoryInfo"
+      ],
+      "android_min": 33,
+      "android_notes": "Build.VERSION.SDK_INT >= BAKLAVA(36) 분기.",
+      "vendor_notes": "One UI Home은 Launcher3/quickstep 기반 + Samsung honeyspace 프레임워크.",
+      "example": "hook(RecentsActivity.onCreate) after { decor.addView(TextView(tag=\"mem\")) }\nhook(RecentsActivity.onResume) after { am.getMemoryInfo(mi); tv.text = fmt(mi.availMem, mi.totalMem) }",
+      "test_method": "최근 앱 열기 -> 하단 메모리 텍스트, 앱 스와이프 제거 시 갱신 확인",
+      "failure_modes": "제스처 내비 시 최근 앱이 RecentsActivity가 아닌 오버레이로 그려지는 경우 미표시",
+      "recovery": "LSPosed에서 com.sec.android.app.launcher scope 해제 후 `adb shell am force-stop com.sec.android.app.launcher`",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "AGPL-3.0 — 설계 참고 후 재구현 권장. 같은 AGPL 프로젝트가 아니면 코드 복사 금지.",
+      "license_note": "AGPL-3.0",
+      "permissions": [],
+      "related": [
+        "lineagefwb:torch-longpress-power"
+      ],
+      "android_max": null,
+      "id": "oneuix:low-battery-flashlight",
+      "name_ko": "배터리 5% 이하에서도 손전등 허용",
+      "name_en": "Allow flashlight at low battery (≤5%) on One UI",
+      "synonyms": [
+        "저전력 손전등",
+        "배터리 부족 손전등 사용",
+        "low battery torch",
+        "flashlight disabled low battery"
+      ],
+      "keywords": [
+        "FlashlightTile.mReceiver",
+        "SecFlashlightRepositoryImpl",
+        "ACTION_BATTERY_CHANGED",
+        "level extra"
+      ],
+      "category": "vendor-samsung",
+      "description": "삼성 SystemUI는 배터리 5% 이하면 손전등 타일을 비활성화한다. 손전등 관련 BroadcastReceiver에게만 level=6으로 위조한 Intent 사본을 전달해 다른 배터리 소비자에는 영향 없이 제한을 우회한다.",
+      "mechanism": "FlashlightTile.mReceiver 타입 클래스와 (Compose QS용) SecFlashlightRepositoryImpl$lowBattery$1$broadcastReceiver$1의 onReceive를 훅. ACTION_BATTERY_CHANGED이고 level∈1..5면 Intent(intent).putExtra(\"level\",6) 사본으로 proceed.",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "CameraManager.setTorchMode()를 직접 호출하는 앱/타일",
+          "tradeoff": "시스템 타일은 여전히 비활성, 삼성 HAL이 저전력 토치를 막는 경우 실패"
+        }
+      ],
+      "code": [
+        {
+          "path": "hook/src/main/java/io/github/soclear/oneuix/hook/systemui/Other.kt",
+          "lines": "30-55",
+          "symbols": [
+            "Other.allowLowBatteryFlashlight"
+          ],
+          "role": "receiver 입력 위조"
+        }
+      ],
+      "call_flow": "Main(systemui) -> SystemUIOther.allowLowBatteryFlashlight -> hook receiver.onReceive -> proceed(modified intent)",
+      "android_apis": [
+        "Intent.ACTION_BATTERY_CHANGED",
+        "CameraManager.setTorchMode (대안)"
+      ],
+      "android_min": 33,
+      "vendor_notes": "Samsung 전용 정책. 인자만 바꾸는 패턴이라 다른 시스템 제한 우회에도 재사용 가능.",
+      "example": "hook(receiver.onReceive){ i=args[1] as Intent; if(i.action==BATTERY_CHANGED && i.getIntExtra(\"level\",0) in 1..5) proceed(arrayOf(args[0], Intent(i).putExtra(\"level\",6))) else proceed() }",
+      "test_method": "adb shell dumpsys battery set level 3 -> QS 손전등 타일 활성 확인 -> adb shell dumpsys battery reset",
+      "failure_modes": "저전압 상태에서 LED 사용 시 급격한 셧다운 가능",
+      "recovery": "LSPosed Manager에서 One UI X 모듈 해제 또는 com.android.systemui scope 제거 후 `adb shell pkill -f com.android.systemui`; 부팅 루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 /data/adb/modules/<lsposed>/disable",
+      "confidence": "high"
+    }
+  ]
+}

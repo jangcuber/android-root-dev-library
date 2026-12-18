@@ -1,0 +1,2 @@
+Files under system/ are overlaid onto /system (Magisk magic mount; KernelSU needs a metamodule;
+APatch uses its own mount). Delete this README in real modules. Add skip_mount to disable mounting.

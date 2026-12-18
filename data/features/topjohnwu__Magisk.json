@@ -1,0 +1,1429 @@
+{
+  "project": "topjohnwu/Magisk",
+  "commit": "abfc69364d5b8b9ea39c4cd2f0b3e13c534bc3d6",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:root-domain",
+  "project_summary": {
+    "features_summary": "Magisk v31.1: ramdisk 기반 systemless 루트 — MagiskSU, 모듈 시스템(magic mount), resetprop, magiskpolicy, Zygisk, DenyList, 부트루프 safe mode / systemless root via patched ramdisk with modules, magic mount, resetprop, sepolicy patching, Zygisk and DenyList",
+    "android_versions": {
+      "min_api": 24,
+      "target_api": 37,
+      "notes": "v31.1 changelog: Android 6.0 지원 종료(최소 Android 7.0). App minSdk 24 (app/build-logic/src/main/java/Setup.kt). Native core is Rust + C++."
+    },
+    "devices_roms": "any (ARM/x86/riscv64); Samsung /sepolicy_version legacy path and persist.sys.zygote.early handled in init; Huawei ro.maple.enable disabled for Zygisk; HSUM (headless system user) devices supported in v31.1",
+    "root_requirement": "root",
+    "permissions": [],
+    "dependencies": [
+      "libsu (app)",
+      "BusyBox (bundled)",
+      "Rust cxx bridge"
+    ],
+    "buildability": "build.py + NDK + Rust nightly; not built here (unverified)",
+    "code_quality": 5,
+    "security_risk": "Core root solution; everything under /data/adb runs as root in u:r:magisk:s0. Module scripts/sepolicy.rule are fully trusted. v31.1 removed interactive su prompts (grants must be made ahead of time in the Superuser tab).",
+    "reuse_value": 5,
+    "alternatives": [
+      "tiann/KernelSU",
+      "KernelSU-Next/KernelSU-Next",
+      "bmax121/APatch"
+    ],
+    "key_paths": {
+      "boot stages": "native/src/core/bootstages.rs",
+      "module handling / magic mount": "native/src/core/module.rs",
+      "script runner": "native/src/core/scripting.cpp",
+      "module installer shell": "scripts/util_functions.sh",
+      "resetprop": "native/src/core/resetprop/cli.rs",
+      "su daemon": "native/src/core/su/daemon.rs",
+      "zygisk": "native/src/core/zygisk/",
+      "denylist": "native/src/core/deny/",
+      "sepolicy tool": "native/src/sepolicy/",
+      "developer docs": "docs/guides.md"
+    }
+  },
+  "features": [
+    {
+      "id": "magisk:module-install-script",
+      "name_ko": "Magisk 모듈 설치 스크립트(util_functions install_module / customize.sh)",
+      "name_en": "Magisk module installer (util_functions.sh install_module + customize.sh)",
+      "synonyms": [
+        "모듈 설치 스크립트",
+        "customize.sh 변수",
+        "update-binary module_installer.sh",
+        "magisk --install-module",
+        "REPLACE REMOVE 변수",
+        "SKIPUNZIP",
+        "set_perm_recursive"
+      ],
+      "keywords": [
+        "install_module",
+        "customize.sh",
+        "SKIPUNZIP",
+        "REPLACE",
+        "REMOVE",
+        "set_perm",
+        "set_perm_recursive",
+        "modules_update",
+        "MODPATH",
+        "ui_print",
+        "abort"
+      ],
+      "category": "module-dev",
+      "vendors": [
+        "all"
+      ],
+      "description": "모듈 zip을 /data/adb/modules_update/<id>(앱/부트모드) 또는 /data/adb/modules/<id>(리커버리)에 풀고 기본 권한을 설정한 뒤 customize.sh를 source한다. REPLACE 목록은 .replace 파일, REMOVE 목록은 0:0 char device(whiteout)로 변환된다. 앱에서 설치하면 기존 모듈 폴더에 update 플래그를 만들고 disable/remove를 지운다.",
+      "mechanism": "magisk --install-module ZIP -> scripting.cpp install_module()가 BusyBox ash(ASH_STANDALONE=1)로 '. /data/adb/magisk/util_functions.sh; install_module' 실행. install_module: mount_partitions, api_level_arch_detect(ARCH/API/IS64BIT), unzip module.prop, BOOTMODE면 modules_update에 설치, SKIPUNZIP=1이 아니면 전체 unzip + set_default_perm(system/bin 0:2000 0755, vendor는 vendor_file 컨텍스트), customize.sh source, REPLACE->mktouch .replace, REMOVE->mknod c 0 0, update 플래그/ module.prop 복사, sepolicy.rule 있으면 copy_preinit_files. 리커버리 설치는 META-INF/com/google/android/update-binary(=module_installer.sh)가 같은 함수를 호출.",
+      "approach": "magisk-module",
+      "alt_approaches": [
+        {
+          "approach": "kernelsu-module",
+          "how": "KernelSU ksud module install (installer.sh는 Magisk 것을 포크, KSU=true, MAGISK_VER_CODE=25200 가짜값)",
+          "tradeoff": "리커버리 설치 불가, .replace 미지원(REPLACE는 metamodule 의존)"
+        },
+        {
+          "approach": "root-shell",
+          "how": "직접 /data/adb/modules/<id>에 파일 복사 후 재부팅",
+          "tradeoff": "권한/SELinux 컨텍스트와 update 플래그를 손수 맞춰야 함"
+        }
+      ],
+      "code": [
+        {
+          "path": "scripts/util_functions.sh",
+          "lines": "633-739",
+          "symbols": [
+            "install_module",
+            "set_default_perm",
+            "mktouch"
+          ],
+          "role": "installer core: extract, perms, customize.sh, REPLACE/REMOVE, update flag"
+        },
+        {
+          "path": "scripts/util_functions.sh",
+          "lines": "490-515",
+          "symbols": [
+            "api_level_arch_detect"
+          ],
+          "role": "ARCH/ABI/API/IS64BIT variables for customize.sh"
+        },
+        {
+          "path": "scripts/util_functions.sh",
+          "lines": "592-607",
+          "symbols": [
+            "set_perm",
+            "set_perm_recursive"
+          ],
+          "role": "permission helpers (default context u:object_r:system_file:s0)"
+        },
+        {
+          "path": "scripts/module_installer.sh",
+          "lines": "1-33",
+          "symbols": [
+            "require_new_magisk"
+          ],
+          "role": "update-binary for recovery flashing (needs Magisk v20.4+)"
+        },
+        {
+          "path": "native/src/core/scripting.cpp",
+          "lines": "270-300",
+          "symbols": [
+            "install_module"
+          ],
+          "role": "magisk --install-module entry: sets OUTFD/ZIPFILE/ASH_STANDALONE and execs busybox sh"
+        }
+      ],
+      "call_flow": "Magisk app / `magisk --install-module x.zip` -> install_module(C++) -> busybox sh -c '. util_functions.sh; install_module' -> unzip -> set_default_perm -> . customize.sh -> REPLACE/REMOVE -> touch /data/adb/modules/<id>/update -> copy_preinit_files (sepolicy.rule) -> reboot -> upgrade_modules() moves modules_update into modules",
+      "android_apis": [],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 24,
+      "android_max": null,
+      "android_notes": "BOOTMODE true when zygote is running. Do not ship install.sh (legacy path) and never call exit in customize.sh.",
+      "vendor_notes": "Files for /vendor,/product,/system_ext must be placed under system/vendor, system/product, system/system_ext; Magisk handles split partitions.",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0. 모듈 작성자는 이 스크립트를 '사용'하는 것이므로 라이선스 문제 없음; 스크립트 자체를 다른 매니저에 복사하면 GPL 적용.",
+      "license_note": "GPL-3.0-only",
+      "example": "# customize.sh (sourced, not executed)\n[ $API -lt 30 ] && abort '! Android 11+ only'\nui_print \"- Installing for $ARCH\"\nREPLACE='/system/app/Bloatware'\nREMOVE='/system/fonts/Roboto.ttf'\nset_perm $MODPATH/system/bin/mytool 0 2000 0755\n# SKIPUNZIP=1 to extract by yourself: unzip -o \"$ZIPFILE\" 'system/*' -d $MODPATH",
+      "test_method": "adb shell su -c 'magisk --install-module /sdcard/mod.zip'; check /data/adb/modules_update/<id> then reboot and ls /data/adb/modules/<id>",
+      "failure_modes": "CRLF line endings in module.prop/customize.sh; calling exit skips cleanup; module id not matching ^[a-zA-Z][a-zA-Z0-9._-]+$; zip containing install.sh triggers legacy path",
+      "recovery": "touch /data/adb/modules/<id>/remove and reboot, or rm -rf /data/adb/modules_update/<id> before reboot",
+      "related": [
+        "magisk:module-flags-lifecycle",
+        "magisk:sepolicy-rule",
+        "kernelsu:module-installer-env"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "magisk:module-flags-lifecycle",
+      "name_ko": "모듈 disable/remove/update/skip_mount 플래그와 uninstall.sh 수명주기",
+      "name_en": "Module status flags (disable/remove/update/skip_mount) and uninstall.sh lifecycle",
+      "synonyms": [
+        "모듈 비활성화 파일",
+        "모듈 삭제 플래그",
+        "uninstall.sh 언제 실행",
+        "모듈 업데이트 반영",
+        "magisk --remove-modules",
+        "action.sh 버튼"
+      ],
+      "keywords": [
+        "disable",
+        "remove",
+        "update",
+        "skip_mount",
+        "uninstall.sh",
+        "action.sh",
+        "modules_update",
+        "upgrade_modules",
+        "collect_modules",
+        "remove_modules"
+      ],
+      "category": "root-solution",
+      "vendors": [
+        "all"
+      ],
+      "description": "모듈 폴더 안의 빈 파일로 상태를 제어한다: disable(로드 안 함), remove(다음 부팅에서 uninstall.sh 실행 후 삭제), update(앱에서 설치됨-재부팅 필요 표시), skip_mount(system 폴더 마운트 생략). 업데이트 시 modules_update/<id>가 modules/<id>로 교체되며, 이전 버전이 disable 상태였으면 새 버전도 disable된다. action.sh가 있으면 앱 모듈 카드에 Action 버튼이 표시된다.",
+      "mechanism": "post-fs-data의 handle_modules()가 upgrade_modules()로 modules_update를 이동(기존 disable 유지) -> collect_modules()가 각 모듈 디렉터리를 순회: remove 있으면 run_uninstall_script(uninstall.sh를 busybox로 실행) 후 디렉터리 삭제, update 플래그 unlink, disable 있으면 건너뜀, zygisk 비활성 시 zygisk/ 포함 모듈은 무시. 앱(LocalModule.kt)은 disable/remove 파일을 만들고 copy_preinit_files로 sepolicy.rule 집합을 재생성. `magisk --remove-modules [-n]`은 모든 모듈의 uninstall.sh 실행 후 /data/adb/modules 삭제.",
+      "approach": "magisk-module",
+      "alt_approaches": [
+        {
+          "approach": "kernelsu-module",
+          "how": "ksud module disable/enable/uninstall <id> (동일 플래그 파일 사용, preinit/initrc 재생성 포함)",
+          "tradeoff": "KSU는 safe mode에서도 uninstall 가능"
+        }
+      ],
+      "code": [
+        {
+          "path": "native/src/core/module.rs",
+          "lines": "623-656",
+          "symbols": [
+            "upgrade_modules"
+          ],
+          "role": "modules_update -> modules swap, keeps disable"
+        },
+        {
+          "path": "native/src/core/module.rs",
+          "lines": "668-699",
+          "symbols": [
+            "disable_modules",
+            "run_uninstall_script",
+            "remove_modules"
+          ],
+          "role": "disable all / uninstall.sh execution / --remove-modules"
+        },
+        {
+          "path": "native/src/core/module.rs",
+          "lines": "701-820",
+          "symbols": [
+            "collect_modules"
+          ],
+          "role": "per-boot evaluation of remove/update/disable/zygisk"
+        },
+        {
+          "path": "app/core/src/main/java/com/topjohnwu/magisk/core/model/module/LocalModule.kt",
+          "lines": "29-63",
+          "symbols": [
+            "LocalModule.enable",
+            "LocalModule.remove",
+            "copy_preinit_files"
+          ],
+          "role": "app side flag toggling"
+        },
+        {
+          "path": "app/apk/src/main/java/com/topjohnwu/magisk/ui/module/ActionViewModel.kt",
+          "lines": "52-67",
+          "symbols": [
+            "ActionViewModel.startRunAction",
+            "runSuCommand"
+          ],
+          "role": "Action button runs `cd /data/adb/modules/<id> && sh ./action.sh`"
+        }
+      ],
+      "call_flow": "magiskd post_fs_data -> handle_modules -> upgrade_modules -> collect_modules(remove->uninstall.sh) -> exec_module_scripts(post-fs-data) -> collect_modules again -> apply_modules",
+      "android_apis": [],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 24,
+      "android_max": null,
+      "android_notes": "uninstall.sh runs during post-fs-data of the next boot (blocking context), so it must not wait for boot completion.",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0; flag-file protocol itself is a de-facto standard shared by KernelSU/APatch/MMRL.",
+      "license_note": "GPL-3.0-only",
+      "example": "# uninstall.sh: clean files you created outside $MODDIR\nMODDIR=${0%/*}\nrm -rf /data/local/tmp/mymod\nresetprop -p --delete persist.mymod.enabled\n# disable from adb without the app:\n# su -c 'touch /data/adb/modules/<id>/disable'",
+      "test_method": "su -c touch /data/adb/modules/<id>/remove; reboot; check /cache/magisk.log for '<id>: remove' and that uninstall.sh ran",
+      "failure_modes": "Remove is ignored by the app if update flag exists (LocalModule.remove returns early); uninstall.sh that blocks stalls post-fs-data (40 s wait cap)",
+      "recovery": "touch /data/adb/modules/<id>/disable from adb/recovery; `magisk --remove-modules -n` from root shell; safe mode (see magisk:safe-mode-bootloop)",
+      "related": [
+        "magisk:module-install-script",
+        "magisk:safe-mode-bootloop",
+        "magisk:boot-scripts"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "magisk:boot-scripts",
+      "name_ko": "부팅 스크립트 실행(post-fs-data.sh / service.sh / *.d 일반 스크립트)",
+      "name_en": "Boot script stages (post-fs-data.sh, service.sh, post-fs-data.d, service.d)",
+      "synonyms": [
+        "부팅시 스크립트 실행",
+        "service.sh 언제 실행",
+        "post-fs-data 타임아웃",
+        "boot completed 대기",
+        "late_start service",
+        "부팅 완료 후 실행"
+      ],
+      "keywords": [
+        "post-fs-data",
+        "late_start",
+        "service.sh",
+        "exec_module_scripts",
+        "exec_common_scripts",
+        "POST_FS_DATA_SCRIPT_MAX_TIME",
+        "ASH_STANDALONE",
+        "ZYGISK_ENABLED",
+        "boot-complete"
+      ],
+      "category": "root-solution",
+      "vendors": [
+        "all"
+      ],
+      "description": "Magisk는 post-fs-data(블로킹, 스크립트 합계 최대 35초, 전체 40초)와 late_start service(비블로킹) 두 단계에서 /data/adb/<stage>.d/의 실행 가능 스크립트와 각 모듈의 <stage>.sh를 BusyBox ash standalone 모드로 실행한다. Magisk에는 모듈용 boot-completed.sh 단계가 없으므로 service.sh에서 `resetprop -w sys.boot_completed 0`로 기다리는 것이 공식 권장이다.",
+      "mechanism": "init이 magisk --post-fs-data/--service/--boot-complete 트리거를 호출 -> boot_stage_handler가 순서를 직렬화. post_fs_data: exec_common_scripts('post-fs-data')는 타이머 프로세스(POST_FS_DATA_SCRIPT_MAX_TIME=35s)와 함께 순차 실행, 이후 handle_modules에서 exec_module_scripts. late_start: service.d 및 각 모듈 service.sh를 fork_dont_care로 비동기 실행. set_script_env가 ASH_STANDALONE=1, PATH에 magisk tmp 추가, ZYGISK_ENABLED=1 설정. safe mode면 late_start는 실행되지 않음.",
+      "approach": "magisk-module",
+      "alt_approaches": [
+        {
+          "approach": "kernelsu-module",
+          "how": "KernelSU는 post-mount.sh, boot-completed.sh, emulated-soft-reboot.sh 단계를 추가 제공",
+          "tradeoff": "Magisk에서는 boot-completed.sh가 실행되지 않으므로 호환 모듈은 service.sh에서 직접 대기해야 함"
+        },
+        {
+          "approach": "public-api",
+          "how": "앱에서 BOOT_COMPLETED 브로드캐스트 수신",
+          "tradeoff": "앱 프로세스 권한만 가짐, 루트 셸 필요 시 libsu 사용"
+        }
+      ],
+      "code": [
+        {
+          "path": "native/src/core/bootstages.rs",
+          "lines": "115-198",
+          "symbols": [
+            "MagiskD.post_fs_data",
+            "MagiskD.late_start",
+            "MagiskD.boot_complete"
+          ],
+          "role": "stage logic"
+        },
+        {
+          "path": "native/src/core/bootstages.rs",
+          "lines": "200-230",
+          "symbols": [
+            "boot_stage_handler"
+          ],
+          "role": "serializes POST_FS_DATA/LATE_START/BOOT_COMPLETE requests"
+        },
+        {
+          "path": "native/src/core/scripting.cpp",
+          "lines": "23-30",
+          "symbols": [
+            "set_script_env"
+          ],
+          "role": "script environment"
+        },
+        {
+          "path": "native/src/core/scripting.cpp",
+          "lines": "160-233",
+          "symbols": [
+            "exec_common_scripts",
+            "exec_module_scripts"
+          ],
+          "role": "runs *.d and module scripts with post-fs-data timeout"
+        },
+        {
+          "path": "docs/guides.md",
+          "lines": "245-271",
+          "symbols": [
+            "late_start"
+          ],
+          "role": "official semantics of stages"
+        }
+      ],
+      "call_flow": "init (magisk.rc) -> magisk --post-fs-data -> connect_daemon(POST_FS_DATA) -> boot_stage_handler -> post_fs_data -> exec_common_scripts -> handle_modules -> exec_module_scripts('post-fs-data'); later magisk --service -> late_start -> exec_module_scripts('service')",
+      "android_apis": [],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 24,
+      "android_max": null,
+      "android_notes": "Never call setprop in post-fs-data (deadlock); use resetprop -n. post-fs-data runs before zygote, /data is decrypted check via check_data().",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0; script conventions (MODDIR=${0%/*}) are reusable without copying code.",
+      "license_note": "GPL-3.0-only",
+      "example": "#!/system/bin/sh\n# service.sh - portable 'after boot' for Magisk and KSU\nMODDIR=${0%/*}\nif [ \"$KSU\" != true ]; then\n  resetprop -w sys.boot_completed 0\nfi\necho 1 > /sys/class/leds/torch/brightness 2>/dev/null\nlog -t mymod 'boot done'",
+      "test_method": "Add `log -t mymod stage` to scripts; reboot; adb logcat -s mymod and cat /cache/magisk.log ('exec [service.sh]')",
+      "failure_modes": "Long-running post-fs-data scripts get detached after timeout; scripts without exec bit in *.d are skipped; relying on boot-completed.sh on Magisk",
+      "recovery": "Hold volume-down during boot for safe mode, or touch /data/adb/modules/<id>/disable",
+      "related": [
+        "magisk:resetprop",
+        "magisk:safe-mode-bootloop",
+        "kernelsu:boot-stages"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "magisk:safe-mode-bootloop",
+      "name_ko": "Magisk 부트루프 보호 / safe mode (볼륨 다운 3초, 부팅 카운터)",
+      "name_en": "Magisk bootloop protection and safe mode (volume-down hold, boot counter)",
+      "synonyms": [
+        "부트루프 복구",
+        "모듈 때문에 부팅 안됨",
+        "세이프 모드 진입",
+        "볼륨 다운 누르고 부팅",
+        "bootloop counter",
+        "모든 모듈 비활성화"
+      ],
+      "keywords": [
+        "check_key_combo",
+        "KEY_VOLUMEDOWN",
+        "EVIOCGKEY",
+        "BootloopCount",
+        "persist.sys.safemode",
+        "disable_modules",
+        "ZygiskConfig"
+      ],
+      "category": "root-solution",
+      "vendors": [
+        "all"
+      ],
+      "description": "post-fs-data에서 DB의 BootloopCount를 증가시키고 boot-complete에서 0으로 리셋한다. 카운트가 2 이상(=연속 2회 부팅 실패)이거나, Android safe mode prop이 1이거나, 볼륨 다운 키를 3초간 누르고 있으면 safe mode로 판단해 모든 모듈에 disable 파일을 만들고 Zygisk를 끈 뒤 스크립트를 실행하지 않는다.",
+      "mechanism": "check_key_combo(): /dev/.ev에 input char device(major 13, minor 64-95)를 mknod해 EVIOCGBIT로 KEY_VOLUMEDOWN 지원 장치를 모으고, 10ms 간격 300회 EVIOCGKEY로 연속 눌림 확인. post_fs_data()에서 boot_cnt>=2 || persist.sys.safemode==1 || ro.sys.safemode==1 || check_key_combo()면 disable_modules() + ZygiskConfig=0. boot_complete()가 BootloopCount=0.",
+      "approach": "magisk-module",
+      "alt_approaches": [
+        {
+          "approach": "kernelsu-module",
+          "how": "KernelSU는 커널 kprobe(input_event)로 볼륨 다운 3회 누름 감지",
+          "tradeoff": "Magisk는 '3초 누르고 있기', KSU는 '3번 눌렀다 떼기' — 사용자 안내가 다름"
+        },
+        {
+          "approach": "adb",
+          "how": "adb shell su -c 'magisk --remove-modules -n' 또는 리커버리에서 /data/adb/modules/<id>/disable 생성",
+          "tradeoff": "adb/리커버리 접근 필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "native/src/core/bootstages.rs",
+          "lines": "137-153",
+          "symbols": [
+            "post_fs_data",
+            "BootloopCount",
+            "check_key_combo"
+          ],
+          "role": "safe mode decision"
+        },
+        {
+          "path": "native/src/core/bootstages.rs",
+          "lines": "177-198",
+          "symbols": [
+            "boot_complete"
+          ],
+          "role": "resets bootloop counter"
+        },
+        {
+          "path": "native/src/core/utils.cpp",
+          "lines": "72-112",
+          "symbols": [
+            "check_key_combo"
+          ],
+          "role": "volume-down hold detection via evdev ioctl"
+        },
+        {
+          "path": "native/src/core/module.rs",
+          "lines": "668-679",
+          "symbols": [
+            "disable_modules"
+          ],
+          "role": "creates disable flag in every module"
+        }
+      ],
+      "call_flow": "post_fs_data -> get_db_setting(BootloopCount) -> set +1 -> check_key_combo -> disable_modules -> return (SafeMode state => late_start skipped)",
+      "android_apis": [
+        "EVIOCGBIT",
+        "EVIOCGKEY"
+      ],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 24,
+      "android_max": null,
+      "android_notes": "Modules stay disabled after safe mode; user must re-enable them in the app.",
+      "vendor_notes": "Devices whose volume keys are not exposed as evdev KEY_VOLUMEDOWN at post-fs-data (some PMIC/gpio-keys setups) cannot use the key combo; the boot counter still works.",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0; the evdev polling idea can be re-implemented in a module's own post-fs-data.sh (e.g. getevent -lqc) for module-level self-protection.",
+      "license_note": "GPL-3.0-only",
+      "example": "# module-level self-protection (own words)\n# post-fs-data.sh\nCNT=$MODDIR/bootcount\nn=$(cat $CNT 2>/dev/null || echo 0)\n[ $n -ge 2 ] && { touch $MODDIR/disable; rm $CNT; exit 0; }\necho $((n+1)) > $CNT\n# service.sh after boot: resetprop -w sys.boot_completed 0; rm $MODDIR/bootcount",
+      "test_method": "Hold volume-down from boot logo until boot completes; check /cache/magisk.log for 'Safe mode triggered' and disable files",
+      "failure_modes": "Key not held long enough (needs >3 s continuously at post-fs-data); init.rc-level breakage from overlay.d is not covered",
+      "recovery": "Safe mode itself is the recovery; afterwards remove the broken module (touch remove) and re-enable others",
+      "related": [
+        "magisk:module-flags-lifecycle",
+        "kernelsu:safe-mode-volume-key"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "magisk:magic-mount",
+      "name_ko": "매직 마운트(모듈 system 폴더를 bind mount/tmpfs로 시스템에 병합)",
+      "name_en": "Magic mount: merging module system/ trees into read-only partitions via bind mounts and tmpfs",
+      "synonyms": [
+        "systemless 파일 교체",
+        "시스템 파일 덮어쓰기",
+        ".replace 폴더 교체",
+        "파일 삭제 mknod",
+        "vendor product system_ext 교체",
+        "magic mount 원리"
+      ],
+      "keywords": [
+        "FsNode",
+        "collect",
+        "commit",
+        "commit_tmpfs",
+        "bind_mount",
+        ".replace",
+        "Whiteout",
+        "SECONDARY_READ_ONLY_PARTITIONS",
+        "apply_modules",
+        "skip_mount"
+      ],
+      "category": "root-solution",
+      "vendors": [
+        "all"
+      ],
+      "description": "활성 모듈들의 system/ 트리를 하나의 가상 트리로 합친 뒤 실제 파티션과 비교해, 파일은 bind mount하고 새 파일/심볼릭 링크/삭제(whiteout)/.replace가 필요한 디렉터리는 tmpfs 워커 디렉터리에 원본을 미러링해 재구성 후 move mount한다. system/vendor 등은 실제 루트에 별도 파티션이 있으면 독립 루트로 분리된다.",
+      "mechanism": "apply_modules(): system.prop 로드(load_prop_file), skip_mount 확인, FsNode::collect로 가상 트리 생성 -> inject_magisk_bins/inject_zygisk_bins로 su 등 주입 -> SECONDARY_READ_ONLY_PARTITIONS(/vendor,/product,/system_ext...) 분리 -> commit(): 자식 중 대상이 없거나 심볼릭 링크/whiteout/.replace면 부모를 tmpfs로 전환(commit_tmpfs로 원본 항목을 mount_dummy 미러링) 후 bind_mount('move'); 아니면 파일 단위 bind mount. 루트 디렉터리 자체는 tmpfs 불가라 '/system에 새 최상위 항목 추가'는 무시된다.",
+      "approach": "magisk-module",
+      "alt_approaches": [
+        {
+          "approach": "kernelsu-module",
+          "how": "KernelSU metamodule(meta-overlayfs)의 OverlayFS 마운트",
+          "tradeoff": "overlayfs whiteout/opaque xattr 사용, .replace 대신 trusted.overlay.opaque"
+        },
+        {
+          "approach": "overlay-rro",
+          "how": "리소스만 바꾸려면 RRO overlay APK를 모듈 system/product/overlay에 배치",
+          "tradeoff": "리소스 한정이지만 파일 교체보다 안전"
+        }
+      ],
+      "code": [
+        {
+          "path": "native/src/core/module.rs",
+          "lines": "214-260",
+          "symbols": [
+            "FsNode.collect"
+          ],
+          "role": "builds union tree, detects whiteout char devices"
+        },
+        {
+          "path": "native/src/core/module.rs",
+          "lines": "266-336",
+          "symbols": [
+            "parent_should_be_tmpfs",
+            "FsNode.commit"
+          ],
+          "role": "decides tmpfs vs direct bind mount"
+        },
+        {
+          "path": "native/src/core/module.rs",
+          "lines": "338-433",
+          "symbols": [
+            "commit_tmpfs"
+          ],
+          "role": "mirrors real dir into tmpfs worker, handles .replace/symlink/whiteout"
+        },
+        {
+          "path": "native/src/core/module.rs",
+          "lines": "838-936",
+          "symbols": [
+            "apply_modules",
+            "load_prop_file",
+            "inject_magisk_bins"
+          ],
+          "role": "orchestration incl. system.prop and partition roots"
+        }
+      ],
+      "call_flow": "handle_modules -> apply_modules -> FsNode::collect (per module) -> inject bins -> split partitions -> root.commit(paths, true) -> commit_tmpfs/bind_mount",
+      "android_apis": [
+        "mount(MS_BIND)",
+        "tmpfs"
+      ],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 24,
+      "android_max": null,
+      "android_notes": "Mounts happen in post-fs-data before zygote so all apps see them; DenyList reverts them per-process.",
+      "vendor_notes": "Place vendor files under system/vendor even on devices with separate /vendor partitions.",
+      "reuse": "reference-only",
+      "reuse_notes": "GPL-3.0 and tightly coupled to magiskd; module authors only need the directory conventions.",
+      "license_note": "GPL-3.0-only",
+      "example": "# module tree (own example)\n# $MODPATH/system/etc/hosts            -> replaces /system/etc/hosts\n# $MODPATH/system/app/Bloat/.replace   -> whole dir replaced (empty)\n# mknod $MODPATH/system/fonts/X.ttf c 0 0 -> file hidden\n# $MODPATH/system/vendor/etc/foo.conf  -> /vendor/etc/foo.conf\n# touch $MODPATH/skip_mount            -> scripts only, no mounting",
+      "test_method": "su -c 'cat /proc/self/mountinfo | grep magisk' or check file content changes; /cache/magisk.log shows 'mount:' and 'mirror:' lines",
+      "failure_modes": "Adding new top-level dirs under / is impossible; replacing files used by init before post-fs-data has no effect; wrong SELinux context (set_perm) causes denials",
+      "recovery": "touch /data/adb/modules/<id>/disable or skip_mount; safe mode",
+      "related": [
+        "magisk:module-install-script",
+        "kernelsu:metamodule-mount"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "magisk:resetprop",
+      "name_ko": "resetprop로 시스템 프로퍼티(ro.* 포함) 변경 / system.prop",
+      "name_en": "resetprop: modify system properties including ro.* (and system.prop loading)",
+      "synonyms": [
+        "ro 프로퍼티 변경",
+        "build.prop 수정 없이 prop 변경",
+        "setprop 대신 resetprop",
+        "persist prop 삭제",
+        "prop 변경 대기",
+        "기기 모델명 변경"
+      ],
+      "keywords": [
+        "resetprop",
+        "-n",
+        "-p",
+        "-w",
+        "--delete",
+        "property_service",
+        "__system_property_update",
+        "system.prop",
+        "load_prop_file",
+        "PROP_VALUE_MAX"
+      ],
+      "category": "root-solution",
+      "vendors": [
+        "all"
+      ],
+      "description": "resetprop는 property area 메모리를 직접 수정해 ro.* 같은 읽기전용 프로퍼티도 바꾸고, -n으로 property_service(=init 트리거)를 우회, -p로 persist 저장소까지 수정, -d로 삭제, -w로 값 변경 대기가 가능하다. 모듈의 system.prop은 매직 마운트 단계에서 load_prop_file로 -n 모드 일괄 적용된다.",
+      "mechanism": "ResetProp::set(): 키가 ro.*면 강제로 skip_svc(직접 수정), long prop(>=PROP_VALUE_MAX)는 삭제 후 재추가. skip_svc면 PropInfo.update/SYS_PROP.add(직접 쓰기), 아니면 SYS_PROP.set(property_service 경유 -> on property 트리거 발생). persist.*를 -p와 함께 직접 쓰면 persist_set_prop로 /data/property 저장소 갱신. wait()는 SYS_PROP.wait로 serial 변경을 블록 대기. Magisk 내부 set_prop/load_prop_file은 항상 skip_svc=true.",
+      "approach": "root-shell",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "setprop/SystemProperties.set (shell UID는 일부 debug.*, persist.* 만)",
+          "tradeoff": "ro.* 변경 불가, SELinux property_context 제약"
+        },
+        {
+          "approach": "kernelsu-module",
+          "how": "KernelSU/APatch는 ksud resetprop / apd resetprop 로 Magisk 호환 도구 제공",
+          "tradeoff": "동일 플래그 지원(코드 포트)"
+        }
+      ],
+      "code": [
+        {
+          "path": "native/src/core/resetprop/cli.rs",
+          "lines": "16-75",
+          "symbols": [
+            "ResetProp",
+            "print_usage"
+          ],
+          "role": "flags and usage"
+        },
+        {
+          "path": "native/src/core/resetprop/cli.rs",
+          "lines": "126-171",
+          "symbols": [
+            "ResetProp.set"
+          ],
+          "role": "direct vs property_service write, ro.* and long prop handling"
+        },
+        {
+          "path": "native/src/core/resetprop/cli.rs",
+          "lines": "173-225",
+          "symbols": [
+            "ResetProp.delete",
+            "ResetProp.wait"
+          ],
+          "role": "delete and wait mode"
+        },
+        {
+          "path": "native/src/core/resetprop/cli.rs",
+          "lines": "320-346",
+          "symbols": [
+            "set_prop",
+            "load_prop_file",
+            "get_prop"
+          ],
+          "role": "internal helpers used by system.prop loading"
+        },
+        {
+          "path": "native/src/core/module.rs",
+          "lines": "855-861",
+          "symbols": [
+            "load_prop_file"
+          ],
+          "role": "system.prop applied per module"
+        }
+      ],
+      "call_flow": "resetprop -n ro.product.model Pixel -> resetprop_main -> ResetProp::set -> SYS_PROP.find_mut -> PropInfo.update (direct memory write)",
+      "android_apis": [
+        "__system_property_find",
+        "__system_property_update",
+        "__system_property_wait"
+      ],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 24,
+      "android_max": null,
+      "android_notes": "In post-fs-data use -n (setprop deadlocks). Values read before your change (e.g. by already-started processes/zygote cache) are not updated.",
+      "vendor_notes": "Common use: spoofing ro.product.* or ro.build.fingerprint; some OEM apps cache props at boot.",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0; call the binary from scripts rather than embedding the code.",
+      "license_note": "GPL-3.0-only",
+      "example": "# system.prop (loaded with -n semantics)\nro.config.vc_call_vol_steps=15\n# service.sh\nresetprop -n ro.debuggable 1\nresetprop -w sys.boot_completed 0   # wait for boot\nresetprop -p --delete persist.vendor.foo\nresetprop -Z ro.build.fingerprint  # show context",
+      "test_method": "su -c 'resetprop ro.product.model Test && getprop ro.product.model'",
+      "failure_modes": "Using property_service path (no -n) for ro.* is forced direct anyway; triggers not fired with -n; detection apps can see modified serials",
+      "recovery": "Props are runtime only (except -p persist); reboot or delete system.prop; resetprop -p --delete persist.<key>",
+      "related": [
+        "magisk:boot-scripts",
+        "kernelsu:boot-stages"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "magisk:sepolicy-rule",
+      "name_ko": "모듈 sepolicy.rule / magiskpolicy로 SELinux 규칙 추가",
+      "name_en": "Adding SELinux rules via module sepolicy.rule and magiskpolicy",
+      "synonyms": [
+        "SELinux 규칙 추가",
+        "avc denied 해결",
+        "sepolicy 패치",
+        "magiskpolicy --live",
+        "supolicy",
+        "allow 규칙 추가 모듈"
+      ],
+      "keywords": [
+        "sepolicy.rule",
+        "magiskpolicy",
+        "--live",
+        "--apply",
+        "copy_preinit_files",
+        "PREINITMIRR",
+        "allow",
+        "permissive",
+        "typeattribute",
+        "genfscon",
+        "allowxperm"
+      ],
+      "category": "root-solution",
+      "vendors": [
+        "all"
+      ],
+      "description": "모듈의 sepolicy.rule에 magiskpolicy 문법(allow/deny/permissive/typeattribute/type_transition/genfscon/allowxperm 등) 규칙을 한 줄씩 쓰면, 설치/활성화 시 활성 모듈 규칙들이 preinit 파티션의 sepolicy.rule로 합쳐지고, 다음 부팅 때 magiskinit이 정책 로드 직전에 패치한다. 런타임에는 magiskpolicy --live 'statement'로 즉시 적용 가능.",
+      "mechanism": "util_functions.sh copy_preinit_files(): /data/adb/modules*/*/sepolicy.rule 중 disable/remove/update 플래그가 없는 것을 연결해 $MAGISKTMP/.magisk/preinit/sepolicy.rule로 기록(앱이 enable/disable/remove 토글 때도 호출). 부팅 시 magiskinit handle_sepolicy_impl()이 /data/<PREINITMIRR>/sepolicy.rule을 읽고 LD_PRELOAD/SELINUXFS/Legacy 전략으로 init의 정책 로드를 가로채 magisk_rules()+load_rules()를 적용. magiskpolicy CLI(--live)는 /sys/fs/selinux/load에 바로 씀.",
+      "approach": "magisk-module",
+      "alt_approaches": [
+        {
+          "approach": "kernelsu-module",
+          "how": "KernelSU: post-fs-data에서 ksud가 각 모듈 sepolicy.rule을 커널 ioctl(KSU_IOCTL_SET_SEPOLICY)로 라이브 적용",
+          "tradeoff": "init 이전 단계 규칙은 불가, 대신 preinit 파티션 불필요"
+        },
+        {
+          "approach": "root-shell",
+          "how": "service.sh에서 magiskpolicy --live 'allow ...'",
+          "tradeoff": "부팅 초기 서비스에는 늦음"
+        }
+      ],
+      "code": [
+        {
+          "path": "scripts/util_functions.sh",
+          "lines": "569-586",
+          "symbols": [
+            "copy_preinit_files"
+          ],
+          "role": "aggregates enabled modules' sepolicy.rule into preinit dir"
+        },
+        {
+          "path": "native/src/init/selinux.rs",
+          "lines": "65-98",
+          "symbols": [
+            "cleanup_and_load",
+            "handle_sepolicy_impl"
+          ],
+          "role": "magiskinit reads rule file and patches policy before init loads it"
+        },
+        {
+          "path": "native/src/sepolicy/cli.rs",
+          "lines": "40-139",
+          "symbols": [
+            "live"
+          ],
+          "role": "magiskpolicy CLI (--live/--apply/--magisk)"
+        },
+        {
+          "path": "native/src/sepolicy/statement.rs",
+          "lines": "591-640",
+          "symbols": [
+            "load_rules",
+            "load_rule_file",
+            "parse_statement"
+          ],
+          "role": "statement parser"
+        },
+        {
+          "path": "docs/tools.md",
+          "lines": "166-245",
+          "symbols": [
+            "magiskpolicy"
+          ],
+          "role": "statement syntax reference"
+        }
+      ],
+      "call_flow": "install/enable -> copy_preinit_files -> reboot -> magiskinit handle_sepolicy -> SePolicy::from_file(MOCK_LOAD) -> magisk_rules -> load_rules(rules) -> to_file(SELINUX_LOAD)",
+      "android_apis": [
+        "/sys/fs/selinux/load"
+      ],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 24,
+      "android_max": null,
+      "android_notes": "Requires a usable preinit partition (magisk --preinit-device); if none is found rules are not applied at boot ('Unable to find preinit dir').",
+      "vendor_notes": "Samsung legacy /sepolicy_version handled as Legacy strategy.",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0; rule files are plain data and portable between Magisk/KSU/APatch.",
+      "license_note": "GPL-3.0-only",
+      "example": "# sepolicy.rule\nallow system_server sysfs_leds file { read write open getattr }\nallow { untrusted_app platform_app } magisk_file file *\ntype mymod_exec\ntypeattribute mymod_exec { exec_type file_type }\n# runtime: magiskpolicy --live 'permissive mydomain'",
+      "test_method": "su -c 'magiskpolicy --print-rules | grep sysfs_leds'; check dmesg for avc denials disappearing",
+      "failure_modes": "Invalid statement silently skipped; rules from disabled module persist until copy_preinit_files reruns; overly broad allow weakens device security",
+      "recovery": "Disable module (app regenerates preinit rule file) and reboot; delete $(magisk --path)/.magisk/preinit/sepolicy.rule",
+      "related": [
+        "magisk:module-install-script",
+        "kernelsu:sepolicy-live-patch"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "magisk:su-request-policy",
+      "name_ko": "MagiskSU su 요청 처리와 권한 정책(DB 기반, v31.1 프롬프트 제거)",
+      "name_en": "MagiskSU request handling and per-UID policy (DB-backed; prompts removed in v31.1)",
+      "synonyms": [
+        "su 권한 요청 흐름",
+        "루트 권한 허용 방식",
+        "su 로그 알림",
+        "superuser 정책",
+        "multiuser su",
+        "magisk su 팝업 안뜸"
+      ],
+      "keywords": [
+        "su_daemon_handler",
+        "SuPolicy",
+        "Query",
+        "Allow",
+        "Deny",
+        "Restrict",
+        "policies",
+        "get_root_settings",
+        "notify_app",
+        "content call",
+        "MultiuserMode"
+      ],
+      "category": "root-solution",
+      "vendors": [
+        "all"
+      ],
+      "description": "su 클라이언트가 magiskd 소켓에 SuRequest를 보내면 데몬이 UID별 정책(policies 테이블: policy/logging/notification, until 만료)을 조회해 Allow/Restrict(캡 드롭)이면 fork 후 루트 셸을 실행하고, 그 외는 거부한다. 로그/알림은 app_process로 content call(provider 'notify')을 실행해 매니저 앱에 전달한다. v31.1부터 반응형 요청 팝업이 제거되어 Superuser 탭에서 미리 허용해야 한다(Query 정책=거부).",
+      "mechanism": "su_daemon_handler(): read SuRequest -> get_su_info(uid) (root는 즉시 Allow, 캐시) -> build_su_info: multiuser 모드(OwnerOnly/OwnerManaged) 평가 -> get_root_settings(SELECT policy,logging,notification FROM policies WHERE uid=? AND until 유효) -> 매니저 앱 UID면 무조건 허용 -> notify_app(fork, app_process content call --method notify) -> policy match -> fork -> exec_root_shell(fd 수신, pty, mount ns) -> waitpid 결과 반환.",
+      "approach": "root-shell",
+      "alt_approaches": [
+        {
+          "approach": "kernelsu-module",
+          "how": "KernelSU: 커널 allowlist + execve('/system/bin/su') 훅",
+          "tradeoff": "데몬/소켓 불필요, App Profile로 UID/caps/도메인 제한"
+        },
+        {
+          "approach": "shizuku",
+          "how": "루트가 아니라 ADB 권한만 필요하면 Shizuku",
+          "tradeoff": "uid 2000 권한 한정"
+        }
+      ],
+      "code": [
+        {
+          "path": "native/src/core/su/daemon.rs",
+          "lines": "83-152",
+          "symbols": [
+            "su_daemon_handler"
+          ],
+          "role": "request -> policy -> fork root shell"
+        },
+        {
+          "path": "native/src/core/su/daemon.rs",
+          "lines": "154-224",
+          "symbols": [
+            "get_su_info",
+            "build_su_info"
+          ],
+          "role": "multiuser + DB policy evaluation, manager auto-allow"
+        },
+        {
+          "path": "native/src/core/su/db.rs",
+          "lines": "45-53",
+          "symbols": [
+            "get_root_settings"
+          ],
+          "role": "policies table query with until expiry"
+        },
+        {
+          "path": "native/src/core/su/connect.rs",
+          "lines": "74-190",
+          "symbols": [
+            "exec_cmd",
+            "app_notify",
+            "notify_app"
+          ],
+          "role": "content call to manager provider for log/notify"
+        },
+        {
+          "path": "app/core/src/main/java/com/topjohnwu/magisk/core/Provider.kt",
+          "lines": "1-20",
+          "symbols": [
+            "Provider.call",
+            "SuCallbackHandler"
+          ],
+          "role": "app-side receiver of notify/log"
+        }
+      ],
+      "call_flow": "su (client) -> connect_daemon(SUPERUSER) -> MagiskD.su_daemon_handler -> get_su_info -> notify_app -> fork -> exec_root_shell -> client receives exit code",
+      "android_apis": [
+        "app_process com.android.commands.content.Content call"
+      ],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 24,
+      "android_max": null,
+      "android_notes": "SDK>=30 uses --extra key:type:value binding, older uses legacy --bind (connect.rs add_bind vs add_bind_legacy).",
+      "vendor_notes": "HSUM devices force MultiuserMode::User at boot.",
+      "reuse": "reference-only",
+      "reuse_notes": "GPL-3.0; useful to understand why an app's su call is denied silently on Magisk v31.1+.",
+      "license_note": "GPL-3.0-only",
+      "example": "// App side: detect grant without prompting (libsu)\n// Shell.isAppGrantedRoot() == null -> unknown; false -> denied\n// On Magisk 31.1+ instruct the user: Magisk > Superuser > enable your app\n// adb alternative (root shell):\n// magisk --sqlite \"REPLACE INTO policies (uid,policy,until,logging,notification) VALUES(10234,2,0,1,1)\"",
+      "test_method": "adb shell su -c id from an app UID; check Magisk Superuser logs; magisk --sqlite 'SELECT * FROM policies'",
+      "failure_modes": "Apps expecting a grant dialog now fail silently (Query == deny); OwnerOnly mode denies secondary users",
+      "recovery": "Revoke via Superuser tab or magisk --sqlite 'DELETE FROM policies WHERE uid=<uid>'",
+      "related": [
+        "magisk:su-namespace-options",
+        "kernelsu:sucompat-hook",
+        "libsu:shell-builder"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "magisk:su-namespace-options",
+      "name_ko": "su 클라이언트 옵션: 마운트 네임스페이스(-t/-mm), SELinux 컨텍스트(-Z), 캡 드롭",
+      "name_en": "su client options: mount namespace (-t / --mount-master), SELinux context (-Z), drop caps",
+      "synonyms": [
+        "su --mount-master",
+        "글로벌 마운트 네임스페이스",
+        "su -t 0",
+        "su 컨텍스트 변경",
+        "pty 할당",
+        "su -c 인자 문제"
+      ],
+      "keywords": [
+        "su_client_main",
+        "exec_root_shell",
+        "MntNsMode",
+        "Global",
+        "Requester",
+        "Isolate",
+        "switch_mnt_ns",
+        "-Z",
+        "-mm",
+        "--drop-cap"
+      ],
+      "category": "root-solution",
+      "vendors": [
+        "all"
+      ],
+      "description": "MagiskSU는 Linux su 호환 옵션에 더해 -t PID(해당 프로세스 마운트 네임스페이스 사용, 0=Magisk 글로벌), -mm(--mount-master 호환), -Z(SELinux 컨텍스트), -d(모든 capability 제거), -i(pty 강제)를 지원한다. 앱 기본 네임스페이스 모드는 Global/Requester/Isolate 설정에 따른다.",
+      "mechanism": "su_client_main이 -mm을 -M으로 치환해 getopt 처리 -> 데몬 fork 자식에서 exec_root_shell(): 클라이언트에서 stdin/out/err fd 수신(없으면 MAGISKTMP/pts의 ptmx로 pty 생성), target_pid==0이면 Global, -1이면 요청자 pid, 모드에 따라 switch_mnt_ns(pid) 또는 unshare(CLONE_NEWNS)+MS_PRIVATE. 'su -c cmd arg' 레거시 구문은 하나의 cmd로 합쳐 실행.",
+      "approach": "root-shell",
+      "alt_approaches": [
+        {
+          "approach": "kernelsu-module",
+          "how": "KernelSU App Profile의 namespaces 필드 및 ksud debug su -g(global)",
+          "tradeoff": "프로필 단위 설정"
+        }
+      ],
+      "code": [
+        {
+          "path": "native/src/core/su/su.cpp",
+          "lines": "38-64",
+          "symbols": [
+            "usage"
+          ],
+          "role": "option list"
+        },
+        {
+          "path": "native/src/core/su/su.cpp",
+          "lines": "89-115",
+          "symbols": [
+            "su_client_main"
+          ],
+          "role": "option normalization (-mm, -cn)"
+        },
+        {
+          "path": "native/src/core/su/su.cpp",
+          "lines": "331-400",
+          "symbols": [
+            "exec_root_shell",
+            "switch_mnt_ns"
+          ],
+          "role": "fd/pty setup and namespace switching"
+        }
+      ],
+      "call_flow": "su -t 0 -c 'mount ...' -> su_client_main -> daemon -> exec_root_shell -> MntNsMode::Global -> execve shell",
+      "android_apis": [
+        "setns",
+        "unshare(CLONE_NEWNS)",
+        "posix_openpt"
+      ],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 24,
+      "android_max": null,
+      "android_notes": "Mounts made from an app's root shell in Requester mode are invisible to other apps; use -t 0 or --mount-master for global mounts.",
+      "vendor_notes": "",
+      "reuse": "reference-only",
+      "reuse_notes": "GPL-3.0; use the CLI flags, not the code.",
+      "license_note": "GPL-3.0-only",
+      "example": "# make a mount visible system-wide from an app\nsu --mount-master -c 'mount -o bind /data/local/tmp/hosts /system/etc/hosts'\n# run in Magisk global ns explicitly\nsu -t 0 -c 'ls /debug_ramdisk'\n# restricted shell\nsu -d -c id",
+      "test_method": "Compare `su -c readlink /proc/self/ns/mnt` vs `su -t 0 -c readlink /proc/self/ns/mnt`",
+      "failure_modes": "Isolate mode hides mounts made by the shell from everyone; legacy 'su -c cmd arg' with spaces may be logged as Syntax Error",
+      "recovery": "Unmount via su -t 0 -c umount <path> or reboot",
+      "related": [
+        "magisk:su-request-policy",
+        "libsu:shell-builder"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "magisk:zygisk-loader",
+      "name_ko": "Zygisk 로딩 메커니즘(native bridge prop 하이재킹 + memfd 모듈 로드)",
+      "name_en": "Zygisk loading: native-bridge property hijack and memfd-loaded module libraries",
+      "synonyms": [
+        "zygisk 동작 원리",
+        "zygote 인젝션",
+        "zygisk 모듈 로드 안됨",
+        "zygisk unloaded",
+        "riru 비호환",
+        "앱 프로세스 후킹"
+      ],
+      "keywords": [
+        "ro.dalvik.vm.native.bridge",
+        "ZYGISKLDR",
+        "set_prop",
+        "restore_prop",
+        "memfd_create",
+        "jit-cache",
+        "android_dlopen_ext",
+        "zygisk_module_entry",
+        "preAppSpecialize",
+        "ZygoteRestart"
+      ],
+      "category": "root-solution",
+      "vendors": [
+        "all"
+      ],
+      "description": "Zygisk 활성 시 magiskd가 ro.dalvik.vm.native.bridge를 Zygisk 로더 라이브러리 이름(원래 값 연결)으로 바꿔 zygote가 로더를 dlopen하게 하고, 로더는 JNI 함수(nativeForkAndSpecialize 등)와 PLT를 후킹한다. 각 모듈의 zygisk/<abi>.so는 데몬이 열어 memfd('jit-cache')로 복사한 fd를 받아 android_dlopen_ext(USE_LIBRARY_FD)로 로드하고 zygisk_module_entry를 호출한다. zygote가 3회 이상 크래시하면 prop을 원복한다.",
+      "mechanism": "apply_modules -> zygisk.set_prop()(NBPROP=ZYGISKLDR+orig, Huawei ro.maple.enable=0) + inject_zygisk_bins. collect_modules(open_zygisk=true)에서 ABI별 .so fd를 열고 convert_to_memfd. 앱 fork 시 ZygiskContext::app_specialize_pre -> get_module_info(uid) -> denylist면 DO_REVERT_UNMOUNT, 아니면 run_modules_pre(fds): android_dlopen_ext('/jit-cache', ANDROID_DLEXT_USE_LIBRARY_FD) -> dlsym zygisk_module_entry -> onLoad -> preAppSpecialize. reset(): zygote 재시작 카운트>3이면 restore_prop. boot_complete에서 카운트 리셋 및 prop 유지.",
+      "approach": "zygisk",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "LSPosed(Zygisk 모듈)로 Java 메서드 후킹",
+          "tradeoff": "Java 레벨 API, 네이티브 PLT 훅은 Zygisk API 직접 사용"
+        },
+        {
+          "approach": "kernelsu-module",
+          "how": "KernelSU는 Zygisk 내장 없음 -> ZygiskNext/ReZygisk 모듈 사용",
+          "tradeoff": "API v4/v5 호환 구현에 따라 차이"
+        }
+      ],
+      "code": [
+        {
+          "path": "native/src/core/zygisk/daemon.rs",
+          "lines": "111-160",
+          "symbols": [
+            "reset",
+            "set_prop",
+            "restore_prop"
+          ],
+          "role": "native bridge prop hijack and crash rollback"
+        },
+        {
+          "path": "native/src/core/module.rs",
+          "lines": "726-818",
+          "symbols": [
+            "collect_modules",
+            "convert_to_memfd"
+          ],
+          "role": "per-ABI library fds converted to memfd"
+        },
+        {
+          "path": "native/src/core/zygisk/module.cpp",
+          "lines": "348-411",
+          "symbols": [
+            "run_modules_pre",
+            "run_modules_post",
+            "app_specialize_pre"
+          ],
+          "role": "dlopen modules in zygote child and call callbacks"
+        },
+        {
+          "path": "native/src/core/zygisk/hook.cpp",
+          "lines": "160-178",
+          "symbols": [
+            "unshare",
+            "revert_unmount"
+          ],
+          "role": "unshare hook performs denylist unmount"
+        }
+      ],
+      "call_flow": "post-fs-data apply_modules -> set_prop(native.bridge) -> zygote starts -> loads zygisk loader -> hooks JNI -> nativeForkAndSpecialize_pre -> app_specialize_pre -> run_modules_pre -> module.preAppSpecialize -> fork -> postAppSpecialize -> tryUnload",
+      "android_apis": [
+        "android_dlopen_ext",
+        "ANDROID_DLEXT_USE_LIBRARY_FD",
+        "memfd_create",
+        "NativeBridge"
+      ],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 26,
+      "android_max": null,
+      "android_notes": "Zygisk modules are ignored (not mounted, scripts not run) when Zygisk is disabled; Riru modules are skipped when Zygisk is enabled.",
+      "vendor_notes": "Huawei Maple-enabled devices get ro.maple.enable=0; Meta Quest lazy zygotes keep the bridge prop after boot (comment in reset()).",
+      "reuse": "reference-only",
+      "reuse_notes": "GPL-3.0 implementation; the public API header is 0BSD (see topjohnwu/zygisk-module-sample).",
+      "license_note": "GPL-3.0-only (implementation); Zygisk API header 0BSD",
+      "example": "# module layout for Zygisk\n# $MODPATH/zygisk/arm64-v8a.so\n# $MODPATH/zygisk/armeabi-v7a.so\n# If Magisk marks it incompatible it creates zygisk/unloaded\n# service.sh can check: [ \"$ZYGISK_ENABLED\" = 1 ] || touch $MODDIR/disable",
+      "test_method": "getprop ro.dalvik.vm.native.bridge (shows loader name); logcat -s Magisk zygisk; check /data/adb/modules/<id>/zygisk/unloaded absence",
+      "failure_modes": "Module crashing zygote 3x triggers rollback (Zygisk disabled until reboot); STL conflicts if module links libc++ statically incorrectly",
+      "recovery": "Safe mode disables Zygisk (ZygiskConfig=0); touch /data/adb/modules/<id>/disable; disable Zygisk in Magisk settings",
+      "related": [
+        "zygisk:module-skeleton",
+        "magisk:denylist"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "magisk:denylist",
+      "name_ko": "DenyList(특정 앱/프로세스에서 Magisk 마운트 되돌리기)",
+      "name_en": "DenyList: revert Magisk/module mounts for selected app processes",
+      "synonyms": [
+        "루팅 숨기기",
+        "denylist 설정",
+        "magisk hide 대체",
+        "특정 앱 모듈 언마운트",
+        "isolated process denylist",
+        "magisk --denylist add"
+      ],
+      "keywords": [
+        "denylist_cli",
+        "is_deny_target",
+        "update_deny_flags",
+        "revert_unmount",
+        "DO_REVERT_UNMOUNT",
+        "FORCE_DENYLIST_UNMOUNT",
+        "ISOLATED_MAGIC",
+        "enforce"
+      ],
+      "category": "privacy-security",
+      "vendors": [
+        "all"
+      ],
+      "description": "magisk --denylist add PKG [PROC]로 등록된 프로세스는 Zygisk가 fork 직후 앱의 private 마운트 네임스페이스에서 Magisk tmpfs 및 /adb/modules 출처 마운트를 언마운트한다. enforce가 꺼져 있어도 Zygisk 모듈은 getFlags()로 PROCESS_ON_DENYLIST를 확인하고 FORCE_DENYLIST_UNMOUNT 옵션으로 언마운트를 요청할 수 있다.",
+      "mechanism": "DB denylist 테이블(package_name, process) -> is_deny_target(uid, process): app id 매핑, isolated(appid>=90000)는 ISOLATED_MAGIC 접두사 매칭 -> update_deny_flags로 ProcessOnDenyList/DenyListEnforced 플래그 -> app_specialize_pre에서 둘 다면 DO_REVERT_UNMOUNT -> zygote의 unshare(CLONE_NEWNS) 훅에서 revert_unmount(): mountinfo에서 source=='magisk' 또는 root가 /adb/modules로 시작하는 마운트를 정렬 후 언마운트.",
+      "approach": "zygisk",
+      "alt_approaches": [
+        {
+          "approach": "kernelsu-module",
+          "how": "KernelSU App Profile non-root 'umount modules' + 커널 setuid 훅 언마운트",
+          "tradeoff": "Zygisk 없이 커널에서 처리"
+        },
+        {
+          "approach": "zygisk",
+          "how": "Shamiko 등 제3자 Zygisk 모듈(비공개)",
+          "tradeoff": "enforce off 상태에서 동작"
+        }
+      ],
+      "code": [
+        {
+          "path": "native/src/core/deny/cli.cpp",
+          "lines": "10-98",
+          "symbols": [
+            "usage",
+            "denylist_handler",
+            "denylist_cli"
+          ],
+          "role": "CLI (enable/disable/add/rm/ls/exec)"
+        },
+        {
+          "path": "native/src/core/deny/utils.cpp",
+          "lines": "380-417",
+          "symbols": [
+            "is_deny_target",
+            "update_deny_flags"
+          ],
+          "role": "target matching and flags"
+        },
+        {
+          "path": "native/src/core/mount.rs",
+          "lines": "228-267",
+          "symbols": [
+            "revert_unmount"
+          ],
+          "role": "unmount Magisk-originated mounts in current ns"
+        },
+        {
+          "path": "native/src/core/zygisk/module.cpp",
+          "lines": "400-411",
+          "symbols": [
+            "app_specialize_pre",
+            "DO_REVERT_UNMOUNT"
+          ],
+          "role": "decides unmount per process"
+        }
+      ],
+      "call_flow": "zygote fork -> app_specialize_pre -> get_module_info(uid) -> update_deny_flags -> DO_REVERT_UNMOUNT -> hooked unshare -> revert_unmount",
+      "android_apis": [
+        "unshare",
+        "umount2"
+      ],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 26,
+      "android_max": null,
+      "android_notes": "Requires Zygisk; with denylist enforced, Zygisk modules are not loaded into denied processes at all.",
+      "vendor_notes": "",
+      "reuse": "reference-only",
+      "reuse_notes": "GPL-3.0.",
+      "license_note": "GPL-3.0-only",
+      "example": "su -c 'magisk --denylist enable'\nsu -c 'magisk --denylist add com.bank.app'\nsu -c 'magisk --denylist add isolated com.google.android.gms.unstable'\nsu -c 'magisk --denylist ls'\nsu -c 'magisk --denylist exec ls /system/bin'  # run in reverted ns",
+      "test_method": "Start target app, then su -c 'cat /proc/$(pidof com.bank.app)/mountinfo | grep -c magisk' should be 0",
+      "failure_modes": "Process name mismatch (sub-processes need explicit PROC); does not hide root from all detection vectors",
+      "recovery": "magisk --denylist rm PKG or --denylist disable",
+      "related": [
+        "magisk:zygisk-loader",
+        "kernelsu:app-profile"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "magisk:env-detection-cli",
+      "name_ko": "Magisk 환경 감지(magisk --path, -V, MAGISK_VER_CODE, ZYGISK_ENABLED)",
+      "name_en": "Detecting Magisk environment (magisk --path, -V, MAGISK_VER_CODE, ZYGISK_ENABLED)",
+      "synonyms": [
+        "어떤 루팅인지 확인",
+        "magisk 버전 확인",
+        "magisk tmpfs 경로",
+        "KSU 인지 Magisk 인지",
+        "루트 매니저 감지",
+        "모듈 스크립트 환경 변수"
+      ],
+      "keywords": [
+        "--path",
+        "get_magisk_tmp",
+        "-V",
+        "-v",
+        "-c",
+        "MAGISK_VER",
+        "MAGISK_VER_CODE",
+        "BOOTMODE",
+        "ZYGISK_ENABLED",
+        "/debug_ramdisk",
+        "--preinit-device"
+      ],
+      "category": "module-dev",
+      "vendors": [
+        "all"
+      ],
+      "description": "magisk -c는 바이너리 버전, -v/-V는 실행 중인 데몬 버전/코드, --path는 Magisk tmpfs 경로(/sbin 또는 /debug_ramdisk 등)를 출력한다. 설치 스크립트에서는 MAGISK_VER/MAGISK_VER_CODE, 부팅 스크립트에서는 ZYGISK_ENABLED가 설정된다. KernelSU는 MAGISK_VER_CODE=25200을 흉내내므로 반드시 KSU/APATCH 변수를 먼저 확인해야 한다.",
+      "mechanism": "magisk_main이 argh 서브커맨드로 분기: Version/VersionCode는 connect_daemon(CHECK_VERSION*)으로 데몬에 질의, Path는 get_magisk_tmp() 출력(없으면 exit 1). 스크립트 환경은 set_script_env(ZYGISK_ENABLED)와 util_functions.sh 상단 변수로 제공.",
+      "approach": "root-shell",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "앱에서 PackageManager로 com.topjohnwu.magisk 존재 확인",
+          "tradeoff": "v31.1부터 앱 숨기기 기능 제거로 패키지명 고정이지만 앱 없이도 루트 가능"
+        },
+        {
+          "approach": "kernelsu-module",
+          "how": "KSU=true / APATCH=true 환경변수, ksud -V, /data/adb/ksud, /data/adb/apd 존재",
+          "tradeoff": "스크립트 컨텍스트 밖에서는 경로 존재로 판단"
+        }
+      ],
+      "code": [
+        {
+          "path": "native/src/core/magisk.rs",
+          "lines": "15-47",
+          "symbols": [
+            "print_usage"
+          ],
+          "role": "documented options"
+        },
+        {
+          "path": "native/src/core/magisk.rs",
+          "lines": "185-286",
+          "symbols": [
+            "MagiskAction.exec",
+            "get_magisk_tmp"
+          ],
+          "role": "version/path/sqlite/denylist dispatch"
+        },
+        {
+          "path": "native/src/core/scripting.cpp",
+          "lines": "23-30",
+          "symbols": [
+            "set_script_env",
+            "ZYGISK_ENABLED"
+          ],
+          "role": "env vars for boot scripts"
+        },
+        {
+          "path": "scripts/util_functions.sh",
+          "lines": "43-60",
+          "symbols": [
+            "grep_prop",
+            "grep_get_prop"
+          ],
+          "role": "prop helpers available to customize.sh"
+        }
+      ],
+      "call_flow": "script: [ \"$KSU\" = true ] -> KernelSU; [ \"$APATCH\" = true ] -> APatch; else magisk -V / magisk --path",
+      "android_apis": [],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 24,
+      "android_max": null,
+      "android_notes": "Magisk tmpfs is /sbin on old devices, otherwise /debug_ramdisk; never hardcode.",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0 code; detection snippet is trivial to write yourself.",
+      "license_note": "GPL-3.0-only",
+      "example": "detect_root() {\n  if [ \"$APATCH\" = true ] || [ -f /data/adb/apd ]; then echo apatch\n  elif [ \"$KSU\" = true ] || [ -f /data/adb/ksud ]; then echo kernelsu\n  elif command -v magisk >/dev/null && magisk -V >/dev/null 2>&1; then echo magisk\n  else echo unknown; fi\n}\nMTMP=$(magisk --path 2>/dev/null)",
+      "test_method": "su -c 'magisk -V; magisk --path; magisk -c'",
+      "failure_modes": "Checking MAGISK_VER_CODE first misdetects KSU (fake 25200); magisk -V fails if daemon not running",
+      "recovery": "n/a (read-only)",
+      "related": [
+        "kernelsu:module-installer-env",
+        "apatch:apmodule-env",
+        "mmt:root-manager-aware-installer"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "magisk:overlay-d-rc-injection",
+      "name_ko": "overlay.d로 init.rc 스크립트/파일 주입(부트 이미지 ramdisk)",
+      "name_en": "overlay.d: inject custom init *.rc and files via boot image ramdisk",
+      "synonyms": [
+        "init.rc 추가",
+        "부팅 초기 서비스 등록",
+        "커스텀 rc 주입",
+        "MAGISKTMP rc",
+        "커널 모듈 insmod 부팅시"
+      ],
+      "keywords": [
+        "overlay.d",
+        "load_overlay_rc",
+        "patch_rc_scripts",
+        "${MAGISKTMP}",
+        "rc_list",
+        "patch_ro_root"
+      ],
+      "category": "root-solution",
+      "vendors": [
+        "all"
+      ],
+      "description": "부트 이미지 ramdisk의 overlay.d/*.rc는 init.rc 뒤에 연결(동명 파일 존재 시 교체)되고 overlay.d/sbin 파일은 Magisk tmpfs로 복사된다. rc 안의 ${MAGISKTMP}는 실제 tmpfs 경로로 치환된다. 주로 커스텀 커널 개발자용이며 일반 모듈 zip으로는 설치할 수 없다.",
+      "mechanism": "magiskinit patch_ro_root/patch_rw_root에서 overlay.d를 ROOTOVL로 옮기고 load_overlay_rc()가 *.rc를 rc_list에 수집 -> patch_rc_scripts()가 init.rc를 재작성하며 끝에 rc_list 각 스크립트를 ${MAGISKTMP} 치환 후 덧붙이고 Magisk 자체 rc를 주입. Samsung persist.sys.zygote.early 트리거는 무력화.",
+      "approach": "framework-patch",
+      "alt_approaches": [
+        {
+          "approach": "kernelsu-module",
+          "how": "KernelSU 모듈 initrc/ 디렉터리(커널이 init.rc read를 가로채 modules.rc 덧붙임)",
+          "tradeoff": "일반 모듈로 배포 가능, late-load 모드에선 불가"
+        }
+      ],
+      "code": [
+        {
+          "path": "native/src/init/rootdir.cpp",
+          "lines": "44-137",
+          "symbols": [
+            "patch_rc_scripts"
+          ],
+          "role": "rewrites init.rc and appends overlay rc"
+        },
+        {
+          "path": "native/src/init/rootdir.cpp",
+          "lines": "177-203",
+          "symbols": [
+            "load_overlay_rc"
+          ],
+          "role": "collects overlay.d/*.rc"
+        },
+        {
+          "path": "docs/guides.md",
+          "lines": "273-322",
+          "symbols": [
+            "MAGISKTMP"
+          ],
+          "role": "official rules and example"
+        }
+      ],
+      "call_flow": "magiskinit -> patch_ro_root -> load_overlay_rc('/overlay.d') -> patch_rc_scripts -> exec real init",
+      "android_apis": [
+        "Android init language"
+      ],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "rom",
+      "android_min": 24,
+      "android_max": null,
+      "android_notes": "Android 11+: /sbin may not exist; always use ${MAGISKTMP}.",
+      "vendor_notes": "Samsung persist.sys.zygote.early is neutralized so zygote does not start before post-fs-data.",
+      "reuse": "reference-only",
+      "reuse_notes": "GPL-3.0; requires repacking the boot image (magiskboot).",
+      "license_note": "GPL-3.0-only",
+      "example": "# ramdisk/overlay.d/custom.rc (own example)\non post-fs-data\n    exec u:r:magisk:s0 root root -- ${MAGISKTMP}/fixup.sh\nservice mysvc ${MAGISKTMP}/mysvc\n    oneshot\n    seclabel u:r:magisk:s0",
+      "test_method": "After flashing, getprop | grep init.svc.mysvc; dmesg | grep init",
+      "failure_modes": "Broken rc syntax can bootloop and is NOT covered by Magisk safe mode",
+      "recovery": "Flash the stock or previous boot image via fastboot",
+      "related": [
+        "kernelsu:initrc-injection"
+      ],
+      "confidence": "medium"
+    }
+  ]
+}

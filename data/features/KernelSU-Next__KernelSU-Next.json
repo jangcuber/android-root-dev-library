@@ -1,0 +1,143 @@
+{
+  "project": "KernelSU-Next/KernelSU-Next",
+  "commit": "27f6c02a92446178d48e685abb76899e4be0562d",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:root-domain",
+  "project_summary": {
+    "features_summary": "KernelSU 포크. 핵심(커널 su 훅, App Profile, 모듈 시스템)은 tiann/KernelSU와 동일하며 여기서는 차이점만 기록: 모듈 설치 위험 패턴 스캔, SUSFS guard LKM 로더, 확장 WebUI-Next JS API(동기 exec, 파일 I/O, 바로가기) / KernelSU fork; only differing features recorded (risk scanner, SUSFS loader, extended WebUI API)",
+    "android_versions": {"min_api": 31, "target_api": 37, "notes": "Kernel 4.4-6.18 per README, arm64/x86_64; manager requirements follow upstream KernelSU."},
+    "devices_roms": "GKI and non-GKI kernels; SUSFS-patched kernels benefit from the bundled guard LKM",
+    "root_requirement": "root",
+    "permissions": [],
+    "dependencies": ["upstream KernelSU code base", "SUSFS (kernel/susfs)"],
+    "buildability": "same toolchain as KernelSU; not built here (unverified)",
+    "code_quality": 4,
+    "security_risk": "Same as KernelSU plus: risk list fetched from GitHub raw URL at install time (network dependency, list is curated by maintainers); WebUI-Next exposes direct root file read/write to module pages.",
+    "reuse_value": 3,
+    "alternatives": ["tiann/KernelSU (upstream; see kernelsu:* features for su hook, app profile, boot stages, metamodule, safe mode, WebUI base API)", "topjohnwu/Magisk", "bmax121/APatch"],
+    "key_paths": {
+      "risk scanner": "userspace/ksud/src/risk.rs",
+      "risk rules": "risk/risk.json",
+      "susfs loader": "userspace/ksud/src/susfsd.rs",
+      "WebUI-Next bridge": "manager/app/src/main/java/com/rifsxd/ksunext/ui/webui/WebViewInterface.kt",
+      "WebUI-Next API doc": "docs/WebUi_Next/API_DOC.md"
+    }
+  },
+  "features": [
+    {
+      "id": "kernelsu-next:module-risk-scan",
+      "name_ko": "모듈 설치 전 위험 패턴 스캔(악성/부트루프 유발 모듈 차단)",
+      "name_en": "Pre-install module risk scan (blocks known malicious / bootloop-prone modules)",
+      "synonyms": ["악성 모듈 차단", "모듈 설치 경고", "risk detection", "ksud module risk", "모듈 스캔", "위험 모듈 목록"],
+      "keywords": ["risk.rs", "risk.json", "contains_risk_in_module", "RiskSeverity", "match_rules", "MAX_SCAN_BYTES_PER_FILE", "REMOTE_RISK_URL", "is_risk_detection_enabled", "getevent KEY_VOLUMEDOWN"],
+      "category": "privacy-security",
+      "vendors": ["all"],
+      "description": "ksud module install 시 zip의 각 항목(파일당 최대 8MB)을 정규화·토큰화해 risk.json의 패턴 그룹과 비교한다. low/medium이면 경고 후 5초 안에 볼륨 다운을 눌러야 설치가 계속되고, high/extreme이면 설치를 차단한다. 규칙은 바이너리에 내장된 기본값과 GitHub에서 받아 캐시한 원격 목록을 사용하며 ksud module risk enable|disable|status로 켜고 끌 수 있다.",
+      "mechanism": "install_module_to_system 초반: module.prop 추출 후 is_risk_detection_enabled() && contains_risk_in_module(zip) -> load_risk_json(캐시 갱신 필요 시 fetch_remote_risk_json, 실패하면 DEFAULT_RISK_JSON) -> 각 엔트리 텍스트를 unicode 정규화 + 토큰화 -> match_rules(토큰 윈도 비교) -> severity에 따라 busybox ash 'timeout 5 getevent -ql | grep KEY_VOLUMEDOWN'로 사용자 확인 또는 bail. 설정은 module config(internal.ksud.risk)에 저장.",
+      "approach": "kernelsu-module",
+      "alt_approaches": [
+        {"approach": "other", "how": "매니저/스토어(MMRL 등)에서 저장소 단위 신뢰 관리", "tradeoff": "로컬 zip 설치는 검사 못 함"}
+      ],
+      "code": [
+        {"path": "userspace/ksud/src/risk.rs", "lines": "13-30", "symbols": ["DEFAULT_RISK_JSON", "REMOTE_RISK_URL", "MAX_SCAN_BYTES_PER_FILE", "RiskSeverity"], "role": "rule sources and limits"},
+        {"path": "userspace/ksud/src/risk.rs", "lines": "55-235", "symbols": ["should_update_risk_cache", "fetch_remote_risk_json", "load_risk_json", "match_rules", "contains_risk_in_module"], "role": "load rules and scan zip entries"},
+        {"path": "userspace/ksud/src/risk.rs", "lines": "274-320", "symbols": ["is_risk_detection_enabled", "set_risk_detection_enabled", "risk_detection_status"], "role": "toggle"},
+        {"path": "userspace/ksud/src/module.rs", "lines": "700-735", "symbols": ["contains_risk_in_module", "print_risk_pause_prompt"], "role": "install-time gate with volume-down confirmation"},
+        {"path": "risk/risk.json", "lines": "1-51", "symbols": ["severity", "patterns"], "role": "curated pattern list"}
+      ],
+      "call_flow": "ksud module install zip -> install_module_to_system -> contains_risk_in_module -> (low/medium) getevent wait 5s / (high/extreme) bail",
+      "android_apis": ["getevent"],
+      "permissions": ["root", "INTERNET (rule refresh)"],
+      "root_requirement": "root",
+      "android_min": 31,
+      "android_max": null,
+      "android_notes": "Name-pattern matching only; not a malware scanner (trivially evaded by renaming).",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0 (ksud). The idea (blocklist by tokenized strings + user confirmation via key) is easy to re-implement in another manager.",
+      "license_note": "GPL-3.0",
+      "example": "su -c 'ksud module risk status'\nsu -c 'ksud module risk disable'   # allow installing a flagged module\n# during install of a 'medium' match:\n#   press Volume Down within 5 s to continue, otherwise aborted",
+      "test_method": "Build a dummy zip whose module.prop description contains a listed pattern; install via manager and observe block/prompt",
+      "failure_modes": "False positives on modules mentioning a flagged name; offline device uses bundled list",
+      "recovery": "ksud module risk disable; reinstall module",
+      "related": ["kernelsu:module-installer-env", "kernelsu:ksud-module-cli"],
+      "confidence": "high"
+    },
+    {
+      "id": "kernelsu-next:susfs-guard-loader",
+      "name_ko": "SUSFS guard LKM 로드/자동 로드(ksud susfs)",
+      "name_en": "SUSFS guard LKM loader and autoload (ksud susfs)",
+      "synonyms": ["susfs 모듈 로드", "루팅 숨기기 커널 모듈", "susfs_guard_lkm", "ksud susfs autoload", "KMI 별 커널 모듈"],
+      "keywords": ["susfsd", "SUSFS_MAGIC", "susfs_guard_lkm", "load_if_autoload_enabled", "set_autoload", "show_version", "show_features", "KMI", "delete_module"],
+      "category": "privacy-security",
+      "vendors": ["all"],
+      "description": "ksud에 KMI별 susfs_guard_lkm.ko가 내장되어 ksud susfs load [--kmi]로 로드, unload로 해제, autoload enable로 매 부팅 post-fs-data에서 자동 로드한다. 커널에 이미 SUSFS가 있으면 버전을 감지해 중복 로드를 피하며 show_version/show_features로 지원 기능을 조회한다.",
+      "mechanism": "susfsd.rs: autoload 설정은 module config(internal.ksud.susfsd)에 저장 -> on_post_fs_data가 load_if_autoload_enabled() 호출 -> detected_susfs_version()(SUSFS_MAGIC supercall)로 기존 지원 확인 -> 없으면 '{kmi}_susfs_guard_lkm.ko' 에셋을 꺼내 insmod. unload는 delete_module('susfs_guard_lkm').",
+      "approach": "kernel",
+      "alt_approaches": [
+        {"approach": "kernelsu-module", "how": "SUSFS 사용자 공간 모듈(ksu_susfs 바이너리) 설치", "tradeoff": "커널이 SUSFS 패치를 내장해야 함"}
+      ],
+      "code": [
+        {"path": "userspace/ksud/src/susfsd.rs", "lines": "1-115", "symbols": ["AUTOLOAD_CONFIG_MODULE_ID", "read_autoload_config", "autoload_enabled", "set_autoload"], "role": "autoload config"},
+        {"path": "userspace/ksud/src/susfsd.rs", "lines": "115-224", "symbols": ["detected_susfs_version", "load_if_autoload_enabled", "load", "unload"], "role": "load/unload LKM"},
+        {"path": "userspace/ksud/src/susfsd.rs", "lines": "224-301", "symbols": ["show_version", "show_variant", "show_features"], "role": "queries"},
+        {"path": "userspace/ksud/src/init_event.rs", "lines": "85-95", "symbols": ["load_if_autoload_enabled"], "role": "boot hook"}
+      ],
+      "call_flow": "ksud post-fs-data -> susfsd::load_if_autoload_enabled -> load(kmi) -> init_module(asset)",
+      "android_apis": ["init_module", "delete_module"],
+      "permissions": ["root"],
+      "root_requirement": "root",
+      "android_min": 31,
+      "android_max": null,
+      "android_notes": "KMI must match the running GKI kernel; specify --kmi if auto-detection fails.",
+      "vendor_notes": "Non-GKI kernels have no matching prebuilt .ko.",
+      "reuse": "reference-only",
+      "reuse_notes": "GPL-3.0 userspace / GPL-2.0 kernel.",
+      "license_note": "GPL-3.0 / GPL-2.0-only",
+      "example": "su -c 'ksud susfs version'\nsu -c 'ksud susfs load'          # current KMI\nsu -c 'ksud susfs autoload enable'\nsu -c 'ksud susfs features'",
+      "test_method": "lsmod | grep susfs_guard_lkm; ksud susfs features",
+      "failure_modes": "KMI mismatch -> insmod fails; loading on kernel with built-in SUSFS is skipped",
+      "recovery": "ksud susfs autoload disable; ksud susfs unload; safe mode",
+      "related": ["kernelsu:kernel-umount"],
+      "confidence": "medium"
+    },
+    {
+      "id": "kernelsu-next:webui-next-api",
+      "name_ko": "WebUI-Next 확장 JS API(동기 exec, 파일 읽기/쓰기, 바이너리 스트림, 바로가기, 앱 아이콘)",
+      "name_en": "WebUI-Next extended JS API (sync exec, file read/write, binary streams, shortcuts, package icons)",
+      "synonyms": ["ksu.readFile", "WebUI 파일 쓰기", "모듈 WebUI 바로가기", "WebUI 앱 아이콘", "동기 exec", "enableInsets"],
+      "keywords": ["WebViewInterface", "exec(cmd)", "readFile", "writeFile", "listFile", "removeFile", "moveFile", "copyFile", "fileOutputStream", "createShortcut", "getPackagesIcons", "enableInsets"],
+      "category": "module-dev",
+      "vendors": ["all"],
+      "description": "업스트림 ksu 객체 API에 더해 exec(cmd) 동기 반환, listFile/readFile/writeFile/removeFile/moveFile/copyFile(루트 FS), open/write(base64)/flush/close 스트림, createShortcut(모듈 WebUI 홈화면 바로가기), listPackages/getPackagesInfo/getPackagesIcons, enableInsets, canGoBack/goBack을 제공한다. 업스트림 KernelSU/MMRL에는 없는 함수이므로 기능 감지 후 사용해야 한다.",
+      "mechanism": "WebViewInterface의 @JavascriptInterface 메서드가 libsu 루트 셸/SuFile로 파일 작업을 수행하고 결과를 문자열/JSON으로 반환. 스트림은 id별 FileOutputStream 맵 관리. createShortcut은 ShortcutManager로 WebUIActivity 인텐트 핀 고정. WebUIActivity가 addJavascriptInterface로 'ksu' 이름으로 주입.",
+      "approach": "kernelsu-module",
+      "alt_approaches": [
+        {"approach": "kernelsu-module", "how": "업스트림 ksu.exec('cat file')로 파일 읽기", "tradeoff": "모든 매니저 호환, 바이너리 처리는 base64 수동"}
+      ],
+      "code": [
+        {"path": "manager/app/src/main/java/com/rifsxd/ksunext/ui/webui/WebViewInterface.kt", "lines": "53-108", "symbols": ["exec", "processOptions"], "role": "sync and async exec"},
+        {"path": "manager/app/src/main/java/com/rifsxd/ksunext/ui/webui/WebViewInterface.kt", "lines": "202-390", "symbols": ["enableInsets", "createShortcut", "listPackages", "getPackagesInfo", "getPackagesIcons"], "role": "UI/package helpers"},
+        {"path": "manager/app/src/main/java/com/rifsxd/ksunext/ui/webui/WebViewInterface.kt", "lines": "390-556", "symbols": ["listFile", "readFile", "writeFile", "removeFile", "moveFile", "copyFile", "fileOutputStream"], "role": "root file API"},
+        {"path": "docs/WebUi_Next/API_DOC.md", "lines": "1-325", "symbols": ["exec(cmd)"], "role": "API documentation"}
+      ],
+      "call_flow": "page JS -> typeof ksu.readFile === 'function' ? ksu.readFile(path) : exec('cat ...')",
+      "android_apis": ["WebView.addJavascriptInterface", "ShortcutManager"],
+      "permissions": ["root"],
+      "root_requirement": "root",
+      "android_min": 31,
+      "android_max": null,
+      "android_notes": "Sync exec blocks the JS thread; keep commands short.",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0. Module authors should feature-detect and fall back to the base KernelSU API.",
+      "license_note": "GPL-3.0",
+      "example": "// feature-detect WebUI-Next extras\nconst cfg = '/data/adb/modules/mymod/config.json';\nlet text;\nif (typeof ksu.readFile === 'function') text = ksu.readFile(cfg);\nelse text = (await exec(`cat ${cfg}`)).stdout;\nif (typeof ksu.createShortcut === 'function') ksu.createShortcut();",
+      "test_method": "Open WebUI in KernelSU-Next manager; run feature-detection in WebView devtools",
+      "failure_modes": "Using Next-only APIs breaks on upstream KSU/APatch/MMRL; path traversal from page input writes anywhere as root",
+      "recovery": "Disable module",
+      "related": ["kernelsu:webui-js-api", "mmrl:webui-insets-theme"],
+      "confidence": "high"
+    }
+  ]
+}

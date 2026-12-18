@@ -1,0 +1,935 @@
+{
+  "project": "Firefds/FirefdsKit",
+  "commit": "8a4310fa45c319011bfc1de1bd82346cbcbe06e3",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:vendor-rom-domain",
+  "project_summary": {
+    "features_summary": "Samsung One UI 6(Android 14, 'UDC') 레거시 Xposed API 82 모듈: 고급 전원메뉴, 상태바 시계/아이콘, 통화녹음·CSC 플래그, 볼륨키 곡넘김, 서명검증 해제, MTP 자동 등",
+    "android_versions": {
+      "min_api": 34,
+      "target_api": 34,
+      "notes": "Android 14 전용 브랜치(sb.firefds.u). SDK_INT/One UI 버전 분기 없음 — 다른 버전은 별도 저장소/브랜치."
+    },
+    "devices_roms": "Samsung One UI 6.x 전용 (/system/framework/com.samsung.device.jar 존재로 삼성 ROM 판별)",
+    "root_requirement": "xposed",
+    "permissions": [
+      "android.permission.REBOOT (XPM34로 주입)",
+      "android.permission.WRITE_SETTINGS",
+      "android.permission.EXPAND_STATUS_BAR"
+    ],
+    "dependencies": [
+      "de.robv.android.xposed:api:82 (compileOnly)",
+      "libs/framework*-dex2jar.jar (삼성 framework 추출, compileOnly)",
+      "AndroidX preference/material"
+    ],
+    "buildability": "gradle (groovy), compileSdk 34; 삼성 framework jar 필요; not built here (unverified)",
+    "code_quality": 3,
+    "security_risk": "서명 검증 해제, 권한 주입(REBOOT 등), FLAG_SECURE 해제, MODE_WORLD_READABLE prefs(xposedsharedprefs). 매 훅 호출마다 XSharedPreferences.reload()",
+    "reuse_value": 3,
+    "alternatives": [
+      "SoClear/OneUIX"
+    ],
+    "key_paths": {
+      "entry": "firefdskit/src/main/java/sb/firefds/u/firefdskit/Xposed.java",
+      "system_server": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XAndroidPackage.java",
+      "permission injection": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XPM34.java",
+      "power menu": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XSysUIGlobalActions.java",
+      "systemui": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XSysUIFeaturePackage.java",
+      "csc": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XSystemWide.java",
+      "scope": "firefdskit/src/main/res/values/arrays.xml"
+    }
+  },
+  "features": [
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 헤더 — 고지 유지 시 복사 가능. 단 삼성 내부 클래스명/시그니처(Android 14, One UI 6)에 강결합되어 있어 다른 버전에서는 재검증 필요.",
+      "license_note": "Apache-2.0 (소스 파일 헤더 기준; 저장소 루트에 LICENSE 파일 없음)",
+      "permissions": [],
+      "related": [
+        "oneuix:call-recording-unlock"
+      ],
+      "android_min": 34,
+      "android_max": 34,
+      "android_notes": "UDC(Android 14, One UI 6.x) 전용 빌드: minSdk=targetSdk=34. 버전 분기 코드 없음.",
+      "id": "firefdskit:csc-floating-feature-spoof",
+      "name_ko": "삼성 CSC/FloatingFeature 값 스푸핑 (통화녹음, 네트워크 속도 메뉴)",
+      "name_en": "Spoof Samsung SemCscFeature / SemFloatingFeature flags (call recording, real-time network speed menu)",
+      "synonyms": [
+        "CSC 기능 강제",
+        "floating feature 변경",
+        "삼성 통화녹음 켜기",
+        "네트워크 속도 메뉴 활성",
+        "SemCscFeature hook",
+        "csc feature spoof"
+      ],
+      "keywords": [
+        "SemCscFeature.getString",
+        "SemCscFeature.getBoolean",
+        "SemFloatingFeature.getBoolean",
+        "CscFeature_VoiceCall_ConfigRecording",
+        "CscFeature_Setting_SupportRealTimeNetworkSpeed",
+        "CscFeature_Common_ConfigSvcProviderForUnknownNumber"
+      ],
+      "category": "vendor-samsung",
+      "description": "삼성 프레임워크의 지역/통신사별 기능 플래그 조회 API(SemCscFeature, SemFloatingFeature)를 모든 scope 프로세스에서 가로채 통화 녹음(버튼/메뉴), 실시간 네트워크 속도 메뉴, 스팸 번호 조회 제공자를 강제한다.",
+      "mechanism": "XSystemWide.doHook()이 handleLoadPackage마다 SemFloatingFeature/SemCscFeature의 getString(String[,String])·getBoolean(String[,boolean]) 오버로드에 before-hook을 건다. 키가 CONFIG_RECORDING이면 'RecordingAllowed' 또는 'RecordingAllowedByMenu', SUPPORT_REAL_TIME_NETWORK_SPEED/SUPPORT_Z_PROJECT_FUNCTION_IN_GLOBAL이면 설정값을 setResult. 키 상수는 utils/Constants.java.",
+      "alt_approaches": [
+        {
+          "approach": "magisk-module",
+          "how": "/system/etc/floating_feature.xml 또는 CSC cscfeature.xml을 Magisk overlay로 교체",
+          "tradeoff": "CSC XML은 암호화/압축(omc) 되어 있어 디코딩 필요, 모든 프로세스에 일괄 적용"
+        },
+        {
+          "approach": "xposed",
+          "how": "OneUIX처럼 필요한 패키지에서만 getString 훅",
+          "tradeoff": "범위 축소로 부작용 감소"
+        }
+      ],
+      "code": [
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XSystemWide.java",
+          "lines": "48-166",
+          "symbols": [
+            "XSystemWide.doHook",
+            "XSystemWide.cscFeatureGetStringHook",
+            "XSystemWide.cscFeatureGetBooleanHook"
+          ],
+          "role": "CSC/Floating feature 훅"
+        },
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/utils/Constants.java",
+          "lines": "29-35",
+          "symbols": [
+            "CONFIG_RECORDING",
+            "SUPPORT_REAL_TIME_NETWORK_SPEED"
+          ],
+          "role": "CSC 키 상수"
+        },
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/Xposed.java",
+          "lines": "63-95",
+          "symbols": [
+            "Xposed.handleLoadPackage"
+          ],
+          "role": "모든 패키지에서 XSystemWide.doHook 호출"
+        }
+      ],
+      "call_flow": "Xposed.handleLoadPackage(any scoped pkg) -> XSystemWide.doHook -> SemCscFeature.getString(before) -> setResult(\"RecordingAllowed\")",
+      "android_apis": [
+        "com.samsung.android.feature.SemCscFeature",
+        "com.samsung.android.feature.SemFloatingFeature"
+      ],
+      "vendor_notes": "Samsung 전용. 컴파일 시 libs/framework*-dex2jar.jar(삼성 framework 추출본)를 compileOnly로 사용.",
+      "example": "findAndHookMethod(SemCscFeature.class, \"getString\", String.class, before { if (args[0]==\"CscFeature_VoiceCall_ConfigRecording\") result = \"RecordingAllowed\" })",
+      "test_method": "scope에 com.samsung.android.incallui / telephonyui 포함, 앱 재시작 후 통화 중 녹음 버튼 확인; 설정 > 알림 > 상태표시줄에 네트워크 속도 메뉴 확인",
+      "failure_modes": "모든 프로세스에서 prefs.reload() 호출로 I/O 증가; 하드웨어 미지원 기능 강제 시 크래시",
+      "recovery": "LSPosed에서 Firefds Kit 해제 또는 com.android.systemui scope 제거 후 `adb shell pkill -f com.android.systemui`; 부트루프 시 Magisk/KSU safe mode",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 헤더 — 고지 유지 시 복사 가능. 단 삼성 내부 클래스명/시그니처(Android 14, One UI 6)에 강결합되어 있어 다른 버전에서는 재검증 필요.",
+      "license_note": "Apache-2.0 (소스 파일 헤더 기준; 저장소 루트에 LICENSE 파일 없음)",
+      "permissions": [
+        "android.permission.REBOOT (XPM34로 SystemUI에 주입)",
+        "android.permission.RECOVERY"
+      ],
+      "related": [
+        "firefdskit:grant-install-permission",
+        "oneuix:custom-power-menu"
+      ],
+      "android_min": 34,
+      "android_max": 34,
+      "android_notes": "UDC(Android 14, One UI 6.x) 전용 빌드: minSdk=targetSdk=34. 버전 분기 코드 없음.",
+      "id": "firefdskit:advanced-power-menu",
+      "name_ko": "삼성 고급 전원 메뉴 (리커버리/다운로드/SystemUI 재시작/손전등/스크린샷)",
+      "name_en": "Samsung advanced power menu via SamsungGlobalActionsPresenter",
+      "synonyms": [
+        "고급 재부팅 메뉴",
+        "전원 메뉴에 리커버리 추가",
+        "다운로드 모드 재부팅",
+        "advanced reboot",
+        "power menu flashlight"
+      ],
+      "keywords": [
+        "SamsungGlobalActionsPresenter.createDefaultActions",
+        "DefaultActionViewModelFactory.createActionViewModel",
+        "isNeedSecureConfirm",
+        "GlobalActionsContentItemView.setViewAttrs",
+        "PowerManager.reboot",
+        "ShutdownThread.rebootOrShutdown"
+      ],
+      "category": "vendor-samsung",
+      "description": "삼성 전원 메뉴에 리커버리·다운로드 모드 재부팅, 데이터 모드, 스크린샷, 사용자 전환, SystemUI 재시작, 손전등, 화면 녹화 항목을 추가하고 기본 항목을 숨기며 잠금화면 보안 확인을 생략한다.",
+      "mechanism": "createDefaultActions after-hook에서 mViewModelFactory로 커스텀 이름의 ActionViewModel을 만들어 addAction, 비활성 항목은 clearActions. createActionViewModel before-hook에서 모듈의 FirefdsKitActionViewModelsFactory가 이름별 ViewModel(RestartRecoveryActionViewModel 등)을 setResult. 재부팅은 SystemUI 컨텍스트에서 PowerManager.reboot(\"recovery\"|\"download\") 호출 — XPM34가 system_server에서 SystemUI에 REBOOT/RECOVERY 권한을 주입해 root 셸 없이 동작. isNeedSecureConfirm을 false로 바꿔 잠금 상태 확인 생략.",
+      "alt_approaches": [
+        {
+          "approach": "root-shell",
+          "how": "`su -c reboot recovery` (OneUIX 방식)",
+          "tradeoff": "root 셸 필요, 권한 주입 불필요"
+        },
+        {
+          "approach": "framework-patch",
+          "how": "LineageOS GlobalActions + POWER_MENU_ACTIONS 키",
+          "tradeoff": "ROM 빌드 필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XSysUIGlobalActions.java",
+          "lines": "123-300",
+          "symbols": [
+            "XSysUIGlobalActions.doHook",
+            "createDefaultActions",
+            "createActionViewModel",
+            "isNeedSecureConfirm"
+          ],
+          "role": "전원메뉴 항목 추가/제거"
+        },
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/actionViewModels/FirefdsKitActionViewModelsFactory.java",
+          "symbols": [
+            "FirefdsKitActionViewModelsFactory"
+          ],
+          "role": "이름 -> ViewModel 매핑"
+        },
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/actionViewModels/RestartRecoveryActionViewModel.java",
+          "lines": "27-46",
+          "symbols": [
+            "RestartRecoveryActionViewModel"
+          ],
+          "role": "리커버리 항목"
+        },
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/utils/Utils.java",
+          "lines": "51-74",
+          "symbols": [
+            "Utils.rebootEPM",
+            "Utils.rebootSystem"
+          ],
+          "role": "PowerManager.reboot 호출"
+        }
+      ],
+      "call_flow": "Xposed(systemui) -> XSysUIGlobalActions.doHook -> SamsungGlobalActionsPresenter.createDefaultActions(after) -> addAction(createActionViewModel(\"recovery\")) -> 클릭 -> Utils.rebootEPM -> PowerManager.reboot(\"recovery\")",
+      "android_apis": [
+        "PowerManager.reboot(String)"
+      ],
+      "vendor_notes": "Samsung com.samsung.android.globalactions.presentation.* 패키지. 'download'는 삼성 Odin 모드.",
+      "example": "hook(SamsungGlobalActionsPresenter.createDefaultActions) after { f = this.mViewModelFactory; addAction(f.createActionViewModel(this, \"recovery\")) }\nhook(DefaultActionViewModelFactory.createActionViewModel) before { if (args[1]==\"recovery\") result = MyRecoveryVM() }",
+      "test_method": "전원키 길게 -> '리커버리' 항목 표시, 선택 시 리커버리 진입",
+      "failure_modes": "One UI 7+에서 createDefaultActions 이름/구조 변경 시 메뉴 미표시; REBOOT 권한 주입 실패 시 SecurityException",
+      "recovery": "LSPosed에서 Firefds Kit 해제 또는 com.android.systemui scope 제거 후 `adb shell pkill -f com.android.systemui`; 부트루프 시 Magisk/KSU safe mode",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "all"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 헤더 — 고지 유지 시 복사 가능. 단 삼성 내부 클래스명/시그니처(Android 14, One UI 6)에 강결합되어 있어 다른 버전에서는 재검증 필요.",
+      "license_note": "Apache-2.0 (소스 파일 헤더 기준; 저장소 루트에 LICENSE 파일 없음)",
+      "permissions": [],
+      "related": [
+        "firefdskit:advanced-power-menu"
+      ],
+      "android_min": 34,
+      "android_max": 34,
+      "android_notes": "UDC(Android 14, One UI 6.x) 전용 빌드: minSdk=targetSdk=34. 버전 분기 코드 없음.",
+      "id": "firefdskit:grant-install-permission",
+      "name_ko": "system_server에서 특정 패키지에 signature 권한 강제 부여",
+      "name_en": "Force-grant privileged permissions to a package from system_server (PermissionManagerServiceImpl)",
+      "synonyms": [
+        "권한 강제 부여",
+        "REBOOT 권한 주기",
+        "signature permission grant xposed",
+        "restorePermissionState hook",
+        "시스템 권한 주입"
+      ],
+      "keywords": [
+        "PermissionManagerServiceImpl.restorePermissionState",
+        "mRegistry.getPermission",
+        "getUidStateLocked",
+        "UidPermissionState.grantPermission",
+        "android.permission.REBOOT",
+        "WRITE_SETTINGS"
+      ],
+      "category": "module-dev",
+      "description": "Android 14 PermissionManagerServiceImpl.restorePermissionState 이후 모듈 앱과 SystemUI에 REBOOT, RECOVERY, WRITE_SETTINGS, EXPAND_STATUS_BAR, POST_NOTIFICATIONS, 삼성 화면녹화 서비스 권한을 강제 부여한다. 모듈이 root 셸 없이 privileged API를 쓰게 하는 범용 패턴.",
+      "mechanism": "system_server('android' 패키지) 훅. restorePermissionState(AndroidPackage, boolean, String, PermissionCallback, int) after-hook에서 패키지명이 대상이면 mRegistry.getPermission(name)으로 BasePermission을 얻고 getUidStateLocked(pkg, 0).grantPermission(bp) 호출.",
+      "alt_approaches": [
+        {
+          "approach": "magisk-module",
+          "how": "모듈을 /system/priv-app에 설치 + privapp-permissions XML 화이트리스트",
+          "tradeoff": "signature|privileged 권한만 가능, 순수 signature 권한(REBOOT)은 불가"
+        },
+        {
+          "approach": "adb",
+          "how": "`pm grant` (development/runtime 권한만)",
+          "tradeoff": "signature 권한 불가"
+        }
+      ],
+      "code": [
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XPM34.java",
+          "lines": "28-95",
+          "symbols": [
+            "XPM34.doHook",
+            "XPM34.grantInstallPermission"
+          ],
+          "role": "restorePermissionState 훅 + 권한 부여"
+        }
+      ],
+      "call_flow": "Xposed.handleLoadPackage(android) -> XPM34.doHook -> PermissionManagerServiceImpl.restorePermissionState(after) -> grantInstallPermission(mRegistry, REBOOT, pkg, this)",
+      "android_apis": [],
+      "vendor_notes": "AOSP Android 14 내부 클래스(삼성 전용 아님). Android 13 이하는 PermissionManagerService 구조가 달라 메서드 시그니처 확인 필요.",
+      "example": "hook(PermissionManagerServiceImpl.restorePermissionState) after { if (pkg.packageName==MY) { bp = mRegistry.getPermission(\"android.permission.REBOOT\"); getUidStateLocked(pkg,0).grantPermission(bp) } }",
+      "test_method": "재부팅 후 `adb shell dumpsys package <pkg> | grep REBOOT` 에 granted=true 확인",
+      "failure_modes": "userId 0 하드코딩 — 보조 사용자/업무 프로필에서는 미부여; 보안상 위험",
+      "recovery": "system_server('android') scope 훅: LSPosed에서 'android' scope 해제 후 재부팅; 부팅 불가 시 Magisk/KSU safe mode 또는 adb로 /data/adb/modules/zygisk_lsposed/disable 생성",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "all"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 헤더 — 고지 유지 시 복사 가능. 단 삼성 내부 클래스명/시그니처(Android 14, One UI 6)에 강결합되어 있어 다른 버전에서는 재검증 필요.",
+      "license_note": "Apache-2.0 (소스 파일 헤더 기준; 저장소 루트에 LICENSE 파일 없음)",
+      "permissions": [],
+      "related": [
+        "lineagesdk:volbtn-music-skip"
+      ],
+      "android_min": 34,
+      "android_max": 34,
+      "android_notes": "UDC(Android 14, One UI 6.x) 전용 빌드: minSdk=targetSdk=34. 버전 분기 코드 없음.",
+      "id": "firefdskit:volume-key-skip-track",
+      "name_ko": "화면 꺼짐 상태에서 볼륨키 길게 눌러 다음/이전 곡",
+      "name_en": "Long-press volume keys to skip tracks while screen off",
+      "synonyms": [
+        "볼륨키 길게 눌러 다음곡",
+        "볼륨 버튼 트랙 넘기기",
+        "volume key skip track",
+        "volume long press next song",
+        "화면꺼짐 볼륨 곡넘김"
+      ],
+      "keywords": [
+        "PhoneWindowManager.interceptKeyBeforeQueueing",
+        "PhoneWindowManager.init",
+        "KEYCODE_MEDIA_NEXT",
+        "AudioManager.dispatchMediaKeyEvent",
+        "isMusicActiveRemotely",
+        "ViewConfiguration.getLongPressTimeout"
+      ],
+      "category": "input-keys",
+      "description": "화면이 꺼져 있고 음악이 재생 중일 때 볼륨 업/다운을 길게 누르면 다음/이전 곡, 짧게 누르면 볼륨 조절. system_server 입력 정책에서 처리하므로 화면 꺼짐 상태에서도 동작.",
+      "mechanism": "PhoneWindowManager.init(Context, WindowManagerFuncs) after-hook에서 mVolumeUpLongPress/mVolumeDownLongPress Runnable을 additional instance field로 저장. interceptKeyBeforeQueueing(KeyEvent,int) before-hook에서 VOLUME 키 & FLAG_FROM_SYSTEM & !isInteractive & 음악 재생 중이면 DOWN에 getLongPressTimeout 지연 post, UP 시 취소하고 롱프레스가 아니면 adjustStreamVolume. 롱프레스 Runnable은 MEDIA_NEXT/PREVIOUS KeyEvent를 AudioManager.dispatchMediaKeyEvent로 전송 + 햅틱. 결과 0으로 키 소비.",
+      "alt_approaches": [
+        {
+          "approach": "accessibility",
+          "how": "AccessibilityService onKeyEvent + MediaSessionManager",
+          "tradeoff": "화면 꺼짐 시 키 이벤트 미전달"
+        },
+        {
+          "approach": "framework-patch",
+          "how": "LineageOS VOLBTN_MUSIC_CONTROLS (LineageSettings.System) — PhoneWindowManager 내장",
+          "tradeoff": "ROM 필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XAndroidPackage.java",
+          "lines": "234-370",
+          "symbols": [
+            "XAndroidPackage.doHook",
+            "interceptKeyBeforeQueueing",
+            "dispatchMediaKeyEvent"
+          ],
+          "role": "키 가로채기 + 미디어 키 송출"
+        }
+      ],
+      "call_flow": "Xposed(android) -> XAndroidPackage.doHook -> PhoneWindowManager.init(after) 저장 -> interceptKeyBeforeQueueing(before) -> Handler.postDelayed(longPress) -> AudioManager.dispatchMediaKeyEvent(KEYCODE_MEDIA_NEXT)",
+      "android_apis": [
+        "AudioManager.dispatchMediaKeyEvent",
+        "AudioManager.adjustStreamVolume",
+        "PowerManager.isInteractive",
+        "ViewConfiguration.getLongPressTimeout"
+      ],
+      "vendor_notes": "AOSP PhoneWindowManager 훅이라 삼성 외 기기에도 이식 가능. 삼성 자체 'Volume key long press' 기능(Good Lock SoundAssistant)과 충돌 가능.",
+      "example": "hook(PWM.interceptKeyBeforeQueueing) before { e=args[0]; if(isVol(e) && !pm.isInteractive && am.isMusicActive) { if(down && repeat==0) h.postDelayed(next, longPressTimeout) else if(up){ h.removeCallbacks(next); if(!fired) am.adjustStreamVolume(...)}; result=0 } }",
+      "test_method": "음악 재생 -> 화면 끄기 -> 볼륨업 길게 -> 다음 곡; `adb shell input keyevent --longpress 24` (화면 꺼짐 시 FLAG_FROM_SYSTEM 아님 주의)",
+      "failure_modes": "FLAG_FROM_SYSTEM 조건 때문에 adb 주입 키는 무시됨; 원격 재생(Chromecast) 판단은 isMusicActiveRemotely 의존",
+      "recovery": "system_server('android') scope 훅: LSPosed에서 'android' scope 해제 후 재부팅; 부팅 불가 시 Magisk/KSU safe mode 또는 adb로 /data/adb/modules/zygisk_lsposed/disable 생성",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 헤더 — 고지 유지 시 복사 가능. 단 삼성 내부 클래스명/시그니처(Android 14, One UI 6)에 강결합되어 있어 다른 버전에서는 재검증 필요.",
+      "license_note": "Apache-2.0 (소스 파일 헤더 기준; 저장소 루트에 LICENSE 파일 없음)",
+      "permissions": [],
+      "related": [
+        "oneuix:statusbar-clock-seconds-format"
+      ],
+      "android_min": 34,
+      "android_max": 34,
+      "android_notes": "UDC(Android 14, One UI 6.x) 전용 빌드: minSdk=targetSdk=34. 버전 분기 코드 없음.",
+      "id": "firefdskit:statusbar-clock-seconds-date",
+      "name_ko": "삼성 상태바 시계 초/AM-PM/날짜 표시",
+      "name_en": "One UI status bar clock seconds, AM/PM and date (QSClockIndicatorView)",
+      "synonyms": [
+        "상태바 시계 초 표시",
+        "상태바 날짜 표시",
+        "AM PM 표시",
+        "clock seconds samsung",
+        "statusbar clock date"
+      ],
+      "keywords": [
+        "QSClockIndicatorView.notifyTimeChanged",
+        "QSClockBellSound",
+        "DateFormat.getBestDateTimePattern",
+        "Handler.postAtTime",
+        "Display.STATE_ON"
+      ],
+      "category": "statusbar-qs",
+      "description": "One UI 6 SystemUI 상태바 시계(QSClockIndicatorView)에 초, AM/PM, 날짜(로캘 짧은 형식 또는 사용자 패턴)를 붙이고 크기를 조정한다.",
+      "mechanism": "notifyTimeChanged(QSClockBellSound) after-hook에서 TextView를 직접 setText. 초 표시가 켜지면 Display가 STATE_ON일 때 메인 Looper Handler로 매초 경계마다 notifyTimeChanged를 reflection으로 재호출(mSecondTick). 화면이 붙어있지 않으면 핸들러 해제.",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "Good Lock QuickStar '초 표시'",
+          "tradeoff": "날짜/포맷 자유도 낮음"
+        }
+      ],
+      "code": [
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XSysUIFeaturePackage.java",
+          "lines": "242-306",
+          "symbols": [
+            "XSysUIFeaturePackage.doHook",
+            "notifyTimeChanged"
+          ],
+          "role": "시계 텍스트 변경"
+        },
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XSysUIFeaturePackage.java",
+          "lines": "410-444",
+          "symbols": [
+            "XSysUIFeaturePackage.updateSecondsHandler",
+            "mSecondTick",
+            "XSysUIFeaturePackage.updateClock"
+          ],
+          "role": "초 단위 tick"
+        }
+      ],
+      "call_flow": "Xposed(systemui) -> XSysUIPackage.doHook -> XSysUIFeaturePackage.doHook -> QSClockIndicatorView.notifyTimeChanged(after) -> updateSecondsHandler -> mSecondTick -> updateClock",
+      "android_apis": [
+        "DateFormat.is24HourFormat",
+        "DateFormat.getBestDateTimePattern",
+        "Handler.postAtTime"
+      ],
+      "vendor_notes": "OneUIX(oneuix:statusbar-clock-seconds-format)는 One UI 9에서 QSClockBellTower로 경로가 바뀐 것을 처리 — 이 구현은 One UI 6 기준.",
+      "example": "hook(QSClockIndicatorView.notifyTimeChanged) after { tv.text = SimpleDateFormat(bestPattern(\"Hms\")).format(now); if(!handler) handler.postAtTime(tick, nextSec) }",
+      "test_method": "설정에서 초 표시 활성 -> SystemUI 재시작 -> 매초 갱신 확인",
+      "failure_modes": "매 호출마다 XSharedPreferences.reload() 수행(I/O); One UI 7+ 클래스 변경",
+      "recovery": "LSPosed에서 Firefds Kit 해제 또는 com.android.systemui scope 제거 후 `adb shell pkill -f com.android.systemui`; 부트루프 시 Magisk/KSU safe mode",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "samsung",
+        "aosp"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 헤더 — 고지 유지 시 복사 가능. 단 삼성 내부 클래스명/시그니처(Android 14, One UI 6)에 강결합되어 있어 다른 버전에서는 재검증 필요.",
+      "license_note": "Apache-2.0 (소스 파일 헤더 기준; 저장소 루트에 LICENSE 파일 없음)",
+      "permissions": [],
+      "related": [
+        "oneuix:statusbar-double-tap-sleep"
+      ],
+      "android_min": 34,
+      "android_max": 34,
+      "android_notes": "UDC(Android 14, One UI 6.x) 전용 빌드: minSdk=targetSdk=34. 버전 분기 코드 없음.",
+      "id": "firefdskit:shade-double-tap-sleep",
+      "name_ko": "상태바/잠금화면 상단 더블탭 화면 끄기 (NotificationPanelViewController)",
+      "name_en": "Double-tap status bar / lockscreen top area to sleep",
+      "synonyms": [
+        "더블탭 화면 끄기",
+        "잠금화면 더블탭 끄기",
+        "double tap to sleep",
+        "DT2S samsung"
+      ],
+      "keywords": [
+        "NotificationPanelViewController",
+        "TouchHandler.onTouchEvent",
+        "PulsingGestureListener.onDoubleTapEvent",
+        "SystemBarUtils.getQuickQsOffsetHeight",
+        "GestureDetector",
+        "PowerManager.goToSleep"
+      ],
+      "category": "statusbar-qs",
+      "description": "상단 QuickQS 높이(SystemBarUtils.getQuickQsOffsetHeight) 이내 영역 더블탭 시 화면을 끈다. 잠금화면(PulsingGestureListener)에서도 동작.",
+      "mechanism": "NotificationPanelViewController 생성자 after-hook에서 GestureDetector(onDoubleTap -> PowerManager.goToSleep(eventTime)) 생성. 내부 TouchHandler.onTouchEvent before-hook에서 y < quickQsOffset && !pulsing && !dozing이면 detector에 전달. 잠금화면은 PulsingGestureListener.onDoubleTapEvent에서 falsingManager.isFalseDoubleTap 검사 후 goToSleep, setResult(true).",
+      "alt_approaches": [
+        {
+          "approach": "accessibility",
+          "how": "GLOBAL_ACTION_LOCK_SCREEN",
+          "tradeoff": "생체인식 바로 해제 불가(strong auth 요구)"
+        }
+      ],
+      "code": [
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XSysUIFeaturePackage.java",
+          "lines": "115-199",
+          "symbols": [
+            "XSysUIFeaturePackage.doHook",
+            "onDoubleTap",
+            "onDoubleTapEvent"
+          ],
+          "role": "더블탭 감지 + goToSleep"
+        }
+      ],
+      "call_flow": "NotificationPanelViewController.<init>(after) -> GestureDetector 준비 -> TouchHandler.onTouchEvent(before) -> onDoubleTap -> PowerManager.goToSleep",
+      "android_apis": [
+        "GestureDetector",
+        "PowerManager.goToSleep (hidden)"
+      ],
+      "vendor_notes": "AOSP Android 14 shade 클래스 기반(PixelXpert 등과 유사). 삼성 자체 '더블탭으로 화면 끄기'(고급 기능 > 모션)와 중복 가능.",
+      "example": "ctor NPVC after { gd = GestureDetector(ctx, onDoubleTap = { pm.goToSleep(it.eventTime) }) }\nhook(TouchHandler.onTouchEvent) before { if (ev.y < qqsOffset) gd.onTouchEvent(ev) }",
+      "test_method": "상태바 상단 더블탭 -> 화면 꺼짐; 잠금화면 상단 더블탭도 확인",
+      "failure_modes": "Android 15 shade 리팩터링 시 TouchHandler 클래스명 변경",
+      "recovery": "LSPosed에서 Firefds Kit 해제 또는 com.android.systemui scope 제거 후 `adb shell pkill -f com.android.systemui`; 부트루프 시 Magisk/KSU safe mode",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "all"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 헤더 — 고지 유지 시 복사 가능. 단 삼성 내부 클래스명/시그니처(Android 14, One UI 6)에 강결합되어 있어 다른 버전에서는 재검증 필요.",
+      "license_note": "Apache-2.0 (소스 파일 헤더 기준; 저장소 루트에 LICENSE 파일 없음)",
+      "permissions": [],
+      "related": [],
+      "android_min": 34,
+      "android_max": 34,
+      "android_notes": "UDC(Android 14, One UI 6.x) 전용 빌드: minSdk=targetSdk=34. 버전 분기 코드 없음.",
+      "id": "firefdskit:disable-signature-check",
+      "name_ko": "APK 서명 검증 비활성화 (Core patch)",
+      "name_en": "Disable package signature verification (core patch) in PackageManagerServiceUtils",
+      "synonyms": [
+        "서명 검증 끄기",
+        "코어패치",
+        "core patch",
+        "signature mismatch 설치",
+        "다운그레이드 서명 무시"
+      ],
+      "keywords": [
+        "PackageManagerServiceUtils.compareSignatures",
+        "matchSignaturesCompat",
+        "matchSignaturesRecover",
+        "SigningDetails",
+        "INSTALL_FAILED_UPDATE_INCOMPATIBLE"
+      ],
+      "category": "app-management",
+      "description": "같은 패키지명의 다른 서명 APK로 업데이트 설치를 허용한다. 단 포그라운드 앱이 Facebook(com.facebook.katana)이면 우회하지 않는 예외 처리가 있다.",
+      "mechanism": "system_server의 PackageManagerServiceUtils.compareSignatures(Signature[],Signature[])를 0(SIGNATURE_MATCH)으로, matchSignaturesCompat/matchSignaturesRecover를 false로 setResult. 동시에 DLX Runnable이 ActivityManager.getAppTasks()로 상위 앱이 Facebook인지 확인해 isFB 플래그를 갱신.",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "LSPosed CorePatch 모듈(전용, 버전별 분기 풍부)",
+          "tradeoff": "더 많은 Android 버전 지원"
+        },
+        {
+          "approach": "adb",
+          "how": "`pm uninstall -k --user 0` 후 재설치",
+          "tradeoff": "데이터 유지 불가할 수 있음"
+        }
+      ],
+      "code": [
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XAndroidPackage.java",
+          "lines": "122-189",
+          "symbols": [
+            "compareSignatures",
+            "matchSignaturesCompat",
+            "matchSignaturesRecover"
+          ],
+          "role": "서명 비교 우회"
+        },
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XAndroidPackage.java",
+          "lines": "373-389",
+          "symbols": [
+            "DLX"
+          ],
+          "role": "Facebook 예외 체크"
+        }
+      ],
+      "call_flow": "Xposed(android) -> XAndroidPackage.doHook -> PackageManagerServiceUtils.compareSignatures(before) -> setResult(0)",
+      "android_apis": [],
+      "vendor_notes": "AOSP Android 14 내부 API. 삼성 외에서도 동작 가능.",
+      "example": "hook(PackageManagerServiceUtils.compareSignatures) before { result = 0 /*SIGNATURE_MATCH*/ }",
+      "test_method": "다른 키로 서명한 동일 패키지 APK `adb install -r` 시 INSTALL_FAILED_UPDATE_INCOMPATIBLE 없이 설치",
+      "failure_modes": "보안 위험(악성 업데이트 허용); sharedUserId 앱 서명 불일치 시 부팅 문제",
+      "recovery": "system_server('android') scope 훅: LSPosed에서 'android' scope 해제 후 재부팅; 부팅 불가 시 Magisk/KSU safe mode 또는 adb로 /data/adb/modules/zygisk_lsposed/disable 생성",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 헤더 — 고지 유지 시 복사 가능. 단 삼성 내부 클래스명/시그니처(Android 14, One UI 6)에 강결합되어 있어 다른 버전에서는 재검증 필요.",
+      "license_note": "Apache-2.0 (소스 파일 헤더 기준; 저장소 루트에 LICENSE 파일 없음)",
+      "permissions": [],
+      "related": [],
+      "android_min": 34,
+      "android_max": 34,
+      "android_notes": "UDC(Android 14, One UI 6.x) 전용 빌드: minSdk=targetSdk=34. 버전 분기 코드 없음.",
+      "id": "firefdskit:hide-statusbar-icon-system",
+      "name_ko": "상태바 시스템 아이콘(VoLTE) 숨김 및 USB 연결 알림 숨김",
+      "name_en": "Hide VoLTE status bar icon and persistent USB notification (system_server)",
+      "synonyms": [
+        "VoLTE 아이콘 숨기기",
+        "상태바 아이콘 숨김",
+        "USB 알림 숨기기",
+        "hide volte icon",
+        "usb notification hide"
+      ],
+      "keywords": [
+        "StatusBarManagerService.setIconVisibility",
+        "ims_volte",
+        "ims_volte2",
+        "UsbDeviceManager.UsbHandler.updateUsbNotification",
+        "icon_blacklist"
+      ],
+      "category": "statusbar-qs",
+      "description": "system_server에서 StatusBarManagerService.setIconVisibility 호출 시 슬롯 이름이 ims_volte/ims_volte2면 visible=false로 바꾸고, UsbHandler.updateUsbNotification을 no-op 처리해 USB 상시 알림을 숨긴다.",
+      "mechanism": "setIconVisibility(String slot, boolean visible) before-hook으로 args[1]=false; updateUsbNotification(boolean) before-hook에서 setResult(null).",
+      "alt_approaches": [
+        {
+          "approach": "adb",
+          "how": "`settings put secure icon_blacklist ims_volte,...` (AOSP StatusBar tuner 키)",
+          "tradeoff": "삼성은 icon_blacklist 일부 무시; 알림은 숨길 수 없음"
+        },
+        {
+          "approach": "public-api",
+          "how": "Good Lock QuickStar 아이콘 숨김",
+          "tradeoff": "VoLTE 아이콘 미지원 가능"
+        }
+      ],
+      "code": [
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XAndroidPackage.java",
+          "lines": "209-232",
+          "symbols": [
+            "setIconVisibility",
+            "updateUsbNotification"
+          ],
+          "role": "아이콘/알림 억제"
+        }
+      ],
+      "call_flow": "Xposed(android) -> XAndroidPackage.doHook -> StatusBarManagerService.setIconVisibility(before) / UsbHandler.updateUsbNotification(before)",
+      "android_apis": [
+        "StatusBarManager.setIconVisibility (hidden)"
+      ],
+      "vendor_notes": "슬롯명 ims_volte는 삼성 IMS 서비스가 사용. USB 훅은 AOSP.",
+      "example": "hook(StatusBarManagerService.setIconVisibility) before { if (args[0] in setOf(\"ims_volte\",\"ims_volte2\")) args[1] = false }",
+      "test_method": "VoLTE 망 접속 상태에서 아이콘 사라짐; USB 연결 시 알림 미표시",
+      "failure_modes": "USB 모드 변경 UI 접근 불가(설정 > 개발자 옵션 > 기본 USB 구성 사용)",
+      "recovery": "system_server('android') scope 훅: LSPosed에서 'android' scope 해제 후 재부팅; 부팅 불가 시 Magisk/KSU safe mode 또는 adb로 /data/adb/modules/zygisk_lsposed/disable 생성",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "samsung",
+        "aosp"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 헤더 — 고지 유지 시 복사 가능. 단 삼성 내부 클래스명/시그니처(Android 14, One UI 6)에 강결합되어 있어 다른 버전에서는 재검증 필요.",
+      "license_note": "Apache-2.0 (소스 파일 헤더 기준; 저장소 루트에 LICENSE 파일 없음)",
+      "permissions": [],
+      "related": [],
+      "android_min": 34,
+      "android_max": 34,
+      "android_notes": "UDC(Android 14, One UI 6.x) 전용 빌드: minSdk=targetSdk=34. 버전 분기 코드 없음.",
+      "id": "firefdskit:mobile-data-icon-style",
+      "name_ko": "모바일 데이터 아이콘 표기 변경 (LTE/4G+/4.5G/5G+)",
+      "name_en": "Change mobile data type icon mapping (LTE / 4G+ / 4.5G / 5G+)",
+      "synonyms": [
+        "LTE 아이콘 4G로 변경",
+        "데이터 아이콘 변경",
+        "5G 아이콘",
+        "network type icon",
+        "4G LTE icon swap"
+      ],
+      "keywords": [
+        "MobileIconInteractorImpl",
+        "updatedMobileIconMapping",
+        "invokeSuspend",
+        "TelephonyIcons",
+        "NETWORK_TYPE_LTE",
+        "NETWORK_TYPE_NR"
+      ],
+      "category": "statusbar-qs",
+      "description": "SystemUI의 네트워크 타입 -> 아이콘 매핑 HashMap(Flow 코루틴 결과)을 가로채 LTE/LTE+ 키에 4G+/4.5G/LTE 아이콘을, NR 키에 5G/5G+/5G connected 아이콘을 넣는다.",
+      "mechanism": "MobileIconInteractorImpl$updatedMobileIconMapping$1.invokeSuspend(Object) after-hook에서 결과 HashMap<String,MobileIconGroup>의 키 \"13\"(LTE), \"13CA_Plus\", \"20\"(NR) 값을 TelephonyIcons의 static 필드(LTE, FOUR_G_PLUS, FOUR_HALF_G, NR_5G_PLUS 등)로 교체.",
+      "alt_approaches": [
+        {
+          "approach": "overlay-rro",
+          "how": "SystemUI config_show4GForLTE 등 RRO",
+          "tradeoff": "삼성 SystemUI는 CSC 기반이라 효과 제한"
+        }
+      ],
+      "code": [
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XSysUINotificationPanelPackage.java",
+          "lines": "112-200",
+          "symbols": [
+            "XSysUINotificationPanelPackage.doHook",
+            "XSysUINotificationPanelPackage.set4gDataIcon",
+            "XSysUINotificationPanelPackage.set5gDataIcon"
+          ],
+          "role": "아이콘 매핑 교체"
+        }
+      ],
+      "call_flow": "Xposed(systemui) -> XSysUINotificationPanelPackage.doHook -> MobileIconInteractorImpl...invokeSuspend(after) -> set4gDataIcon/set5gDataIcon",
+      "android_apis": [
+        "TelephonyManager.NETWORK_TYPE_LTE",
+        "TelephonyManager.NETWORK_TYPE_NR"
+      ],
+      "vendor_notes": "Android 14 mobile pipeline(Kotlin Flow) 기반 AOSP 클래스 + settingslib TelephonyIcons. 코루틴 람다 클래스명($1)은 빌드마다 바뀔 수 있음.",
+      "example": "hook(MobileIconInteractorImpl$updatedMobileIconMapping$1.invokeSuspend) after { m = result as HashMap; m[\"13\"] = TelephonyIcons.FOUR_G_PLUS }",
+      "test_method": "LTE 망에서 상태바 아이콘이 선택한 표기로 바뀌는지 확인",
+      "failure_modes": "코루틴 익명 클래스명 변경 시 ClassNotFound(로그만 남음)",
+      "recovery": "LSPosed에서 Firefds Kit 해제 또는 com.android.systemui scope 제거 후 `adb shell pkill -f com.android.systemui`; 부트루프 시 Magisk/KSU safe mode",
+      "confidence": "medium"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 헤더 — 고지 유지 시 복사 가능. 단 삼성 내부 클래스명/시그니처(Android 14, One UI 6)에 강결합되어 있어 다른 버전에서는 재검증 필요.",
+      "license_note": "Apache-2.0 (소스 파일 헤더 기준; 저장소 루트에 LICENSE 파일 없음)",
+      "permissions": [],
+      "related": [],
+      "android_min": 34,
+      "android_max": 34,
+      "android_notes": "UDC(Android 14, One UI 6.x) 전용 빌드: minSdk=targetSdk=34. 버전 분기 코드 없음.",
+      "id": "firefdskit:fake-official-status",
+      "name_ko": "삼성 휴대전화 상태 '공식'으로 위장 (루팅/커스텀 바이너리 표시 숨김)",
+      "name_en": "Spoof Samsung device status as Official",
+      "synonyms": [
+        "공식 상태 위장",
+        "커스텀 상태 숨기기",
+        "device status official",
+        "루팅 감지 숨김 설정",
+        "SecDeviceInfoUtils"
+      ],
+      "keywords": [
+        "SecDeviceInfoUtils.checkRootingCondition",
+        "isAlterModel",
+        "isPhoneStatusUnlocked",
+        "com.android.settings"
+      ],
+      "category": "vendor-samsung",
+      "description": "설정 > 휴대전화 정보 > 상태 정보의 '휴대전화 상태'를 Official로 표시하도록 삼성 Settings 앱의 판정 메서드를 상수 반환으로 바꾼다. 앱 무결성(Play Integrity/Knox)에는 영향 없음.",
+      "mechanism": "com.samsung.android.settings.deviceinfo.SecDeviceInfoUtils의 checkRootingCondition, isAlterModel, isPhoneStatusUnlocked를 XC_MethodReplacement.returnConstant(false)로 교체.",
+      "alt_approaches": [
+        {
+          "approach": "magisk-module",
+          "how": "resetprop ro.boot.warranty_bit=0, ro.boot.verifiedbootstate=green 등",
+          "tradeoff": "다른 검사에도 영향, 커널 cmdline 기반 값은 변경 불가"
+        }
+      ],
+      "code": [
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XSecSettingsPackage.java",
+          "lines": "104-133",
+          "symbols": [
+            "XSecSettingsPackage.makeOfficial",
+            "checkRootingCondition",
+            "isPhoneStatusUnlocked"
+          ],
+          "role": "판정 메서드 대체"
+        }
+      ],
+      "call_flow": "Xposed(com.android.settings) -> XSecSettingsPackage.doHook -> makeOfficial -> SecDeviceInfoUtils.* returnConstant(false)",
+      "android_apis": [],
+      "vendor_notes": "Samsung Settings 전용. OneUIX Settings.spoofPhoneStatusAsOfficial도 같은 클래스를 훅함.",
+      "example": "findAndHookMethod(\"com.samsung.android.settings.deviceinfo.SecDeviceInfoUtils\", cl, \"checkRootingCondition\", returnConstant(false))",
+      "test_method": "설정 앱 강제 종료 후 휴대전화 정보 > 상태 정보에서 '공식' 표시",
+      "failure_modes": "표시만 바뀌며 Knox 0x1 퓨즈, OTA 차단은 그대로",
+      "recovery": "LSPosed에서 com.android.settings scope 해제 후 `adb shell am force-stop com.android.settings`",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "samsung"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 헤더 — 고지 유지 시 복사 가능. 단 삼성 내부 클래스명/시그니처(Android 14, One UI 6)에 강결합되어 있어 다른 버전에서는 재검증 필요.",
+      "license_note": "Apache-2.0 (소스 파일 헤더 기준; 저장소 루트에 LICENSE 파일 없음)",
+      "permissions": [],
+      "related": [],
+      "android_min": 34,
+      "android_max": 34,
+      "android_notes": "UDC(Android 14, One UI 6.x) 전용 빌드: minSdk=targetSdk=34. 버전 분기 코드 없음.",
+      "id": "firefdskit:auto-mtp",
+      "name_ko": "USB 연결 시 자동으로 MTP(파일 전송) 모드 전환",
+      "name_en": "Auto-switch to MTP on USB connection (Samsung MtpApplication)",
+      "synonyms": [
+        "USB 파일전송 자동",
+        "MTP 자동",
+        "auto mtp",
+        "USB 연결 팝업 없애기",
+        "usb file transfer default"
+      ],
+      "keywords": [
+        "com.samsung.android.MtpApplication",
+        "USBConnection.showDiaglog",
+        "changeMtpMode",
+        "mReceiver"
+      ],
+      "category": "vendor-samsung",
+      "description": "삼성 MtpApplication이 USB 연결 시 띄우는 '데이터 접근 허용' 다이얼로그 Activity가 열리자마자 MTP 모드를 켜고 Activity를 닫는다.",
+      "mechanism": "com.samsung.android.MtpApplication.USBConnection.showDiaglog(오타 그대로) after-hook에서 mReceiver.changeMtpMode() 호출 후 finish().",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "개발자 옵션 > 기본 USB 구성 = 파일 전송",
+          "tradeoff": "잠금 상태에서는 여전히 데이터 접근 확인 필요"
+        },
+        {
+          "approach": "adb",
+          "how": "`adb shell svc usb setFunctions mtp`",
+          "tradeoff": "재연결 시 초기화"
+        }
+      ],
+      "code": [
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XMtpApplication.java",
+          "lines": "27-47",
+          "symbols": [
+            "XMtpApplication.doHook",
+            "showDiaglog",
+            "changeMtpMode"
+          ],
+          "role": "다이얼로그 자동 승인"
+        }
+      ],
+      "call_flow": "Xposed(com.samsung.android.MtpApplication) -> XMtpApplication.doHook -> USBConnection.showDiaglog(after) -> mReceiver.changeMtpMode -> finish",
+      "android_apis": [
+        "UsbManager (대안)"
+      ],
+      "vendor_notes": "Samsung 전용 앱/메서드명.",
+      "example": "findAndHookMethod(\"com.samsung.android.MtpApplication.USBConnection\", cl, \"showDiaglog\", after { callMethod(getObjectField(this,\"mReceiver\"),\"changeMtpMode\"); callMethod(this,\"finish\") })",
+      "test_method": "PC에 USB 연결 -> 팝업 없이 내 PC에 기기 저장소 표시",
+      "failure_modes": "잠금 상태에서 자동 MTP는 데이터 노출 위험",
+      "recovery": "LSPosed에서 MtpApplication scope 해제 후 기기 재연결",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "all"
+      ],
+      "approach": "xposed",
+      "root_requirement": "xposed",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 헤더 — 고지 유지 시 복사 가능. 단 삼성 내부 클래스명/시그니처(Android 14, One UI 6)에 강결합되어 있어 다른 버전에서는 재검증 필요.",
+      "license_note": "Apache-2.0 (소스 파일 헤더 기준; 저장소 루트에 LICENSE 파일 없음)",
+      "permissions": [],
+      "related": [
+        "disableflagsecure:secure-layer-capture-bypass"
+      ],
+      "android_min": 34,
+      "android_max": 34,
+      "android_notes": "UDC(Android 14, One UI 6.x) 전용 빌드: minSdk=targetSdk=34. 버전 분기 코드 없음.",
+      "id": "firefdskit:disable-secure-flag-app",
+      "name_ko": "앱 프로세스 내 FLAG_SECURE 제거 (스크린샷 차단 해제)",
+      "name_en": "Strip FLAG_SECURE inside app processes (Window.setFlags / SurfaceView.setSecure)",
+      "synonyms": [
+        "스크린샷 차단 해제",
+        "FLAG_SECURE 제거",
+        "보안 화면 캡처",
+        "disable secure flag",
+        "screenshot blocked app"
+      ],
+      "keywords": [
+        "Window.setFlags",
+        "WindowManager.LayoutParams.FLAG_SECURE",
+        "SurfaceView.setSecure",
+        "XSharedPreferences"
+      ],
+      "category": "privacy-security",
+      "description": "scope에 포함된 앱 프로세스에서 Window.setFlags 호출 시 FLAG_SECURE 비트를 제거하고 SurfaceView.setSecure(false)로 바꾼다. system_server 측 정책은 건드리지 않는 앱 측 방식.",
+      "mechanism": "XSystemWide.doHook에서 Window.setFlags(int,int) before-hook으로 args[0] &= ~FLAG_SECURE, SurfaceView.setSecure(boolean) args[0]=false. 같은 파일에서 PowerManager.reboot(null)을 'recovery'로 바꾸는 옵션도 함께 있음.",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "LSPosed/DisableFlagSecure — system_server WindowState.isSecureLocked / ScreenCapture 훅",
+          "tradeoff": "모든 앱에 적용, scope는 system 하나면 됨"
+        },
+        {
+          "approach": "public-api",
+          "how": "없음 (MediaProjection도 secure surface는 검게 캡처)",
+          "tradeoff": "-"
+        }
+      ],
+      "code": [
+        {
+          "path": "firefdskit/src/main/java/sb/firefds/u/firefdskit/XSystemWide.java",
+          "lines": "48-80",
+          "symbols": [
+            "XSystemWide.doHook",
+            "setFlags",
+            "setSecure"
+          ],
+          "role": "FLAG_SECURE 제거"
+        }
+      ],
+      "call_flow": "Xposed.handleLoadPackage(scoped app) -> XSystemWide.doHook -> Window.setFlags(before) -> flags & ~FLAG_SECURE",
+      "android_apis": [
+        "Window.setFlags",
+        "SurfaceView.setSecure"
+      ],
+      "vendor_notes": "scope 목록(module_scope)에 있는 앱에만 적용 — 실제 은행앱 등은 scope 추가 필요. addFlags/LayoutParams 직접 설정은 setFlags를 거치므로 대부분 커버.",
+      "example": "findAndHookMethod(Window::class.java, \"setFlags\", Int::class.java, Int::class.java, before { args[0] = (args[0] as Int) and FLAG_SECURE.inv() })",
+      "test_method": "대상 앱 scope 추가 후 보안 화면 스크린샷 시 정상 캡처",
+      "failure_modes": "Window.setAttributes로 직접 지정하는 경우 누락; 앱 자체 탐지 시 동작 거부",
+      "recovery": "LSPosed에서 해당 앱 scope 해제 후 앱 강제 종료",
+      "confidence": "high"
+    }
+  ]
+}

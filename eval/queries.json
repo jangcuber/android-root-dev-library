@@ -1,0 +1,873 @@
+[
+ {
+  "id": "Q001",
+  "query": "볼륨 버튼 길게 누르면 손전등 켜기",
+  "expect_projects": [
+   "siavash79/PixelXpert",
+   "GravityBox/GravityBox",
+   "keymapperorg/KeyMapper",
+   "LineageOS/android_frameworks_base"
+  ],
+  "expect_feature_substr": [
+   "torch",
+   "flashlight",
+   "screen-off-key"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q002",
+  "query": "화면 꺼진 상태에서 볼륨키 길게 눌러 다음 곡",
+  "expect_projects": [
+   "GravityBox/GravityBox",
+   "LineageOS/android_lineage-sdk",
+   "Firefds/FirefdsKit"
+  ],
+  "expect_feature_substr": [
+   "skip-track",
+   "volbtn-music-skip"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q003",
+  "query": "루트 없이 볼륨 버튼 리매핑 접근성 서비스",
+  "expect_projects": [
+   "keymapperorg/KeyMapper"
+  ],
+  "expect_feature_substr": [
+   "a11y-key-event-capture"
+  ],
+  "filters": {
+   "root": "none"
+  }
+ },
+ {
+  "id": "Q004",
+  "query": "screen off key remap without xposed using evdev",
+  "expect_projects": [
+   "keymapperorg/KeyMapper"
+  ],
+  "expect_feature_substr": [
+   "evdev"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q005",
+  "query": "long press double press trigger state machine",
+  "expect_projects": [
+   "keymapperorg/KeyMapper"
+  ],
+  "expect_feature_substr": [
+   "trigger-state-machine"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q006",
+  "query": "input keyevent injection via shizuku",
+  "expect_projects": [
+   "keymapperorg/KeyMapper",
+   "xjunz/AutoTask"
+  ],
+  "expect_feature_substr": [
+   "key-event-injection",
+   "privileged-input-injection"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q007",
+  "query": "상태바 시계 초 단위 표시",
+  "expect_projects": [
+   "siavash79/PixelXpert",
+   "SoClear/OneUIX",
+   "ReChronoRain/HyperCeiler",
+   "aosp/frameworks_base",
+   "zacharee/SystemUITuner2",
+   "Firefds/FirefdsKit"
+  ],
+  "expect_feature_substr": [
+   "clock-seconds"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q008",
+  "query": "삼성 원유아이 상태바 시계 초 표시",
+  "expect_projects": [
+   "SoClear/OneUIX",
+   "Firefds/FirefdsKit"
+  ],
+  "expect_feature_substr": [
+   "clock-seconds"
+  ],
+  "filters": {
+   "vendor": "samsung"
+  }
+ },
+ {
+  "id": "Q009",
+  "query": "하이퍼OS 상태바 시계 초",
+  "expect_projects": [
+   "ReChronoRain/HyperCeiler"
+  ],
+  "expect_feature_substr": [
+   "clock-seconds"
+  ],
+  "filters": {
+   "vendor": "xiaomi"
+  }
+ },
+ {
+  "id": "Q010",
+  "query": "상태바 더블탭으로 화면 끄기",
+  "expect_projects": [
+   "siavash79/PixelXpert",
+   "GravityBox/GravityBox",
+   "SoClear/OneUIX",
+   "ReChronoRain/HyperCeiler",
+   "Firefds/FirefdsKit",
+   "aosp/frameworks_base"
+  ],
+  "expect_feature_substr": [
+   "double-tap-sleep"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q011",
+  "query": "네트워크 속도 표시 상태바",
+  "expect_projects": [
+   "siavash79/PixelXpert",
+   "GravityBox/GravityBox",
+   "SoClear/OneUIX",
+   "LineageOS/android_lineage-sdk"
+  ],
+  "expect_feature_substr": [
+   "network-traffic",
+   "network-speed"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q012",
+  "query": "상태바 아이콘 숨기기 icon_blacklist",
+  "expect_projects": [
+   "zacharee/SystemUITuner2",
+   "aosp/frameworks_base",
+   "Firefds/FirefdsKit"
+  ],
+  "expect_feature_substr": [
+   "icon-blacklist",
+   "icon-hide"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q013",
+  "query": "빠른 설정 타일 만들기 TileService",
+  "expect_projects": [
+   "aosp/frameworks_base",
+   "casperverswijvelt/Better-Internet-Tiles"
+  ],
+  "expect_feature_substr": [
+   "tileservice",
+   "tile"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q014",
+  "query": "와이파이 토글 타일 시즈쿠",
+  "expect_projects": [
+   "casperverswijvelt/Better-Internet-Tiles"
+  ],
+  "expect_feature_substr": [
+   "wifi-toggle"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q015",
+  "query": "모바일 데이터 켜고 끄기 루트 shizuku",
+  "expect_projects": [
+   "casperverswijvelt/Better-Internet-Tiles"
+  ],
+  "expect_feature_substr": [
+   "mobile-data"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q016",
+  "query": "QS panel rows columns grid",
+  "expect_projects": [
+   "siavash79/PixelXpert",
+   "Mahmud0808/Iconify",
+   "GravityBox/GravityBox",
+   "aosp/frameworks_base"
+  ],
+  "expect_feature_substr": [
+   "qs-grid",
+   "qs-tile-grid",
+   "qs-columns"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q017",
+  "query": "배터리 충전 제한 80%",
+  "expect_projects": [
+   "VR-25/acc",
+   "sriharshaarangi/BatteryChargeLimit",
+   "LineageOS/android_lineage-sdk",
+   "SmartPack/SmartPack-Kernel-Manager"
+  ],
+  "expect_feature_substr": [
+   "charg"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q018",
+  "query": "charging switch sysfs autodetect",
+  "expect_projects": [
+   "VR-25/acc"
+  ],
+  "expect_feature_substr": [
+   "charging-switch"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q019",
+  "query": "배터리 온도 높으면 충전 중지",
+  "expect_projects": [
+   "VR-25/acc"
+  ],
+  "expect_feature_substr": [
+   "temperature"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q020",
+  "query": "CPU 거버너 변경 부팅 시 적용",
+  "expect_projects": [
+   "SmartPack/SmartPack-Kernel-Manager"
+  ],
+  "expect_feature_substr": [
+   "governor",
+   "apply-on-boot"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q021",
+  "query": "zram swap 설정",
+  "expect_projects": [
+   "SmartPack/SmartPack-Kernel-Manager"
+  ],
+  "expect_feature_substr": [
+   "zram"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q022",
+  "query": "touch boost userspace performance",
+  "expect_projects": [
+   "yc9559/uperf"
+  ],
+  "expect_feature_substr": [
+   "touch"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q023",
+  "query": "앱별 다크모드 강제",
+  "expect_projects": [
+   "KieronQuinn/DarQ"
+  ],
+  "expect_feature_substr": [
+   "force-dark"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q024",
+  "query": "현재 실행중인 앱 감지 foreground app",
+  "expect_projects": [
+   "KieronQuinn/DarQ",
+   "farmerbb/Taskbar"
+  ],
+  "expect_feature_substr": [
+   "foreground",
+   "usagestats"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q025",
+  "query": "후면 두번 탭 제스처",
+  "expect_projects": [
+   "KieronQuinn/TapTap"
+  ],
+  "expect_feature_substr": [
+   "backtap"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q026",
+  "query": "잠금화면 위젯 표시",
+  "expect_projects": [
+   "zacharee/LockscreenWidgets"
+  ],
+  "expect_feature_substr": [
+   "keyguard",
+   "lockscreen"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q027",
+  "query": "플로팅 창 freeform 앱 실행",
+  "expect_projects": [
+   "farmerbb/Taskbar"
+  ],
+  "expect_feature_substr": [
+   "freeform"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q028",
+  "query": "third party launcher recents provider",
+  "expect_projects": [
+   "skittles9823/QuickSwitch"
+  ],
+  "expect_feature_substr": [
+   "recents-provider"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q029",
+  "query": "앱 동결 비활성화 pm suspend",
+  "expect_projects": [
+   "MuntashirAkon/AppManager",
+   "aistra0528/Hail"
+  ],
+  "expect_feature_substr": [
+   "freeze",
+   "suspend"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q030",
+  "query": "사용자 0 에서 앱 삭제 debloat",
+  "expect_projects": [
+   "MuntashirAkon/AppManager",
+   "samolego/Canta"
+  ],
+  "expect_feature_substr": [
+   "uninstall",
+   "debloat"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q031",
+  "query": "app ops 변경 cmd appops",
+  "expect_projects": [
+   "MuntashirAkon/AppManager"
+  ],
+  "expect_feature_substr": [
+   "app-ops"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q032",
+  "query": "컴포넌트 차단 intent firewall",
+  "expect_projects": [
+   "MuntashirAkon/AppManager"
+  ],
+  "expect_feature_substr": [
+   "ifw"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q033",
+  "query": "루트 앱 데이터 백업 복원",
+  "expect_projects": [
+   "MuntashirAkon/AppManager",
+   "NeoApplications/Neo-Backup"
+  ],
+  "expect_feature_substr": [
+   "backup"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q034",
+  "query": "split apk install packageinstaller session root",
+  "expect_projects": [
+   "MuntashirAkon/AppManager",
+   "Aefyr/SAI",
+   "zacharee/InstallWithOptions",
+   "RikkaApps/Shizuku-API"
+  ],
+  "expect_feature_substr": [
+   "install"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q035",
+  "query": "시즈쿠 권한 요청",
+  "expect_projects": [
+   "RikkaApps/Shizuku-API",
+   "RikkaApps/Shizuku"
+  ],
+  "expect_feature_substr": [
+   "permission"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q036",
+  "query": "Shizuku UserService AIDL 실행",
+  "expect_projects": [
+   "RikkaApps/Shizuku-API",
+   "RikkaApps/Shizuku",
+   "KieronQuinn/DarQ"
+  ],
+  "expect_feature_substr": [
+   "user-service",
+   "userservice"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q037",
+  "query": "call system service binder via shizuku wrapper",
+  "expect_projects": [
+   "RikkaApps/Shizuku-API",
+   "MuntashirAkon/AppManager"
+  ],
+  "expect_feature_substr": [
+   "binder-wrapper",
+   "proxy-binder"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q038",
+  "query": "무선 디버깅으로 시즈쿠 시작",
+  "expect_projects": [
+   "RikkaApps/Shizuku"
+  ],
+  "expect_feature_substr": [
+   "wireless-adb"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q039",
+  "query": "hidden api 호출 리플렉션 제한 우회",
+  "expect_projects": [
+   "LSPosed/AndroidHiddenApiBypass",
+   "RikkaApps/HiddenApiRefinePlugin"
+  ],
+  "expect_feature_substr": [
+   "exemption",
+   "hidden-api",
+   "refine"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q040",
+  "query": "magisk 모듈 설치 스크립트 customize.sh",
+  "expect_projects": [
+   "topjohnwu/Magisk",
+   "Zackptg5/MMT-Extended",
+   "tiann/KernelSU"
+  ],
+  "expect_feature_substr": [
+   "module-install"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q041",
+  "query": "부팅 시 스크립트 실행 service.sh post-fs-data",
+  "expect_projects": [
+   "topjohnwu/Magisk",
+   "tiann/KernelSU"
+  ],
+  "expect_feature_substr": [
+   "boot-scripts",
+   "boot-stages"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q042",
+  "query": "모듈 때문에 부트루프 복구 안전모드",
+  "expect_projects": [
+   "topjohnwu/Magisk",
+   "tiann/KernelSU",
+   "yc9559/uperf"
+  ],
+  "expect_feature_substr": [
+   "safe-mode",
+   "crash-guard"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q043",
+  "query": "resetprop 시스템 프로퍼티 변경",
+  "expect_projects": [
+   "topjohnwu/Magisk"
+  ],
+  "expect_feature_substr": [
+   "resetprop"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q044",
+  "query": "sepolicy rule 추가",
+  "expect_projects": [
+   "topjohnwu/Magisk",
+   "tiann/KernelSU"
+  ],
+  "expect_feature_substr": [
+   "sepolicy"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q045",
+  "query": "KernelSU WebUI 모듈 설정 화면",
+  "expect_projects": [
+   "tiann/KernelSU",
+   "DerGoogler/MMRL",
+   "MMRLApp/MMRL"
+  ],
+  "expect_feature_substr": [
+   "webui"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q046",
+  "query": "KernelSU 앱 프로필 루트 권한 제한",
+  "expect_projects": [
+   "tiann/KernelSU"
+  ],
+  "expect_feature_substr": [
+   "app-profile"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q047",
+  "query": "zygisk module before app specialize",
+  "expect_projects": [
+   "topjohnwu/zygisk-module-sample",
+   "topjohnwu/Magisk",
+   "JingMatrix/Vector"
+  ],
+  "expect_feature_substr": [
+   "zygisk"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q048",
+  "query": "xposed 모듈 hook 메서드 기본 예제",
+  "expect_projects": [
+   "rovo89/XposedBridge",
+   "libxposed/api",
+   "libxposed/example",
+   "HighCapable/YukiHookAPI",
+   "KyuubiRan/EzXHelper"
+  ],
+  "expect_feature_substr": [
+   "hook"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q049",
+  "query": "modern xposed api scope 선언",
+  "expect_projects": [
+   "libxposed/api",
+   "libxposed/service"
+  ],
+  "expect_feature_substr": [
+   "scope"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q050",
+  "query": "xposed 모듈 설정 공유 remote preferences",
+  "expect_projects": [
+   "libxposed/api",
+   "libxposed/service",
+   "JingMatrix/Vector",
+   "rovo89/XposedBridge",
+   "HighCapable/YukiHookAPI"
+  ],
+  "expect_feature_substr": [
+   "preferences",
+   "prefs"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q051",
+  "query": "모듈 활성화 여부 확인",
+  "expect_projects": [
+   "rovo89/XposedBridge",
+   "HighCapable/YukiHookAPI"
+  ],
+  "expect_feature_substr": [
+   "module-active"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q052",
+  "query": "난독화된 앱 메서드 찾기 업데이트 대응",
+  "expect_projects": [
+   "LuckyPray/DexKit"
+  ],
+  "expect_feature_substr": [
+   "find-method",
+   "batch"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q053",
+  "query": "PhoneWindowManager interceptKeyBeforeQueueing hook",
+  "expect_projects": [
+   "aosp/frameworks_base",
+   "GravityBox/GravityBox",
+   "siavash79/PixelXpert"
+  ],
+  "expect_feature_substr": [
+   "intercept-key",
+   "hwkey",
+   "screen-off-key"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q054",
+  "query": "전원 버튼 메뉴 커스텀 재부팅 옵션",
+  "expect_projects": [
+   "GravityBox/GravityBox",
+   "Firefds/FirefdsKit",
+   "SoClear/OneUIX",
+   "aosp/frameworks_base",
+   "LineageOS/android_lineage-sdk"
+  ],
+  "expect_feature_substr": [
+   "power-menu"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q055",
+  "query": "FLAG_SECURE 스크린샷 차단 해제",
+  "expect_projects": [
+   "LSPosed/DisableFlagSecure",
+   "Firefds/FirefdsKit"
+  ],
+  "expect_feature_substr": [
+   "secure"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q056",
+  "query": "iptables 앱별 방화벽",
+  "expect_projects": [
+   "ukanth/afwall"
+  ],
+  "expect_feature_substr": [
+   "uid-chain"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q057",
+  "query": "방화벽 규칙 때문에 인터넷 끊김 복구",
+  "expect_projects": [
+   "ukanth/afwall"
+  ],
+  "expect_feature_substr": [
+   "purge",
+   "recovery"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q058",
+  "query": "hosts 파일 광고차단 systemless",
+  "expect_projects": [
+   "AdAway/AdAway"
+  ],
+  "expect_feature_substr": [
+   "hosts"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q059",
+  "query": "시스템 전체 이퀄라이저 루트 없이",
+  "expect_projects": [
+   "ThePBone/RootlessJamesDSP"
+  ],
+  "expect_feature_substr": [
+   "playback-capture"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q060",
+  "query": "오버레이 RRO 런타임 컴파일 설치",
+  "expect_projects": [
+   "Mahmud0808/Iconify"
+  ],
+  "expect_feature_substr": [
+   "overlay"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q061",
+  "query": "모넷 색상 변경 theme_customization_overlay_packages",
+  "expect_projects": [
+   "Mahmud0808/ColorBlendr",
+   "Mahmud0808/Iconify"
+  ],
+  "expect_feature_substr": [
+   "monet",
+   "fabricated",
+   "color"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q062",
+  "query": "화면 주사율 고정 높이기",
+  "expect_projects": [
+   "ReChronoRain/HyperCeiler",
+   "aosp/frameworks_base"
+  ],
+  "expect_feature_substr": [
+   "refresh"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q063",
+  "query": "백그라운드 앱 죽이지 않게 powerkeeper",
+  "expect_projects": [
+   "ReChronoRain/HyperCeiler",
+   "SoClear/OneUIX"
+  ],
+  "expect_feature_substr": [
+   "dont-kill",
+   "never-killed"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q064",
+  "query": "애니메이션 배율 변경",
+  "expect_projects": [
+   "zacharee/SystemUITuner2"
+  ],
+  "expect_feature_substr": [
+   "animation"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q065",
+  "query": "데모 모드 상태바 스크린샷용",
+  "expect_projects": [
+   "zacharee/SystemUITuner2"
+  ],
+  "expect_feature_substr": [
+   "demo-mode"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q066",
+  "query": "UI 자동화 접근성 노드 클릭 매크로",
+  "expect_projects": [
+   "xjunz/AutoTask"
+  ],
+  "expect_feature_substr": [
+   "ui-object",
+   "uiautomation"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q067",
+  "query": "LineageOS 하드웨어 키 동작 설정",
+  "expect_projects": [
+   "LineageOS/android_frameworks_base",
+   "LineageOS/android_packages_apps_LineageParts",
+   "LineageOS/android_lineage-sdk"
+  ],
+  "expect_feature_substr": [
+   "hw-key",
+   "button"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q068",
+  "query": "터미널 에뮬레이터 pty jni",
+  "expect_projects": [
+   "termux/termux-app"
+  ],
+  "expect_feature_substr": [
+   "pty",
+   "terminal"
+  ],
+  "filters": {}
+ },
+ {
+  "id": "Q069",
+  "query": "root file manager libsu remote filesystem",
+  "expect_projects": [
+   "zhanghai/MaterialFiles",
+   "topjohnwu/libsu"
+  ],
+  "expect_feature_substr": [
+   "root",
+   "file"
+  ],
+  "filters": {}
+ }
+]

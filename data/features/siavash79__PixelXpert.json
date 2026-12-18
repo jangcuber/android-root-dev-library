@@ -1,0 +1,2004 @@
+{
+ "project": "siavash79/PixelXpert",
+ "commit": "354cb462fc527d7e3204047b62aa31b616c5ac21",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:systemui-domain",
+ "project_summary": {
+  "features_summary": "Pixel stock ROM용 대형 LSPosed(libxposed API) 모듈: 상태바(시계·배터리바·네트워크 속도·아이콘), Compose QS 그리드/타일, 제스처(DT2S/DT2W/QS 풀다운), 잠금화면, 하드웨어 키, 런처(Taskbar·내비 제스처), 프레임워크(PMS 서명 우회·밝기·컷아웃) 수정 + 루트 프록시.",
+  "android_versions": {
+   "min_api": 36,
+   "target_api": 36,
+   "notes": "canary 브랜치(commit 354cb46)는 Android 16 QPR1+ 및 A17 QPR1(Scene container) 대응. A13(2022-12)~A16(2025-06)은 v4.3.0 태그, A12~A13(2022-11)은 v2.4.1 태그 소스를 봐야 함. 버전 분기는 SDK_INT가 아니라 ReflectedClass.ofIfPossible(클래스 존재 여부)와 주석(A16QPR1/QPR2/17QPR1)으로 처리."
+  },
+  "devices_roms": "Google Pixel stock ROM (Google SystemUI 클래스 KeyguardIndicationControllerGoogle 등 사용), 일부는 AOSP 계열 ROM에서도 동작",
+  "root_requirement": "xposed",
+  "permissions": [
+   "root (libsu, Magisk/KernelSU)",
+   "LSPosed (libxposed API 101)"
+  ],
+  "dependencies": [
+   "libxposed api/service",
+   "libsu core/service/nio 6.0.0",
+   "RemotePreferences 0.8",
+   "objenesis 3.4",
+   "ML Kit subject segmentation",
+   "PyTorch lite"
+  ],
+  "buildability": "Gradle Kotlin DSL, compileSdk 36, annotation processor 모듈 포함; 빌드하지 않음(unverified)",
+  "code_quality": 3,
+  "security_risk": "높음: system_server에 PMS 서명/다운그레이드 우회 훅, FLAG_SECURE 화면 캡처 허용, Magisk service.sh가 magisk.db에 무음 루트 정책 삽입, 루트로 LSPosed DB 수정. 리포지토리는 Archived 상태.",
+  "reuse_value": 5,
+  "alternatives": [
+   "Mahmud0808/Iconify",
+   "GravityBox/GravityBox",
+   "ReChronoRain/HyperCeiler",
+   "zacharee/SystemUITuner2"
+  ],
+  "key_paths": {
+   "xposed entry": "app/src/main/java/sh/siava/pixelxpert/xposed/XPLauncher.java",
+   "statusbar": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/StatusbarMods.java",
+   "framework keys": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/android/ScreenOffKeys.java",
+   "hook wrapper": "app/src/main/java/sh/siava/pixelxpert/xposed/utils/reflection/ReflectedClass.java",
+   "root proxy": "app/src/main/java/sh/siava/pixelxpert/service/PixelXpertProxy.java",
+   "magisk module": "MagiskModBase/"
+  }
+ },
+ "features": [
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:statusbar-clock-seconds-format",
+   "name_ko": "상태바 시계 초 표시·커스텀 포맷·위치 변경",
+   "name_en": "Status bar clock seconds, custom before/after text and position",
+   "synonyms": [
+    "상태바 시계에 초 표시",
+    "시계 초단위",
+    "시계 가운데로",
+    "시계 오른쪽",
+    "clock seconds statusbar",
+    "clock position center",
+    "AM/PM 표시",
+    "상태바 날짜 표시"
+   ],
+   "keywords": [
+    "com.android.systemui.statusbar.policy.Clock",
+    "getSmallTime",
+    "mShowSeconds",
+    "mAmPmStyle",
+    "PhoneStatusBarViewController.onViewAttached",
+    "SpannableStringBuilder",
+    "StringFormatter"
+   ],
+   "category": "statusbar-qs",
+   "description": "SystemUI Clock 뷰의 getSmallTime()을 before/after 훅해서 초 표시를 강제하고, 시계 앞/뒤에 사용자 정의 포맷 문자열($G날짜, $P페르시안, $T온도, $N네트워크 등)을 Span으로 붙이며, 시계 View를 좌/중앙/우 영역으로 재배치한다. 시계 탭/롱탭 시 알람·캘린더·날짜설정 액티비티를 연다.",
+   "mechanism": "ReflectedClass.of(\"com.android.systemui.statusbar.policy.Clock\").before(\"getSmallTime\")에서 mShowSeconds 필드를 true로, mAmPmStyle을 GONE으로 세팅 → after(\"getSmallTime\")에서 결과 CharSequence를 SpannableStringBuilder로 감싸 before/after 텍스트(RelativeSizeSpan 0.7, 색 span)를 덧붙여 setResult. QS 헤더 시계는 param.thisObject != mClockView로 제외. 위치 변경은 PhoneStatusBarViewController.after(\"onViewAttached\")에서 mPhoneStatusbarView.findViewById(\"clock\")를 꺼내 parent.removeView 후 status_bar_start_side_except_heads_up / 새로 만든 center 영역 / statusIcons 부모에 addView. Clock.after(\"onDarkChanged\")로 다크/라이트 틴트 변경을 감지해 색을 재적용. ShadeHeaderController.after(\"onInit\")에서 헤더 clock/date에 OnClickListener를 달고 ActivityStarterImpl.postStartActivityDismissingKeyguard 호출.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "adb shell settings put secure clock_seconds 1 (AOSP Clock이 Settings.Secure clock_seconds 를 tunable로 읽음, A12+)",
+     "tradeoff": "루트 불필요하지만 초 표시만 가능, 포맷/위치 변경 불가"
+    },
+    {
+     "approach": "overlay-rro",
+     "how": "SystemUI status_bar.xml 레이아웃 RRO로 시계 위치 변경",
+     "tradeoff": "정적 레이아웃만, 런타임 포맷 불가; Compose 전환 후 깨지기 쉬움"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/StatusbarMods.java",
+     "lines": "682-732",
+     "symbols": [
+      "StatusbarMods.onPackageLoaded",
+      "getSmallTime",
+      "onDarkChanged"
+     ],
+     "role": "Clock.getSmallTime before/after 훅 (초/포맷/색)"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/StatusbarMods.java",
+     "lines": "641-680",
+     "symbols": [
+      "onViewAttached",
+      "placeClock"
+     ],
+     "role": "PhoneStatusBarViewController 훅에서 시계 뷰 확보·재배치"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/StatusbarMods.java",
+     "lines": "1104-1158",
+     "symbols": [
+      "StatusbarMods.placeClock",
+      "StatusbarMods.getFormattedString"
+     ],
+     "role": "좌/중/우 배치 및 포맷 문자열 span 생성"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/StatusbarMods.java",
+     "lines": "1071-1101",
+     "symbols": [
+      "ClickListener.onClick",
+      "ClickListener.onLongClick",
+      "postStartActivityDismissingKeyguard"
+     ],
+     "role": "시계/날짜 탭 액션"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/utils/StringFormatter.java",
+     "lines": "123-200",
+     "symbols": [
+      "StringFormatter.formatString"
+     ],
+     "role": "$G/$H/$P/$N/$T 변수 치환기"
+    }
+   ],
+   "call_flow": "PhoneStatusBarViewController.onViewAttached(after) -> placeClock(); Clock.updateClock -> getSmallTime(before: mShowSeconds=true) -> original -> getSmallTime(after: span 합성 setResult)",
+   "android_apis": [
+    "SpannableStringBuilder",
+    "RelativeSizeSpan",
+    "AlarmClock.ACTION_SHOW_ALARMS",
+    "CalendarContract.CONTENT_URI"
+   ],
+   "android_notes": "canary 브랜치 minSdk 36 (Android 16 QPR1+). Clock 클래스/필드명(mShowSeconds, mAmPmStyle)은 A12~A16 AOSP에서 동일. A13~A16(2025-06) 지원은 v4.3.0 태그, A12~A13(2022-11)은 v2.4.1 태그.",
+   "vendor_notes": "Pixel stock ROM 기준. ID 'clock', 'status_bar_start_side_except_heads_up' 리소스명에 의존 — OEM SystemUI(OneUI/HyperOS)는 다름.",
+   "example": "hook Clock.getSmallTime before: setField(this,\"mShowSeconds\",true)\nhook after: if(this!=statusbarClock) return;\n  r = new SpannableStringBuilder(prefix).append(result).append(suffix); setResult(r)\nonViewAttached after: clock=root.findViewById(id(\"clock\")); parent.removeView(clock); centerArea.addView(clock)",
+   "test_method": "LSPosed에서 SystemUI scope 활성 → 앱에서 SBCShowSeconds 켜고 SystemUI 재시작(killall com.android.systemui) → 상태바 시계 초 갱신 확인. logcat에서 LSPosed 로그 'PixelXpert' 확인.",
+   "failure_modes": "SystemUI 업데이트로 Clock 필드명 변경 시 setObjectField NoSuchFieldError(훅 내부 예외 → SystemUI 크래시 가능). 초 표시는 매초 리드로우로 배터리 소모 증가.",
+   "related": [
+    "pixelxpert:network-traffic-indicator",
+    "pixelxpert:battery-bar"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:battery-bar",
+   "name_ko": "상태바 배터리 바(막대) 표시",
+   "name_en": "Status bar battery bar",
+   "synonyms": [
+    "배터리 바",
+    "상태바 배터리 막대",
+    "battery bar",
+    "배터리 잔량 라인",
+    "충전 애니메이션 바"
+   ],
+   "keywords": [
+    "BatteryBarView",
+    "PhoneStatusBarView",
+    "BatteryControllerImpl.onReceive",
+    "mLevel",
+    "mPluggedIn",
+    "mPowerSave"
+   ],
+   "category": "statusbar-qs",
+   "description": "상태바 상단/하단에 배터리 잔량 비율만큼의 컬러 막대를 그린다. 레벨 구간별 색, 충전/고속충전/절전 색, 충전 애니메이션, 가운데 기준 정렬, 투명도/높이 설정 지원.",
+   "mechanism": "PhoneStatusBarViewController.after(\"onViewAttached\")에서 BatteryBarView(FrameLayout)를 PhoneStatusBarView에 addView. 배터리 값은 BatteryDataProvider가 com.android.systemui.statusbar.policy.BatteryControllerImpl.after(\"onReceive\")에서 mLevel/mPluggedIn/mCharging/mWirelessCharging/mPowerSave/mIsBatteryDefender 필드를 읽어 콜백으로 전달. 색은 Clock.onDarkChanged 훅에서 시계 색을 따라감; PhoneStatusBarView.onConfigurationChanged 후 2초 뒤 재배치.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "ACTION_BATTERY_CHANGED 브로드캐스트 + TYPE_APPLICATION_OVERLAY 창으로 상단에 막대 그리기",
+     "tradeoff": "SYSTEM_ALERT_WINDOW 필요, 상태바 위에 정확히 겹치기 어렵고 lockscreen/fullscreen에서 숨김 처리 곤란"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/StatusbarMods.java",
+     "lines": "880-903",
+     "symbols": [
+      "StatusbarMods.refreshBatteryBar",
+      "StatusbarMods.placeBatteryBar"
+     ],
+     "role": "바 생성/배치/설정 반영"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/StatusbarMods.java",
+     "lines": "274-297",
+     "symbols": [
+      "onPreferenceUpdated",
+      "BBarEnabled"
+     ],
+     "role": "설정 키"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/utils/batteryStyles/BatteryBarView.java",
+     "lines": "38-240",
+     "symbols": [
+      "BatteryBarView.refreshLayout",
+      "BatteryBarView.animateChargingIndicator",
+      "registerInfoCallback"
+     ],
+     "role": "막대 뷰 그리기/애니메이션"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/BatteryDataProvider.java",
+     "lines": "62-84",
+     "symbols": [
+      "BatteryDataProvider.onPackageLoaded",
+      "onReceive"
+     ],
+     "role": "BatteryControllerImpl.onReceive 훅으로 레벨/충전 상태 수집"
+    }
+   ],
+   "call_flow": "BatteryControllerImpl.onReceive(after) -> BatteryDataProvider.fireBatteryInfoChanged -> BatteryBarView.refreshLayout; PhoneStatusBarViewController.onViewAttached -> placeBatteryBar",
+   "android_apis": [
+    "Intent.ACTION_BATTERY_CHANGED (간접)",
+    "FrameLayout"
+   ],
+   "android_notes": "minSdk 36. mIsBatteryDefender 필드는 최신 버전에만 존재(try/catch로 처리).",
+   "vendor_notes": "Pixel/AOSP SystemUI 전용 클래스명.",
+   "example": "BatteryControllerImpl.onReceive after: level=getInt(this,\"mLevel\"); charging=getBool(this,\"mPluggedIn\"); notify()\nonViewAttached after: statusBarView.addView(new BarView(ctx))\nBarView.refresh(): width = parentWidth*level/100; color = pick(level, charging)",
+   "test_method": "adb shell dumpsys battery set level 15 / set ac 1 로 레벨·충전 상태를 바꾸며 바 길이/색 확인, 마지막에 adb shell dumpsys battery reset.",
+   "failure_modes": "statusbar 높이/cutout 변경 시 위치 어긋남; 필드명 변경 시 데이터 미갱신.",
+   "related": [
+    "pixelxpert:fast-charging-threshold-and-lockscreen-charging-info",
+    "pixelxpert:statusbar-clock-seconds-format"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:network-traffic-indicator",
+   "name_ko": "상태바 네트워크 속도(트래픽) 표시",
+   "name_en": "Status bar network traffic indicator",
+   "synonyms": [
+    "네트워크 속도 표시",
+    "상태바 데이터 속도",
+    "인터넷 속도 표시",
+    "network speed statusbar",
+    "net speed indicator",
+    "업로드 다운로드 속도"
+   ],
+   "keywords": [
+    "NetworkTraffic",
+    "TrafficStats.getTotalRxBytes",
+    "TrafficStats.getTotalTxBytes",
+    "placeNTSB",
+    "CONNECTIVITY_ACTION"
+   ],
+   "category": "statusbar-qs",
+   "description": "TrafficStats 총 RX/TX 바이트 차분으로 초당 속도를 계산해 상태바 좌/중/우에 TextView로 표시. RX/TX/합계 모드, 임계값 이하 자동 숨김, bit 단위, 색상 설정.",
+   "mechanism": "NetworkTraffic(FrameLayout+TextView)이 메인 Looper Handler에서 refreshInterval마다 TrafficStats.getTotalRxBytes/getTotalTxBytes를 읽어 delta/time 계산 후 SpannableString으로 표시, CONNECTIVITY_ACTION 리시버로 네트워크 없을 때 숨김. 뷰 삽입은 StatusbarMods가 PhoneStatusBarViewController.after(\"onViewAttached\")에서 placeNTSB()로 statusIcons 부모/좌측 영역/중앙 영역에 addView. 이 계산부는 훅이 필요 없는 순수 public API라 일반 앱(오버레이)에서도 재사용 가능.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "TrafficStats + 알림(작은 아이콘에 속도 비트맵) 또는 오버레이 창",
+     "tradeoff": "루트 불필요; 상태바 '안'에 넣을 수는 없고 알림 아이콘으로 흉내"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/utils/NetworkTraffic.java",
+     "lines": "100-170",
+     "symbols": [
+      "NetworkTraffic.handleMessage",
+      "getTotalRxBytes",
+      "formatOutput"
+     ],
+     "role": "속도 계산 루프"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/utils/NetworkTraffic.java",
+     "lines": "300-356",
+     "symbols": [
+      "NetworkTraffic.onAttachedToWindow",
+      "NetworkTraffic.update"
+     ],
+     "role": "연결 상태 리시버/갱신"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/StatusbarMods.java",
+     "lines": "1033-1068",
+     "symbols": [
+      "StatusbarMods.placeNTSB"
+     ],
+     "role": "상태바 내 배치"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/StatusbarMods.java",
+     "lines": "310-335",
+     "symbols": [
+      "networkOnSBEnabled",
+      "setConstants"
+     ],
+     "role": "설정 반영"
+    }
+   ],
+   "call_flow": "onViewAttached(after) -> NetworkTraffic.getInstance -> placeNTSB; Handler.handleMessage -> TrafficStats delta -> mTextView.setText -> postDelayed",
+   "android_apis": [
+    "TrafficStats.getTotalRxBytes",
+    "TrafficStats.getTotalTxBytes",
+    "ConnectivityManager.getActiveNetwork"
+   ],
+   "android_notes": "TrafficStats는 API 8+; 계산부는 버전 무관.",
+   "vendor_notes": "일부 OEM은 자체 네트워크 속도 표시를 이미 내장(MIUI/OneUI).",
+   "example": "handler loop every 1s:\n  rx=TrafficStats.getTotalRxBytes(); tx=...getTotalTxBytes()\n  speed=(rx-lastRx)*1000/dtMs; text.setText(humanize(speed))\n  if(speed<threshold) hide()\nstatusIconsParent.addView(trafficView,0)",
+   "test_method": "다운로드 중 상태바 표시 확인; adb shell svc wifi disable 시 숨김 확인.",
+   "failure_modes": "TrafficStats가 VPN 이중 집계로 과다 표시; 인터벌 짧으면 배터리 소모.",
+   "related": [
+    "pixelxpert:statusbar-clock-seconds-format"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:qs-tile-grid-rows-columns",
+   "name_ko": "빠른 설정(QS) 타일 행/열 개수 변경 (Compose QS)",
+   "name_en": "QS tile grid rows/columns override (Compose QS, A16+)",
+   "synonyms": [
+    "QS 타일 개수",
+    "빠른설정 열 개수",
+    "퀵세팅 그리드",
+    "QS columns",
+    "quick settings rows",
+    "QQS 행 수",
+    "타일 라벨 크기"
+   ],
+   "keywords": [
+    "com.android.systemui.qs.panels.ui.compose.PaginatedGridLayout",
+    "TileGrid",
+    "QSColumnsRepository",
+    "QuickQuickSettingsRowRepository",
+    "quick_settings_infinite_grid_num_columns",
+    "quick_settings_paginated_grid_num_rows",
+    "FakeIntegerResource",
+    "CommonTileKt.TileLabel"
+   ],
+   "category": "statusbar-qs",
+   "description": "Android 16 Compose 기반 QS 패널에서 세로/가로별 타일 행·열 수와 QQS 행 수, 타일 라벨 폰트 배율을 바꾼다.",
+   "mechanism": "(1) 행: PaginatedGridLayout.before(\"TileGrid\")(Composable 함수)에서 Resources.getInteger에 임시 훅을 걸어 quick_settings_paginated_grid_num_rows 요청만 사용자 값으로 반환하고, after(\"TileGrid\")에서 HookHandle.unhook — 컴포저블 실행 구간에만 유효한 '스코프 훅' 패턴. (2) 열: QSColumnsRepository.beforeConstruction()에서 생성자 인자 Resources를 FakeIntegerResource(getInteger 오버라이드) 객체로 교체해 quick_settings_infinite_grid_num_columns 값을 치환. (3) QQS 행: QuickQuickSettingsRowRepository 생성자에 같은 방식. (4) 라벨: CommonTileKt.before(\"TileLabel\")에서 TextStyle.spanStyle.fontSize(packed long)를 배율 적용.",
+   "alt_approaches": [
+    {
+     "approach": "overlay-rro",
+     "how": "SystemUI integer 리소스 quick_settings_infinite_grid_num_columns / quick_qs_paginated_grid_num_rows 를 RRO로 덮어쓰기 (Iconify 방식)",
+     "tradeoff": "훅 불필요·안정적이지만 방향별 값 변경은 values-land 오버레이 별도 필요, 런타임 변경 시 overlay 재적용"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/QSTileGrid.java",
+     "lines": "80-181",
+     "symbols": [
+      "QSTileGrid.onPackageLoaded",
+      "TileGrid",
+      "getInteger",
+      "TileLabel",
+      "beforeConstruction"
+     ],
+     "role": "모든 QS 그리드 훅"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/utils/toolkit/FakeIntegerResource.java",
+     "lines": "1-14",
+     "symbols": [
+      "FakeIntegerResource"
+     ],
+     "role": "getInteger만 바꾸는 Resources 대체 객체"
+    }
+   ],
+   "call_flow": "QSColumnsRepository.<init>(before: args[0]=FakeIntegerResource) ; PaginatedGridLayout.TileGrid(before: hook Resources.getInteger) -> compose -> TileGrid(after: unhook)",
+   "android_apis": [
+    "Resources.getInteger",
+    "Resources.getIdentifier"
+   ],
+   "android_notes": "Compose QS(qs.panels.*) 클래스는 Android 16(QPR1)부터 Pixel에 적용. 이전 View 기반 QS(QSTileLayout/TileLayout.updateResources)는 이 브랜치에서 제거됨 — A13~A15는 v4.3.0 소스 참고.",
+   "vendor_notes": "Pixel/AOSP Compose QS 전용.",
+   "example": "hook QSColumnsRepository ctor before:\n  args[0] = new ResourcesWrapper(ctx){ int getInteger(id){ return name(id).endsWith(\"grid_num_columns\")? 5 : super.getInteger(id);} }\nhook PaginatedGridLayout.TileGrid before: h = hook(Resources.getInteger, r-> if(id==rowsId) r.setResult(4))\nafter: h.unhook()",
+   "test_method": "QSRowQty/QSColQty 설정 후 SystemUI 재시작, QS 확장하여 그리드 확인; 가로 회전 시 L 값 확인.",
+   "failure_modes": "Compose 함수명(TileGrid/TileLabel)은 R8 난독화·리팩터에 취약; 임시 훅이 예외로 unhook 안 되면 전역 getInteger 영향(finally로 방지).",
+   "related": [
+    "pixelxpert:leveled-flashlight-qs-tile",
+    "pixelxpert:volume-qs-tile"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:qs-one-finger-pulldown-statusbar-longpress",
+   "name_ko": "상태바 한손가락 QS 바로 내리기(가장자리 스와이프) / 상태바 롱프레스",
+   "name_en": "One-finger quick QS pulldown from status bar edge & status bar long-press action",
+   "synonyms": [
+    "QS 바로 내리기",
+    "한손가락 빠른설정",
+    "quick pulldown",
+    "QS pull down right side",
+    "상태바 오른쪽 스와이프 빠른설정",
+    "상태바 길게 누르기"
+   ],
+   "keywords": [
+    "PhoneStatusBarView.onTouchEvent",
+    "NotificationPanelViewController.expandToQs",
+    "ShadeInteractorSceneContainerImpl.expandQuickSettingsShade",
+    "ShadeSurfaceImpl.onStatusBarLongPress",
+    "GestureDetector"
+   ],
+   "category": "statusbar-qs",
+   "description": "상태바 좌/우 일정 비율 구역에서 아래로 빠르게 플링하면 알림 대신 QS를 완전히 펼친다. 반대로 QS에서 위로 플링하면 접는다. 상태바 롱프레스를 앱 프로필 전환 등으로 대체.",
+   "mechanism": "PhoneStatusBarView.after(\"onTouchEvent\")에서 MotionEvent를 자체 GestureDetector로 전달; onFling에서 시작점 x가 화면폭*QSPulldownPercent 영역(좌/우 선택)이고 이동량/속도가 충분하면 Pre-17QPR1: NotificationPanelViewController.expandToQs(), 17QPR1+(Scene container): ShadeInteractorSceneContainerImpl.expandQuickSettingsShade(...) 호출. 롱프레스는 NotificationPanelViewController(구)/ShadeSurfaceImpl(신).before(\"onStatusBarLongPress\")에서 가로채 setResult(null). 접기: mTouchHandler.onTouchEvent 훅 + NotificationPanelViewController.collapse(boolean,float)/(float,boolean) 시그니처 둘 다 시도.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "StatusBarManager.expandSettingsPanel() (숨은 API, EXPAND_STATUS_BAR 권한) — 접근성 서비스로 제스처 감지 후 호출",
+     "tradeoff": "상태바 터치 자체를 가로챌 수 없음"
+    },
+    {
+     "approach": "framework-patch",
+     "how": "LineageOS의 status_bar_quick_qs_pulldown 설정 (NotificationPanelViewController.isOpenQsEvent)",
+     "tradeoff": "커스텀 ROM 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/StatusbarGestures.java",
+     "lines": "74-218",
+     "symbols": [
+      "StatusbarGestures.onPackageLoaded",
+      "onTouchEvent",
+      "expandToQs",
+      "expandQuickSettingsShade",
+      "onStatusBarLongPress",
+      "StatusbarGestures.isValidFling",
+      "StatusbarGestures.collapseQS"
+     ],
+     "role": "제스처 감지 및 QS 확장/축소"
+    }
+   ],
+   "call_flow": "PhoneStatusBarView.onTouchEvent(after) -> GestureDetector.onFling -> isValidFling/isTouchInRegion -> expandToQs | expandQuickSettingsShade",
+   "android_apis": [
+    "GestureDetector",
+    "WindowManager.getCurrentWindowMetrics"
+   ],
+   "android_notes": "코드에 'Pre 17QPR1' vs '17QPR1' 분기(클래스 존재 여부 ofIfPossible로 판별): Android 17 QPR1에서 Scene container(ShadeInteractorSceneContainerImpl, ShadeSurfaceImpl)로 전환.",
+   "vendor_notes": "Pixel SystemUI.",
+   "example": "hook PhoneStatusBarView.onTouchEvent after: detector.onTouchEvent(ev)\nonFling(e1,e2,vx,vy): if(e1.x > w*(1-pct) && vy>h && dy>h*0.01)\n   if(npvc!=null) call(npvc,\"expandToQs\") else call(shadeInteractor,\"expandQuickSettingsShade\",\"reason\",null)",
+   "test_method": "adb shell input swipe <x=우측끝> 5 <x> 1500 100 로 빠른 스와이프 후 QS 전체 확장 여부 확인.",
+   "failure_modes": "expandQuickSettingsShade 시그니처 변경 시 예외; 다른 상태바 제스처와 충돌.",
+   "related": [
+    "pixelxpert:double-tap-sleep-wake-gestures"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [
+    "android.permission.DEVICE_POWER (SystemUI 프로세스 권한 사용)"
+   ],
+   "confidence": "high",
+   "id": "pixelxpert:double-tap-sleep-wake-gestures",
+   "name_ko": "상태바/잠금화면 더블탭 화면 끄기, AOD 꺼짐 상태 더블탭 깨우기",
+   "name_en": "Double-tap to sleep (status bar / lockscreen) and double-tap to wake / tap-to-show-ambient",
+   "synonyms": [
+    "더블탭 화면끄기",
+    "상태바 두번 탭 잠금",
+    "double tap to sleep",
+    "DT2S",
+    "double tap to wake",
+    "DT2W",
+    "탭해서 AOD 표시",
+    "들어서 AOD"
+   ],
+   "keywords": [
+    "PhoneStatusBarView.onTouchEvent",
+    "PowerManager.goToSleep",
+    "DozeTriggers.onSensor",
+    "REASON_SENSOR_TAP",
+    "DozeTriggers.requestPulse",
+    "SceneWindowRootView.dispatchTouchEvent",
+    "PulsingGestureListener.onSingleTapUp",
+    "NotificationShadeWindowViewController"
+   ],
+   "category": "systemui",
+   "description": "상태바 또는 잠금화면 빈 곳을 두 번 탭하면 화면을 끄고, AOD가 꺼진 상태에서 탭 센서 이벤트 두 번으로 화면을 깨우거나 탭/픽업 시 Ambient(펄스)만 보여준다.",
+   "mechanism": "DT2S(상태바): PhoneStatusBarView.before(\"onTouchEvent\")에서 GestureDetector.onDoubleTap → SystemUtils.sleep() = PowerManager.goToSleep(uptimeMillis) (SystemUI는 DEVICE_POWER 보유). 잠금화면: 구버전은 NotificationShadeWindowViewController 생성 5초 후 mPulsingWakeupGestureHandler.onTouchEvent/mListener.onDoubleTapEvent 훅, 17QPR1 Scene 구현은 SceneWindowRootView.before(\"dispatchTouchEvent\") + PulsingGestureListener.onSingleTapUp 시각 비교. DT2W: com.android.systemui.doze.DozeTriggers.before(\"onSensor\")에서 REASON_SENSOR_TAP 첫 이벤트를 소비(setResult(null))하고 DozeSensors$TriggerSensor.updateListening으로 재무장, 400ms 내 두번째면 통과. TapToShowAmbient/PickToShowAmbient는 DozeTriggers.requestPulse(PULSE_REASON_INTENT,...) 호출.",
+   "alt_approaches": [
+    {
+     "approach": "device-admin",
+     "how": "DevicePolicyManager.lockNow()로 화면 끄기 + 오버레이/위젯 더블탭",
+     "tradeoff": "생체인증 대신 PIN 강제 요구, 상태바 터치 못 가로챔"
+    },
+    {
+     "approach": "accessibility",
+     "how": "AccessibilityService.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) (API 28+)",
+     "tradeoff": "루트 불필요, 상태바 영역 감지는 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/ScreenGestures.java",
+     "lines": "86-263",
+     "symbols": [
+      "ScreenGestures.onPackageLoaded",
+      "dispatchTouchEvent",
+      "onSensor",
+      "onSingleTapUp",
+      "onTouchEvent"
+     ],
+     "role": "모든 화면 제스처 훅"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/ScreenGestures.java",
+     "lines": "265-362",
+     "symbols": [
+      "ScreenGestures.showAmbientDisplay",
+      "ScreenGestures.setHooks",
+      "requestPulse",
+      "onDoubleTapEvent"
+     ],
+     "role": "AOD 펄스/구버전 잠금화면 리스너 훅"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/utils/SystemUtils.java",
+     "lines": "263-270",
+     "symbols": [
+      "SystemUtils.sleep",
+      "goToSleep"
+     ],
+     "role": "PowerManager.goToSleep 호출"
+    }
+   ],
+   "call_flow": "PhoneStatusBarView.onTouchEvent(before) -> GestureDetector.onDoubleTap -> SystemUtils.sleep -> PowerManager.goToSleep; DozeTriggers.onSensor(before) -> double-tap timer -> requestPulse",
+   "android_apis": [
+    "PowerManager.goToSleep (hidden)",
+    "GestureDetector"
+   ],
+   "android_notes": "주석 'A13 R18' 경로(mPulsingWakeupGestureHandler)와 'A17QPR1 Scene implementation'(SceneWindowRootView) 두 경로 공존. 구 경로는 LSPosed가 메서드를 못 찾아 생성자 후 5초 지연 훅하는 우회 사용.",
+   "vendor_notes": "탭 센서(REASON_SENSOR_TAP)는 Pixel 하드웨어 의존.",
+   "example": "hook PhoneStatusBarView.onTouchEvent before: dt.onTouchEvent(ev)\n dt = GestureDetector(onDoubleTap -> callMethod(powerManager,\"goToSleep\", uptimeMillis()))\nhook DozeTriggers.onSensor before: if(reason==TAP && !armed){armed=true; postDelayed(400,{armed=false}); setResult(null)}",
+   "test_method": "상태바 더블탭으로 화면 꺼짐 확인; adb logcat | grep -i doze 로 탭 센서 이벤트 확인.",
+   "failure_modes": "잠금화면 클래스 구조 변경(Scene 전환)에 매우 취약; 펄스 중 오동작.",
+   "related": [
+    "pixelxpert:lockscreen-hold-to-torch",
+    "pixelxpert:qs-one-finger-pulldown-statusbar-longpress"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:lockscreen-hold-to-torch",
+   "name_ko": "잠금화면/AOD에서 탭 후 길게 눌러 손전등 켜기",
+   "name_en": "Tap-and-hold on lockscreen/AOD to turn on torch",
+   "synonyms": [
+    "잠금화면 손전등",
+    "화면 길게 눌러 플래시",
+    "hold screen torch",
+    "AOD 손전등",
+    "lockscreen flashlight gesture"
+   ],
+   "keywords": [
+    "holdScreenTorchEnabled",
+    "CameraManager.setTorchMode",
+    "turnOnTorchWithStrengthLevel",
+    "FLASH_INFO_STRENGTH_MAXIMUM_LEVEL",
+    "PowerManager.wakeUp"
+   ],
+   "category": "notification-lock",
+   "description": "잠금화면(또는 AOD)에서 한 번 탭 후 그대로 길게 누르고 있으면 화면을 깨우고 손전등을 켜며, 손을 떼거나 잠금 해제되면 끈다. 플래시 밝기 단계 지원 기기에서는 강도 레벨로 켠다.",
+   "mechanism": "ScreenGestures의 잠금화면 터치 훅(SceneWindowRootView.dispatchTouchEvent 또는 mPulsingWakeupGestureHandler.onTouchEvent)에서 단일탭 직후 ACTION_DOWN/MOVE가 HOLD_DURATION 이상 지속되면 PowerManager.wakeUp + SystemUtils.setFlash(true). 손전등 제어는 SystemUtils가 CameraManager로 후면 플래시 ID를 찾고(LENS_FACING_BACK && FLASH_INFO_AVAILABLE), CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL>1이면 CameraManager.turnOnTorchWithStrengthLevel(원본 메서드 invokeOriginal), 아니면 setTorchMode. TorchCallback으로 상태 추적, 키가드 해제 감시 스레드로 자동 소등.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "CameraManager.setTorchMode / turnOnTorchWithStrengthLevel(API 33+)는 일반 앱도 사용 가능 — 트리거만 다른 방법(QS 타일, 위젯)으로",
+     "tradeoff": "잠금화면 터치 제스처는 훅 없이는 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/ScreenGestures.java",
+     "lines": "130-173",
+     "symbols": [
+      "dispatchTouchEvent",
+      "turnOffTTT",
+      "setFlash"
+     ],
+     "role": "Scene 구현 잠금화면 홀드 감지"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/utils/SystemUtils.java",
+     "lines": "425-510",
+     "symbols": [
+      "SystemUtils.supportsFlashLevels",
+      "SystemUtils.setFlashLevel",
+      "turnOnTorchWithStrengthLevel",
+      "getFlashID"
+     ],
+     "role": "플래시 레벨 지원 판별·설정"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/utils/SystemUtils.java",
+     "lines": "730-765",
+     "symbols": [
+      "SystemUtils.getCameraManager",
+      "registerTorchCallback",
+      "setTorchMode"
+     ],
+     "role": "CameraManager/TorchCallback 초기화"
+    }
+   ],
+   "call_flow": "dispatchTouchEvent(before) -> isSingleTap && held>HOLD_DURATION -> PowerManager.wakeUp -> SystemUtils.setFlash -> CameraManager.turnOnTorchWithStrengthLevel|setTorchMode",
+   "android_apis": [
+    "CameraManager.setTorchMode",
+    "CameraManager.turnOnTorchWithStrengthLevel",
+    "CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL",
+    "CameraManager.TorchCallback"
+   ],
+   "android_notes": "손전등 강도 API는 Android 13(API 33)+. 주석 '16QPR3 leveled flashlight uses this method and we hook it' — FlashlightTile이 이 메서드를 훅하므로 내부 호출은 ReflectedMethod.invokeOriginal로 훅 우회.",
+   "vendor_notes": "강도 단계는 Pixel 6+ 등 HAL 지원 기기만.",
+   "example": "if(singleTapRecently && ev.action==DOWN && now-ev.downTime>HOLD){\n  callMethod(pm,\"wakeUp\",uptimeMillis()); \n  max=cc.get(FLASH_INFO_STRENGTH_MAXIMUM_LEVEL);\n  if(max>1) cm.turnOnTorchWithStrengthLevel(id,lvl) else cm.setTorchMode(id,true) }",
+   "test_method": "잠금화면에서 탭→길게 누르기, 플래시 켜짐/손 떼면 꺼짐 확인; adb shell dumpsys media.camera | grep -i torch.",
+   "failure_modes": "카메라 앱이 플래시 점유 중이면 CameraAccessException; 키가드 감시 스레드 누수.",
+   "related": [
+    "pixelxpert:screen-off-key-actions",
+    "pixelxpert:leveled-flashlight-qs-tile"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:screen-off-key-actions",
+   "name_ko": "하드웨어 키 동작 커스텀 (전원 길게/두번, 화면 꺼짐 상태 볼륨 길게 → 손전등·미디어·카메라·어시스턴트)",
+   "name_en": "Hardware key remapping: power long/double press & screen-off volume long-press actions",
+   "synonyms": [
+    "볼륨 버튼 길게 누르면 손전등",
+    "화면 꺼진 상태 볼륨키 다음곡",
+    "전원버튼 길게 손전등",
+    "전원 두번 눌러 손전등",
+    "volume long press skip track",
+    "power long press torch",
+    "screen off music control"
+   ],
+   "keywords": [
+    "com.android.server.policy.PhoneWindowManager",
+    "interceptKeyBeforeQueueing",
+    "PhoneWindowManager$PowerKeyRule.onLongPress",
+    "GestureLauncherService.handleCameraGesture",
+    "startedWakingUp",
+    "launchAssistAction",
+    "dispatchMediaKeyEvent",
+    "mCameraDoubleTapPowerEnabled"
+   ],
+   "category": "input-keys",
+   "description": "system_server(android) 프로세스에서 전원 키 길게(화면 켜짐/꺼짐별), 전원 두 번(카메라 제스처), 화면 꺼진 상태 볼륨 업/다운 길게 누름에 손전등 토글·카메라·어시스턴트·재생/일시정지·다음/이전 곡·무동작을 매핑한다. 짧게 누르면 원래대로 볼륨 조절.",
+   "mechanism": "PhoneWindowManager.before(\"interceptKeyBeforeQueueing\"): !PowerManager.isInteractive() 이고 볼륨키에 매핑이 있으면 ACTION_DOWN에서 mHandler.postDelayed(VolumeLongPressRunnable, ViewConfiguration.getLongPressTimeout()) 후 setResult(0)(키 소비), ACTION_UP에서 콜백이 남아있으면 짧은 누름으로 보고 AudioManager.adjustStreamVolume(STREAM_MUSIC) 직접 수행. 전원 길게: PhoneWindowManager$PowerKeyRule.before(\"onLongPress\"). 전원 두 번: GestureLauncherService.before(\"handleCameraGesture\") + enableScreen 후 mGestureLauncherService.mCameraDoubleTapPowerEnabled=true 강제. 화면 켜짐 판단은 startedWakingUp(WAKE_REASON_POWER_BUTTON) 시각 1초 기준. 미디어 키는 AudioManager.dispatchMediaKeyEvent DOWN/UP, 어시스턴트는 PhoneWindowManager.launchAssistAction 리플렉션, 동작 후 화면 꺼짐 상태면 goToSleep으로 복귀.",
+   "alt_approaches": [
+    {
+     "approach": "accessibility",
+     "how": "AccessibilityService.onKeyEvent + FLAG_REQUEST_FILTER_KEY_EVENTS (KeyMapper 방식)",
+     "tradeoff": "루트 불필요, 그러나 화면 꺼짐 상태 키 이벤트는 전달 안 됨"
+    },
+    {
+     "approach": "public-api",
+     "how": "MediaSession 콜백으로 볼륨키 수신(재생 중일 때만)",
+     "tradeoff": "화면 꺼짐+미디어 세션 활성 시에만"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/android/ScreenOffKeys.java",
+     "lines": "114-225",
+     "symbols": [
+      "ScreenOffKeys.onPackageLoaded",
+      "interceptKeyBeforeQueueing",
+      "onLongPress",
+      "handleCameraGesture",
+      "startedWakingUp",
+      "enableScreen"
+     ],
+     "role": "system_server 키 훅"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/android/ScreenOffKeys.java",
+     "lines": "262-380",
+     "symbols": [
+      "ScreenOffKeys.resolveAction",
+      "ScreenOffKeys.launchAction",
+      "ScreenOffKeys.dispatchAudioKey",
+      "launchAssistAction"
+     ],
+     "role": "액션 해석·실행"
+    }
+   ],
+   "call_flow": "InputDispatcher -> PhoneWindowManager.interceptKeyBeforeQueueing(before) -> mHandler.postDelayed(VolumeLongPressRunnable) -> launchAction -> toggleFlash|dispatchAudioKey|launchAssistAction -> sleep()",
+   "android_apis": [
+    "AudioManager.dispatchMediaKeyEvent",
+    "AudioManager.adjustStreamVolume",
+    "ViewConfiguration.getLongPressTimeout",
+    "PowerManager.isInteractive"
+   ],
+   "android_notes": "PowerKeyRule.onLongPress 인자 getAction 체크에 'TODO: no need to try/catch once QPR1 stable' 주석 — A16 QPR1에서 시그니처 변동. startedWakingUp 파라미터 순서가 버전마다 달라 int 타입 인덱스를 런타임 탐색.",
+   "vendor_notes": "Pixel/AOSP PhoneWindowManager 기준; Samsung은 PhoneWindowManagerExt 등으로 경로 다름.",
+   "example": "hook PhoneWindowManager.interceptKeyBeforeQueueing before:\n ev=args[0]; if(!pm.isInteractive() && ev.keyCode==VOL_DOWN){\n  if(ev.action==DOWN){ h.postDelayed(r, longPressTimeout); setResult(0) }\n  else if(h.hasCallbacks(r)){ h.removeCallbacks(r); am.adjustStreamVolume(MUSIC,LOWER,0); setResult(0)} }\n r = { am.dispatchMediaKeyEvent(down(NEXT)); ...up }",
+   "test_method": "화면 끈 상태에서 adb shell input keyevent --longpress KEYCODE_VOLUME_UP (또는 실제 키) → 손전등/다음곡 확인; adb logcat -s WindowManager.",
+   "failure_modes": "system_server 훅이라 예외 시 부트루프 위험(전체 try/catch로 방어). 다른 모듈(GravityBox 등)과 같은 메서드 중복 훅 시 키 이중 처리.",
+   "related": [
+    "pixelxpert:volume-keys-flashlight-strength",
+    "pixelxpert:lockscreen-hold-to-torch"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 33,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:volume-keys-flashlight-strength",
+   "name_ko": "손전등 켜진 동안 볼륨키로 손전등 밝기 조절",
+   "name_en": "Adjust flashlight strength with volume keys while torch is on",
+   "synonyms": [
+    "볼륨키 손전등 밝기",
+    "플래시 밝기 조절",
+    "torch brightness volume key",
+    "flashlight level volume"
+   ],
+   "keywords": [
+    "interceptKeyBeforeQueueing",
+    "controlFlashWithVolKeys",
+    "FlashAdjustLongRunnable",
+    "ro.config.media_vol_steps",
+    "turnOnTorchWithStrengthLevel"
+   ],
+   "category": "input-keys",
+   "description": "손전등이 켜져 있을 때 볼륨 업/다운 키를 짧게 누르면 한 단계, 길게 누르면 100ms 간격으로 연속 조절한다(볼륨 변경 대신).",
+   "mechanism": "ScreenOffKeys의 interceptKeyBeforeQueueing 훅에서 controlFlashWithVolKeys && isFlashOn()이면 handleFlashKeys로 분기해 setResult(0). 단계 = 1/ro.config.media_vol_steps(기본 10); SystemUtils.setFlash(true, getFlashlightLevel(pct+step)) → CameraManager.turnOnTorchWithStrengthLevel.",
+   "alt_approaches": [
+    {
+     "approach": "accessibility",
+     "how": "접근성 onKeyEvent로 볼륨키 소비 + CameraManager.turnOnTorchWithStrengthLevel",
+     "tradeoff": "화면 켜짐 상태에서만 동작"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/android/ScreenOffKeys.java",
+     "lines": "180-260",
+     "symbols": [
+      "interceptKeyBeforeQueueing",
+      "ScreenOffKeys.handleFlashKeys",
+      "ScreenOffKeys.adjustFlashStep"
+     ],
+     "role": "볼륨키→플래시 단계"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/android/ScreenOffKeys.java",
+     "lines": "393-425",
+     "symbols": [
+      "FlashAdjustLongRunnable.run"
+     ],
+     "role": "길게 누를 때 연속 조절 루프"
+    }
+   ],
+   "call_flow": "interceptKeyBeforeQueueing(before) -> handleFlashKeys -> adjustFlashStep -> SystemUtils.setFlash(level)",
+   "android_apis": [
+    "CameraManager.turnOnTorchWithStrengthLevel",
+    "SystemProperties ro.config.media_vol_steps"
+   ],
+   "android_notes": "강도 API는 API 33+, 프로젝트 자체 minSdk 36.",
+   "vendor_notes": "FLASH_INFO_STRENGTH_MAXIMUM_LEVEL>1 기기만 의미 있음.",
+   "example": "if((key==VOL_UP||key==VOL_DOWN) && torchOn){\n  step=(key==VOL_UP?1:-1)/volSteps; setTorchLevel(curPct+step); setResult(0) }",
+   "test_method": "손전등 켠 상태에서 볼륨키 눌러 밝기 변화 확인.",
+   "failure_modes": "강도 미지원 기기에서는 on/off만.",
+   "related": [
+    "pixelxpert:screen-off-key-actions",
+    "pixelxpert:leveled-flashlight-qs-tile"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:leveled-flashlight-qs-tile",
+   "name_ko": "손전등 QS 타일 밝기 슬라이더(레벨) / 부드러운 켜짐 애니메이션",
+   "name_en": "Leveled flashlight QS tile with slider and animated torch",
+   "synonyms": [
+    "손전등 타일 밝기",
+    "QS 플래시 슬라이더",
+    "flashlight tile brightness",
+    "torch strength tile",
+    "FlashlightTile 훅"
+   ],
+   "keywords": [
+    "com.android.systemui.qs.tiles.FlashlightTile",
+    "FlashlightTileWithLevel",
+    "handleUpdateState",
+    "handleSecondaryClick",
+    "handleLongClick",
+    "newTileState",
+    "FlashlightRepositoryImpl.setLevel",
+    "QSTileImpl$DrawableIcon"
+   ],
+   "category": "statusbar-qs",
+   "description": "기본 손전등 QS 타일에 밝기 레벨 아이콘/보조 라벨을 표시하고, 롱클릭/보조클릭 시 슬라이더 대화상자로 강도를 조절한다. 마지막 강도를 저장해 SystemUI 재시작 후에도 유지하며, 켜고 끌 때 밝기 페이드 애니메이션을 준다.",
+   "mechanism": "FlashlightTile.after(\"handleUpdateState\")에서 state.handlesSecondaryClick=true, icon을 QSTileImpl$DrawableIcon(레벨 drawable)로 교체, secondaryLabel 설정; FlashlightTile.after(\"newTileState\")로 handlesLongClick=true; before(\"handleLongClick\")/handleClick에서 AlertSlider 표시; QSTileImpl.before(\"handleSecondaryClick\")에서 원본 FlashlightTile.handleClick을 invokeOriginal. A16 QPR3 내장 FlashlightTileWithLevel/FlashlightRepositoryImpl.loadFlashlightInfo·setLevel 훅으로 defaultEnabledLevelForUser 저장/복원. CameraManager.before(\"turnOnTorchWithStrengthLevel\")를 가로채 애니메이션 버전으로 대체.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "자체 TileService(android.service.quicksettings) + CameraManager.turnOnTorchWithStrengthLevel",
+     "tradeoff": "루트 불필요, 시스템 타일 대체가 아니라 별도 타일이며 롱클릭은 앱 설정 Activity로만"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/FlashlightTile.java",
+     "lines": "77-214",
+     "symbols": [
+      "FlashlightTile.onPackageLoaded",
+      "handleUpdateState",
+      "loadFlashlightInfo",
+      "setLevel",
+      "handleSecondaryClick",
+      "handleLongClick",
+      "newTileState",
+      "turnOnTorchWithStrengthLevel"
+     ],
+     "role": "QS 타일 훅 전부"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/FlashlightTile.java",
+     "lines": "216-260",
+     "symbols": [
+      "FlashlightTile.showAlertSlider"
+     ],
+     "role": "슬라이더 다이얼로그"
+    }
+   ],
+   "call_flow": "QSTileImpl.refreshState -> FlashlightTile.handleUpdateState(after: icon/label) ; click -> handleSecondaryClick(before) -> invokeOriginal(handleClick) ; longClick -> showAlertSlider -> SystemUtils.setFlash(level)",
+   "android_apis": [
+    "CameraManager.turnOnTorchWithStrengthLevel"
+   ],
+   "android_notes": "FlashlightTileWithLevel/FlashlightRepositoryImpl은 '16QPR3' 내장 레벨 타일 대응; 클래스는 ReflectedClass.of로 필수 로딩(없으면 이 모드팩 로딩 실패 — Logger로 기록).",
+   "vendor_notes": "Pixel SystemUI.",
+   "example": "hook FlashlightTile.handleUpdateState after: st=args[0]; set(st,\"handlesSecondaryClick\",true);\n if(get(st,\"value\")) set(st,\"icon\", new DrawableIcon(levelDrawable));\nhook QSTileImpl.handleSecondaryClick before: if(this==flashTile){ original(handleClick); setResult(null) }",
+   "test_method": "QS 손전등 타일 롱프레스→슬라이더로 밝기 변경; SystemUI 재시작 후 동일 레벨 유지 확인.",
+   "failure_modes": "QSTileImpl 상태 필드명 변경, Compose QS 타일에서 secondary click 처리 방식 변경.",
+   "related": [
+    "pixelxpert:volume-qs-tile",
+    "pixelxpert:lockscreen-hold-to-torch"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:volume-qs-tile",
+   "name_ko": "볼륨 조절 QS 타일 (TileService + SystemUI 훅으로 슬라이더/음소거)",
+   "name_en": "Volume QS tile (custom TileService upgraded via SystemUI hooks)",
+   "synonyms": [
+    "볼륨 타일",
+    "빠른설정 볼륨 슬라이더",
+    "volume tile quick settings",
+    "mute tile",
+    "CustomTile 훅"
+   ],
+   "keywords": [
+    "com.android.systemui.qs.external.CustomTile",
+    "QSFactoryImpl.createTile",
+    "newTileState",
+    "handleSecondaryClick",
+    "getLongClickIntent",
+    "AudioDeviceCallback",
+    "TileService"
+   ],
+   "category": "statusbar-qs",
+   "description": "앱이 제공하는 일반 TileService(VolumeTileService)를 SystemUI 쪽에서 식별해, 보조 클릭=음소거 토글, 클릭/롱클릭=볼륨 슬라이더 표시로 확장하고 아이콘/상태를 볼륨 값·블루투스 출력에 맞춰 갱신한다.",
+   "mechanism": "QSFactoryImpl.before/after(\"createTile\")에서 spec 문자열에 VolumeTileService 이름이 있으면 생성된 CustomTile 인스턴스를 기억. CustomTile.after(\"newTileState\")에서 handlesSecondaryClick=true, QSTileImpl.before(\"handleSecondaryClick\")에서 음소거 토글, CustomTile.before(\"getLongClickIntent\")에서 빈 Intent 반환+슬라이더. 타일 갱신은 CustomTile.mTile(android.service.quicksettings.Tile)에 setIcon/setState 후 refreshState. AudioManager.registerAudioDeviceCallback으로 A2DP/SCO 연결 시 아이콘 변경.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "TileService만 사용, onClick에서 AudioManager.adjustStreamVolume(ADJUST_SAME, FLAG_SHOW_UI)로 시스템 볼륨 패널 호출",
+     "tradeoff": "루트 불필요; 보조 클릭/롱클릭 커스텀 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/VolumeTile.java",
+     "lines": "59-160",
+     "symbols": [
+      "VolumeTile.onPackageLoaded",
+      "createTile",
+      "newTileState",
+      "handleClick",
+      "handleSecondaryClick",
+      "getLongClickIntent"
+     ],
+     "role": "CustomTile 식별 및 동작 확장"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/VolumeTile.java",
+     "lines": "153-260",
+     "symbols": [
+      "VolumeTile.updateTile",
+      "VolumeTile.setIcon",
+      "VolumeTile.showAlertSlider"
+     ],
+     "role": "아이콘/상태 갱신 및 슬라이더"
+    }
+   ],
+   "call_flow": "QSFactoryImpl.createTile(after) -> mTile=CustomTile -> registerAudioDeviceCallback ; secondary click -> QSTileImpl.handleSecondaryClick(before) -> SystemUtils.toggleMute -> updateTile",
+   "android_apis": [
+    "android.service.quicksettings.Tile",
+    "AudioManager.registerAudioDeviceCallback",
+    "AudioDeviceInfo.TYPE_BLUETOOTH_A2DP"
+   ],
+   "android_notes": "minSdk 36 기준.",
+   "vendor_notes": "Pixel SystemUI.",
+   "example": "hook QSFactoryImpl.createTile after: if(spec.contains(\"VolumeTileService\")) myTile=result\nhook CustomTile.newTileState after: if(pending) set(result,\"handlesSecondaryClick\",true)\nhook QSTileImpl.handleSecondaryClick before: if(this==myTile){ toggleMute(); setResult(null) }",
+   "test_method": "QS 편집에서 PixelXpert 볼륨 타일 추가 → 탭/롱탭/보조 영역 탭 동작 확인.",
+   "failure_modes": "spec 문자열 비교 방식이 패키지명 변경에 취약.",
+   "related": [
+    "pixelxpert:leveled-flashlight-qs-tile"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:screenshot-sound-and-secure-capture",
+   "name_ko": "스크린샷 소리 끄기 / 보안(FLAG_SECURE) 화면 스크린샷 허용",
+   "name_en": "Disable screenshot shutter sound & allow screenshots of secure layers",
+   "synonyms": [
+    "스크린샷 소리 끄기",
+    "캡처음 제거",
+    "FLAG_SECURE 우회 스크린샷",
+    "보안 화면 캡처",
+    "screenshot sound off",
+    "capture secure layers"
+   ],
+   "keywords": [
+    "com.android.systemui.screenshot.ScreenshotSoundControllerImpl",
+    "TakeScreenshotExecutorImpl.getScreenshotController",
+    "ScreenCapture.CaptureArgs",
+    "mCaptureSecureLayers",
+    "ScreenCaptureInternal.CaptureArgs",
+    "mSecureContentPolicy",
+    "ScreenshotPolicyImpl.isManagedProfile",
+    "MediaPlayer.start"
+   ],
+   "category": "privacy-security",
+   "description": "SystemUI 스크린샷 셔터음을 무음화하고, 하드웨어 키 스크린샷 시 FLAG_SECURE 레이어까지 캡처되게 한다(업무 프로필 판정도 무력화).",
+   "mechanism": "소리: A16 QPR1은 ScreenshotSoundControllerImpl.beforeConstruction()에서 dispatcher 인자를 아무것도 실행하지 않는 Executor(NoExecutor)로 만든 kotlinx ExecutorCoroutineDispatcherImpl로 교체; A16 QPR2는 TakeScreenshotExecutorImpl.after(\"getScreenshotController\")에서 screenshotSoundController.bgDispatcher 교체; A17은 SystemUI 프로세스의 MediaPlayer.before(\"start\")를 setResult(null). 보안 레이어: android.window.ScreenCapture.CaptureArgs(A16QPR1).afterConstruction에서 mCaptureSecureLayers=true, android.window.ScreenCaptureInternal.CaptureArgs(A16QPR2)는 mSecureContentPolicy=1; ScreenshotPolicyImpl.isManagedProfile 계열 false 반환, UserManager.getUserInfo 인자 0 고정.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "LSPosed/DisableFlagSecure처럼 WindowManagerService/WindowState.isSecureLocked 를 system_server에서 false로",
+     "tradeoff": "모든 캡처 경로(녹화·미러링)에 적용, 더 광범위"
+    },
+    {
+     "approach": "public-api",
+     "how": "셔터음은 Settings/AudioManager로 시스템 음량을 낮추는 수밖에 없음(일부 국가 강제)",
+     "tradeoff": "정확한 제어 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/ScreenshotManager.java",
+     "lines": "45-116",
+     "symbols": [
+      "ScreenshotManager.onPackageLoaded",
+      "getScreenshotController",
+      "beforeConstruction",
+      "mCaptureSecureLayers",
+      "mSecureContentPolicy",
+      "isManagedProfile"
+     ],
+     "role": "소리/보안 캡처 훅"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/ScreenshotManager.java",
+     "lines": "118-185",
+     "symbols": [
+      "NoExecutor.execute"
+     ],
+     "role": "아무 것도 하지 않는 ExecutorService"
+    }
+   ],
+   "call_flow": "TakeScreenshotExecutorImpl.getScreenshotController(after) -> soundController.bgDispatcher=NoExecutor ; CaptureArgs.<init>(after) -> mCaptureSecureLayers=true",
+   "android_apis": [
+    "MediaPlayer.start",
+    "UserManager.getUserInfo"
+   ],
+   "android_notes": "코드 주석으로 버전 분기: '//A16QPR1' ScreenCapture.CaptureArgs, '//A16QPR2' ScreenCaptureInternal.CaptureArgs, '//16 qpr1' ScreenshotSoundControllerImpl, '//16 qpr2' TakeScreenshotExecutorImpl, '//17' MediaPlayer.start 전역 차단.",
+   "vendor_notes": "일본/한국 등 셔터음 법규 지역에서는 사용 주의.",
+   "example": "hook CaptureArgs ctor after: setField(this,\"mCaptureSecureLayers\",true)\nhook ScreenshotSoundControllerImpl ctor before: for i in args: if(isDispatcher(args[i])) args[i]=dispatcherOf(noopExecutor)",
+   "test_method": "은행앱 등 FLAG_SECURE 화면에서 전원+볼륨다운 스크린샷 → 검은 화면 아닌지 확인; 셔터음 없음 확인.",
+   "failure_modes": "A17 MediaPlayer.start 전역 차단은 SystemUI 내 다른 소리(충전음 등)도 막을 수 있음. 법적/보안 리스크. [보안] FLAG_SECURE 우회는 민감 정보 유출 가능",
+   "related": []
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:back-gesture-edge-area",
+   "name_ko": "뒤로가기 제스처 영역 높이/좌우 비활성화",
+   "name_en": "Back gesture edge height and per-side disable",
+   "synonyms": [
+    "뒤로가기 제스처 높이",
+    "한쪽 뒤로가기 끄기",
+    "back gesture area",
+    "edge swipe height",
+    "gesture navigation back left only"
+   ],
+   "keywords": [
+    "com.android.systemui.navigationbar.gestural.EdgeBackGestureHandler",
+    "BackPanelController.onMotionEvent",
+    "mAllowGesture",
+    "mDisplaySize",
+    "mBottomGestureHeight",
+    "NavigationBarEdgePanel"
+   ],
+   "category": "navbar-gesture",
+   "description": "제스처 내비게이션의 좌/우 뒤로가기 스와이프를 각각 끄거나, 화면 하단부터 일정 비율 높이에서만 동작하도록 제한한다.",
+   "mechanism": "EdgeBackGestureHandler.before(\"updateIsEnabled\")에서 인스턴스 확보(A16 QPR2에서 가시 생성자 사라져 대체). BackPanelController.before(\"onMotionEvent\")의 ACTION_DOWN에서 x<화면폭/3 으로 좌우 판별, y가 (화면높이-mBottomGestureHeight-허용높이) 위면 EdgeBackGestureHandler.mAllowGesture=false + setResult(null)로 제스처 거부. 구버전(A13) NavigationBarEdgePanel.onMotionEvent 경로도 유지.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "앱 자신의 화면에만 View.setSystemGestureExclusionRects()",
+     "tradeoff": "자기 앱 창에만 적용, 최대 200dp 제한"
+    },
+    {
+     "approach": "adb",
+     "how": "settings put secure back_gesture_inset_scale_left/right (민감도/폭만)",
+     "tradeoff": "높이 제한·완전 비활성화 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/GestureNavbarManager.java",
+     "lines": "49-114",
+     "symbols": [
+      "GestureNavbarManager.onPackageLoaded",
+      "updateIsEnabled",
+      "onMotionEvent",
+      "GestureNavbarManager.notWithinInsets"
+     ],
+     "role": "뒤로가기 제스처 필터"
+    }
+   ],
+   "call_flow": "EdgeBackGestureHandler -> BackPanelController.onMotionEvent(before, DOWN) -> notWithinInsets -> mAllowGesture=false",
+   "android_apis": [
+    "MotionEvent"
+   ],
+   "android_notes": "'A16 QPR2 - The class doesn't have a visible constructor anymore' 주석; NavigationBarEdgePanel 경로는 'Android 13' 레거시.",
+   "vendor_notes": "Pixel/AOSP 제스처 내비.",
+   "example": "hook BackPanelController.onMotionEvent before:\n if(ev.action==DOWN){ left = ev.x < size.x/3f;\n  if((left&&!leftOn)||(!left&&!rightOn)|| ev.y < size.y-bottomH-allowedH){ set(edgeHandler,\"mAllowGesture\",false); setResult(null) } }",
+   "test_method": "adb shell input swipe 0 300 400 300 로 상단 영역 스와이프가 무시되는지 확인.",
+   "failure_modes": "필드명 mAllowGesture 변경 시 무력화.",
+   "related": [
+    "pixelxpert:launcher-corner-swipe-actions"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:launcher-corner-swipe-actions",
+   "name_ko": "하단 모서리 스와이프업/두손가락 스와이프 커스텀 동작 (Pixel Launcher Quickstep)",
+   "name_en": "Custom bottom-corner / two-finger swipe-up actions in Pixel Launcher (Quickstep)",
+   "synonyms": [
+    "하단 모서리 스와이프",
+    "내비 제스처 커스텀",
+    "스와이프업 길게 앱 강제종료",
+    "swipe up corner action",
+    "two finger swipe up screenshot",
+    "gesture nav custom action"
+   ],
+   "keywords": [
+    "com.android.quickstep.inputconsumers.OtherActivityInputConsumer",
+    "LauncherInputConsumer",
+    "OverviewInputConsumer",
+    "onMotionEvent",
+    "SystemUiProxy",
+    "forceCancelGesture",
+    "ScreenshotRequest$Builder",
+    "mPassedWindowMoveSlop"
+   ],
+   "category": "launcher-recents",
+   "description": "제스처 내비게이션 하단 좌/우 모서리 스와이프업, 두 손가락 스와이프업에 뒤로가기·스크린샷·알림 토글·한손모드·앱 강제종료 등 동작을 할당하고, 길게 끝까지 스와이프하면 현재 앱 강제 종료.",
+   "mechanism": "Pixel Launcher(com.google.android.apps.nexuslauncher)에서 OtherActivityInputConsumer(앱 위)와 LauncherInputConsumer/OverviewInputConsumer(홈/최근).before(\"onMotionEvent\") 훅. ACTION_DOWN 시 x위치로 SWIPE_LEFT/RIGHT, 포인터 2개면 TWO_FINGER 판정; mPassedWindowMoveSlop 이후 setResult(null)로 기본 홈 제스처 차단, ACTION_UP에서 forceCancelGesture 후 액션 실행. 액션은 SystemUiProxy(onBackPressed, startOneHandedMode, toggleNotificationPanel, takeScreenshot(ScreenshotRequest$Builder(TAKE_SCREENSHOT_FULLSCREEN,1).build()))로 SystemUI에 IPC.",
+   "alt_approaches": [
+    {
+     "approach": "accessibility",
+     "how": "접근성 서비스 + 하단 오버레이 핫존 + performGlobalAction",
+     "tradeoff": "시스템 제스처 영역 터치는 오버레이가 받지 못함"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/launcher/CustomNavGestures.java",
+     "lines": "90-230",
+     "symbols": [
+      "CustomNavGestures.onPackageLoaded",
+      "CustomNavGestures.onMotionEvent",
+      "forceCancelGesture",
+      "mPassedWindowMoveSlop"
+     ],
+     "role": "Quickstep 입력 훅과 판정"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/launcher/CustomNavGestures.java",
+     "lines": "325-361",
+     "symbols": [
+      "CustomNavGestures.goBack",
+      "CustomNavGestures.takeScreenshot",
+      "toggleNotificationPanel",
+      "startOneHandedMode"
+     ],
+     "role": "SystemUiProxy 통한 액션"
+    }
+   ],
+   "call_flow": "TouchInteractionService -> OtherActivityInputConsumer.onMotionEvent(before) -> swipeType 판정 -> ACTION_UP -> runAction -> SystemUiProxy.*",
+   "android_apis": [
+    "MotionEvent"
+   ],
+   "android_notes": "LauncherInputConsumer 없으면 OverviewInputConsumer로 폴백(런처 버전별 클래스명 변경).",
+   "vendor_notes": "Pixel Launcher(Quickstep) 전용; 서드파티 런처가 기본 런처면 Quickstep은 사용되지 않음.",
+   "example": "hook OtherActivityInputConsumer.onMotionEvent before:\n if(DOWN) type = x<w*0.25?LEFT : x>w*0.75?RIGHT : NONE\n if(type!=NONE && getBool(this,\"mPassedWindowMoveSlop\")) setResult(null)\n if(UP && y<threshold){ callMethod(this,\"forceCancelGesture\",ev); callMethod(sysuiProxy,\"onBackPressed\") }",
+   "test_method": "LSPosed scope에 com.google.android.apps.nexuslauncher 추가 → 런처 강제종료(am force-stop) 후 모서리 스와이프 테스트.",
+   "failure_modes": "런처 업데이트로 필드명/클래스명 변경 시 홈 제스처 전체 고장 가능 → 런처 scope 해제로 복구.",
+   "related": [
+    "pixelxpert:taskbar-on-phone",
+    "pixelxpert:back-gesture-edge-area"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:taskbar-on-phone",
+   "name_ko": "폰에서 태블릿 작업 표시줄(Taskbar) 활성화 및 3버튼 순서 변경",
+   "name_en": "Enable tablet taskbar on phones & reorder 3-button nav (Pixel Launcher)",
+   "synonyms": [
+    "폰 태스크바",
+    "작업표시줄 활성화",
+    "taskbar on phone",
+    "3버튼 순서 바꾸기",
+    "navbar button order",
+    "태스크바 최근앱"
+   ],
+   "keywords": [
+    "com.android.launcher3.display.LauncherDisplayInfo.isTablet",
+    "DeviceProperties.isPhone",
+    "TaskbarConfiguration.isTaskbarPresent",
+    "AbstractNavButtonLayoutter",
+    "TaskbarLauncherStateController.isInLauncher",
+    "TaskbarActivityContext.getLeftCornerRadius"
+   ],
+   "category": "launcher-recents",
+   "description": "Pixel Launcher가 폰을 태블릿으로 인식하게 해 하단 Taskbar(앱 독/최근앱)를 띄우고, 홈 화면에서도 표시, 모서리 반경/높이 변경, 3버튼 내비(15QPR2부터 Taskbar로 이동) 버튼 순서를 바꾼다.",
+   "mechanism": "LauncherDisplayInfo.before(\"isTablet\") → setResult(taskbarMode==ON); TaskbarConfiguration 생성 후 isTaskbarPresent=true; DeviceProperties 생성 후 isPhone=false. 홈에서 표시: TaskbarLauncherStateController.isInLauncher / QuickSwitchState.isTaskbarStashed / FallbackTaskbarUIController.isIn3pHomeOrRecents → false. 3버튼: AbstractNavButtonLayoutter.afterConstruction에서 backButton/homeButton/recentsButton 필드에 다른 id의 뷰를 바꿔 넣음. 반경: TaskbarActivityContext.after(getLeft/RightCornerRadius) 배율.",
+   "alt_approaches": [
+    {
+     "approach": "adb",
+     "how": "adb shell wm density 600 이하로 낮춰 sw600dp 이상으로 만들기",
+     "tradeoff": "루트 불필요하지만 전체 UI 축소"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/launcher/TaskbarActivator.java",
+     "lines": "116-260",
+     "symbols": [
+      "TaskbarActivator.onPackageLoaded",
+      "isTablet",
+      "isTaskbarPresent",
+      "isPhone",
+      "isInLauncher",
+      "isTaskbarStashed",
+      "getLeftCornerRadius"
+     ],
+     "role": "Taskbar 활성화 훅"
+    }
+   ],
+   "call_flow": "DeviceProfile 생성 -> LauncherDisplayInfo.isTablet(before:true) / DeviceProperties.isPhone=false -> Taskbar 생성",
+   "android_apis": [],
+   "android_notes": "'3button nav has moved to taskbar since 15QPR2' 주석. DeviceProperties/TaskbarConfiguration은 최신 런처에만 있어 ofIfPossible.",
+   "vendor_notes": "Pixel Launcher(com.google.android.apps.nexuslauncher).",
+   "example": "hook LauncherDisplayInfo.isTablet before: setResult(true)\nhook DeviceProperties ctor after: set(this,\"isPhone\",false)\nhook TaskbarLauncherStateController.isInLauncher before: setResult(false)",
+   "test_method": "taskBarMode=ON 설정 후 런처 강제종료; 하단 taskbar 표시 확인.",
+   "failure_modes": "분할 작업 최근앱에서 런처 크래시(코드에 Split 필터 workaround 존재).",
+   "related": [
+    "pixelxpert:launcher-corner-swipe-actions"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "root",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:power-menu-advanced-reboot",
+   "name_ko": "전원 메뉴에 고급 재부팅(부트로더/소프트 리부트/SystemUI 재시작) 추가",
+   "name_en": "Advanced reboot entries in power menu (bootloader / soft reboot / restart SystemUI)",
+   "synonyms": [
+    "전원 메뉴 고급 재부팅",
+    "리커버리 재부팅 메뉴",
+    "SystemUI 재시작",
+    "소프트 리부트",
+    "advanced power menu",
+    "reboot to bootloader"
+   ],
+   "keywords": [
+    "com.android.systemui.globalactions.GlobalActionsDialogLite",
+    "createActionItems",
+    "PowerOptionsAction",
+    "GlobalActionsDialogLite$LongPressAction",
+    "java.lang.reflect.Proxy",
+    "killall com.android.systemui",
+    "kill $(pidof zygote)"
+   ],
+   "category": "systemui",
+   "description": "전원 메뉴(GlobalActionsDialogLite)에 '고급' 항목을 추가하고 그 하위에 부트로더 재부팅, 소프트 리부트(zygote kill), SystemUI 재시작을 넣는다. 실행은 루트 셸 프록시를 통해.",
+   "mechanism": "GlobalActionsDialogLite.after(\"createActionItems\")에서 mItems에 내부 클래스 PowerOptionsAction 인스턴스(생성자 리플렉션)를 추가하고 mPowerItems에 커스텀 액션 추가. 커스텀 액션은 SystemUI 내부 인터페이스 GlobalActionsDialogLite$LongPressAction을 java.lang.reflect.Proxy.newProxyInstance + InvocationHandler(PXCustomAction)로 구현해 onPress/getText/getIcon 등을 응답. 실행: SystemUtils.restart(\"bootloader\"|\"android\"|\"systemUI\") → XPLauncher.enqueueProxyCommand → 앱 쪽 PixelXpertProxy AIDL 서비스(libsu Shell)에서 reboot bootloader / kill $(pidof zygote) / killall com.android.systemui.",
+   "alt_approaches": [
+    {
+     "approach": "root-shell",
+     "how": "앱에서 libsu로 'svc power reboot bootloader' / 'killall com.android.systemui' 직접 실행 (QS 타일 등)",
+     "tradeoff": "전원 메뉴 통합은 불가"
+    },
+    {
+     "approach": "public-api",
+     "how": "PowerManager.reboot(\"bootloader\") — REBOOT 권한(시스템 앱만)",
+     "tradeoff": "일반 앱 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/PowerMenu.java",
+     "lines": "46-91",
+     "symbols": [
+      "PowerMenu.onPackageLoaded",
+      "createActionItems",
+      "PowerMenu.getAction",
+      "newProxyInstance"
+     ],
+     "role": "전원 메뉴 항목 주입"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/PowerMenu.java",
+     "lines": "92-242",
+     "symbols": [
+      "BootloaderAction.onPress",
+      "SoftRebootAction",
+      "SystemUIRebootAction",
+      "PXCustomAction.invoke"
+     ],
+     "role": "Proxy 기반 액션 구현"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/utils/SystemUtils.java",
+     "lines": "94-124",
+     "symbols": [
+      "SystemUtils.restart",
+      "SystemUtils.runRootCommand",
+      "enqueueProxyCommand"
+     ],
+     "role": "루트 명령 매핑"
+    }
+   ],
+   "call_flow": "GlobalActionsDialogLite.createActionItems(after) -> mPowerItems.add(Proxy(LongPressAction)) -> onPress -> SystemUtils.restart -> XPLauncher.enqueueProxyCommand -> IPixelXpertProxy.runRootCommand -> Shell.cmd",
+   "android_apis": [
+    "java.lang.reflect.Proxy"
+   ],
+   "android_notes": "minSdk 36. LongPressAction 인터페이스 메서드명은 AOSP GlobalActionsDialogLite 기준.",
+   "vendor_notes": "Pixel/AOSP 전원 메뉴.",
+   "example": "hook GlobalActionsDialogLite.createActionItems after:\n items=(List)get(this,\"mPowerItems\");\n items.add(Proxy.newProxyInstance(cl,new Class[]{LongPressActionCls},(p,m,a)->{\n   switch(m.getName()){case \"onPress\": rootShell(\"reboot bootloader\"); return null; case \"getLabel\": ...} }))",
+   "test_method": "전원 메뉴 열고 '고급' → SystemUI 재시작 실행 확인.",
+   "failure_modes": "LongPressAction 인터페이스에 메서드 추가 시 InvocationHandler가 default 값 반환 안 하면 NPE.",
+   "related": [
+    "pixelxpert:root-proxy-and-xposed-launcher"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:lockscreen-tweaks",
+   "name_ko": "잠금화면 트윅: 충전 정보(W/V/A/온도), 배경 어둡게 정도, 통신사 텍스트, 충전 중 AOD 강제, PIN 키패드 섞기",
+   "name_en": "Lockscreen tweaks: charging wattage/temp info, dim amount, carrier text, AOD while charging, PIN scramble",
+   "synonyms": [
+    "잠금화면 충전 와트 표시",
+    "잠금화면 배터리 온도",
+    "PIN 숫자 섞기",
+    "키패드 랜덤",
+    "충전 중 AOD",
+    "잠금화면 통신사 이름 변경",
+    "lockscreen charging info",
+    "scramble pin"
+   ],
+   "keywords": [
+    "com.google.android.systemui.statusbar.KeyguardIndicationControllerGoogle",
+    "computePowerIndication",
+    "EXTRA_MAX_CHARGING_CURRENT",
+    "ScrimController",
+    "mScrimBehindAlphaKeyguard",
+    "AmbientDisplayConfiguration.alwaysOnEnabled",
+    "CarrierTextController",
+    "KeyguardPinBasedInputView",
+    "mDigit"
+   ],
+   "category": "notification-lock",
+   "description": "잠금화면 하단 충전 문구에 최대 충전 전력(W), 전압, 전류, 배터리 온도를 덧붙이고, 잠금화면 배경 스크림 투명도, 통신사 텍스트 대체, 충전 중일 때만 AOD 켜기, 잠금해제 힌트 애니메이션 끄기, 사용자 아바타 숨기기, PIN 키패드 숫자 무작위 배치를 제공한다.",
+   "mechanism": "충전 정보: KeyguardIndicationControllerGoogle.after(\"computePowerIndication\") 결과 문자열에 BatteryDataProvider가 BatteryStatus 생성자 훅에서 받은 ACTION_BATTERY_CHANGED Intent의 EXTRA_MAX_CHARGING_CURRENT/VOLTAGE(µA/µV), EXTRA_TEMPERATURE(0.1°C)로 계산한 값 추가. 어둡게: ScrimController.before(scheduleUpdate*)에서 mScrimBehindAlphaKeyguard와 모든 ScrimState enum 상수의 같은 필드 설정 + WallpaperManager.getWallpaperDimAmount 결과 보정. 통신사: CarrierTextController.after(\"onInit\") 후 mCarrierTextCallback.updateCarrierInfo 차단하고 직접 텍스트 설정. AOD: android.hardware.display.AmbientDisplayConfiguration.after(\"alwaysOnEnabled\") 결과 OR isCharging. 힌트: NotificationPanelViewController.startUnlockHintAnimation 차단. PIN: com.android.keyguard.KeyguardPinBasedInputView.after(onFinishInflate/resetPasswordText)에서 mButtons 각 NumPadKey의 mDigit와 mDigitText를 셔플된 값으로 교체.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "충전 W/온도는 일반 앱에서 ACTION_BATTERY_CHANGED 스티키 인텐트로 읽어 알림/위젯 표시 가능",
+     "tradeoff": "잠금화면 인디케이션 문구 자체 변경은 불가"
+    },
+    {
+     "approach": "adb",
+     "how": "settings put secure doze_always_on 1/0 을 충전 이벤트 때 토글(Tasker+권한)",
+     "tradeoff": "WRITE_SECURE_SETTINGS 필요, 지연"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/KeyguardMods.java",
+     "lines": "149-375",
+     "symbols": [
+      "KeyguardMods.onPackageLoaded",
+      "computePowerIndication",
+      "alwaysOnEnabled",
+      "startUnlockHintAnimation",
+      "getWallpaperDimAmount",
+      "updateCarrierInfo",
+      "updateVisibilities"
+     ],
+     "role": "잠금화면 훅 모음"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/KeyGuardPinScrambler.java",
+     "lines": "41-66",
+     "symbols": [
+      "KeyGuardPinScrambler.onPackageLoaded",
+      "onFinishInflate",
+      "resetPasswordText",
+      "mDigit"
+     ],
+     "role": "PIN 키패드 셔플"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/BatteryDataProvider.java",
+     "lines": "120-134",
+     "symbols": [
+      "afterConstruction",
+      "calculateChargingSpeed"
+     ],
+     "role": "BatteryStatus 생성자에서 배터리 Intent 수집"
+    }
+   ],
+   "call_flow": "BatteryStatus.<init>(after) -> onBatteryStatusChanged -> KeyguardMods 콜백(전류/전압/온도 저장) ; KeyguardIndicationControllerGoogle.computePowerIndication(after) -> 문자열 덧붙임",
+   "android_apis": [
+    "BatteryManager.EXTRA_TEMPERATURE",
+    "EXTRA_MAX_CHARGING_CURRENT (hidden)",
+    "WallpaperManager.getWallpaperDimAmount"
+   ],
+   "android_notes": "Compose 잠금화면(SettingsMenuElementProvider, ShortcutElementProvider)은 ofIfPossible로 최신 버전만.",
+   "vendor_notes": "KeyguardIndicationControllerGoogle은 Pixel(Google SystemUI) 전용 클래스 — AOSP는 KeyguardIndicationController.",
+   "example": "hook KeyguardIndicationControllerGoogle.computePowerIndication after:\n setResult(result + String.format(\"\\n%.1fW • %.0f°C\", maxA*maxV, temp))\nhook KeyguardPinBasedInputView.onFinishInflate after:\n shuffle(d); for(b: (Object[])get(this,\"mButtons\")){ int i=getInt(b,\"mDigit\"); set(b,\"mDigit\",d[i]); callMethod(get(b,\"mDigitText\"),\"setText\",\"\"+d[i]) }",
+   "test_method": "충전기 연결 후 잠금화면 하단 문구 확인; PIN 잠금 화면 열 때마다 숫자 배치 변경 확인.",
+   "failure_modes": "PIN 셔플 후 내부 mDigit 매핑 불일치 시 잘못된 PIN 입력(잠금 해제 불가 위험) — adb로 LSPosed 모듈 비활성화 필요.",
+   "related": [
+    "pixelxpert:fast-charging-threshold-and-lockscreen-charging-info",
+    "pixelxpert:double-tap-sleep-wake-gestures"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:fast-charging-threshold-and-lockscreen-charging-info",
+   "name_ko": "고속충전 판정 기준(W) 변경 및 배터리 상태 브로커",
+   "name_en": "Custom fast-charging wattage threshold & shared battery state provider",
+   "synonyms": [
+    "고속충전 표시 기준",
+    "충전 속도 판정",
+    "fast charging threshold",
+    "charging speed detection",
+    "충전 와트 계산"
+   ],
+   "keywords": [
+    "com.android.settingslib.fuelgauge.BatteryStatus",
+    "calculateChargingSpeed",
+    "getChargingSpeed",
+    "maxChargingWattage",
+    "CHARGING_FAST",
+    "BatteryControllerImpl"
+   ],
+   "category": "battery-charging",
+   "description": "SettingsLib BatteryStatus의 충전 속도 계산을 사용자 지정 W 기준으로 바꿔 '고속 충전 중' 표시 조건을 조정하고, 배터리 레벨/충전/절전/Defender 상태를 다른 모드팩(배터리 바, 잠금화면 정보)에 콜백으로 공유한다.",
+   "mechanism": "BatteryStatus.before(\"calculateChargingSpeed\")에서 (전류 µA × 전압 µV ×1e-6)로 와트 계산, FastChargingWattage 이상이면 setResult(CHARGING_FAST); 구 API는 before(\"getChargingSpeed\")에서 maxChargingWattage 비교('old way. removed in new versions'). BatteryStatus.afterConstruction에서 Intent 추출해 상태 콜백 발행; BatteryControllerImpl.after(\"onReceive\")에서 레벨 등 정보 콜백 발행.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "BatteryManager/ACTION_BATTERY_CHANGED로 직접 계산",
+     "tradeoff": "시스템 UI의 '고속 충전' 라벨에는 반영 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/BatteryDataProvider.java",
+     "lines": "56-238",
+     "symbols": [
+      "BatteryDataProvider.onPackageLoaded",
+      "calculateChargingSpeed",
+      "getChargingSpeed",
+      "BatteryDataProvider.registerInfoCallback",
+      "BatteryDataProvider.registerStatusCallback"
+     ],
+     "role": "충전 속도 판정 훅 + 상태 브로커"
+    }
+   ],
+   "call_flow": "ACTION_BATTERY_CHANGED -> BatteryStatus.<init> -> calculateChargingSpeed(before) -> CHARGING_FAST",
+   "android_apis": [
+    "BatteryManager.EXTRA_MAX_CHARGING_CURRENT",
+    "BatteryManager.EXTRA_MAX_CHARGING_VOLTAGE"
+   ],
+   "android_notes": "getChargingSpeed 경로는 구버전 SettingsLib 용(새 버전에서 삭제).",
+   "vendor_notes": "settingslib는 SystemUI에 정적 링크됨 — 클래스는 SystemUI classloader에서 로드.",
+   "example": "hook BatteryStatus.calculateChargingSpeed before:\n w = args[0]*max(args[1],5_000_000)*1e-6 /*µW->W 근사*/; if(w>=threshold) setResult(CHARGING_FAST)",
+   "test_method": "충전기별로 잠금화면 '고속 충전' 문구 변화 확인; adb shell dumpsys battery 로 max charging current 확인.",
+   "failure_modes": "일부 충전기는 EXTRA_MAX_CHARGING_VOLTAGE 미보고(코드에서 5V 가정).",
+   "related": [
+    "pixelxpert:battery-bar",
+    "pixelxpert:lockscreen-tweaks"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 34,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:notification-headsup-timeout-ongoing",
+   "name_ko": "헤드업 알림 표시 시간 변경 / 진행중(ongoing) 알림 스와이프 삭제 방지",
+   "name_en": "Heads-up notification duration & make ongoing notifications non-dismissable",
+   "synonyms": [
+    "헤드업 알림 시간",
+    "팝업 알림 유지 시간",
+    "heads up timeout",
+    "진행중 알림 못 지우게",
+    "ongoing notification non dismissable"
+   ],
+   "keywords": [
+    "com.android.systemui.statusbar.notification.headsup.HeadsUpManagerImpl",
+    "mAutoDismissTime",
+    "mMinimumDisplayTimeDefault",
+    "StatusBarNotification.isNonDismissable",
+    "isOngoing"
+   ],
+   "category": "notification-lock",
+   "description": "헤드업(팝업) 알림의 자동 사라짐 시간과 최소 표시 시간을 사용자 값으로 바꾸고, ongoing 플래그 알림을 스와이프로 지울 수 없게 만든다(A14에서 바뀐 동작 복원).",
+   "mechanism": "HeadsUpManagerImpl.afterConstruction에서 인스턴스 보관 후 mAutoDismissTime=설정값, mMinimumDisplayTimeDefault=설정값/2.5 직접 세팅(설정 변경 시 즉시 재적용). StatusBarNotification.after(\"isNonDismissable\")에서 result || isOngoing() 반환 — SystemUI 프로세스 안의 프레임워크 클래스 훅.",
+   "alt_approaches": [
+    {
+     "approach": "adb",
+     "how": "adb shell settings put global heads_up_notifications_enabled 0 (끄기만)",
+     "tradeoff": "시간 조절 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/systemui/NotificationManager.java",
+     "lines": "26-62",
+     "symbols": [
+      "NotificationManager.onPackageLoaded",
+      "isNonDismissable",
+      "NotificationManager.applyDurations",
+      "mAutoDismissTime"
+     ],
+     "role": "헤드업 시간/ongoing 훅"
+    }
+   ],
+   "call_flow": "HeadsUpManagerImpl.<init>(after) -> applyDurations ; NotificationStackScroll swipe -> StatusBarNotification.isNonDismissable(after)",
+   "android_apis": [
+    "StatusBarNotification.isOngoing",
+    "StatusBarNotification.isNonDismissable (hidden)"
+   ],
+   "android_notes": "Android 14부터 ongoing 알림도 사용자가 스와이프로 지울 수 있게 변경됨 — 이 훅이 되돌림. 프로젝트 minSdk는 36.",
+   "vendor_notes": "AOSP 공통 필드명(HeadsUpManagerImpl 패키지 경로는 최신 headsup 패키지).",
+   "example": "hook HeadsUpManagerImpl ctor after: set(this,\"mAutoDismissTime\",8000)\nhook StatusBarNotification.isNonDismissable after: setResult((boolean)result || ((StatusBarNotification)this).isOngoing())",
+   "test_method": "adb shell cmd notification post -S bigtext -t test tag msg 로 헤드업 표시 시간 측정.",
+   "failure_modes": "필드명 변경 시 NoSuchFieldError(try/catch).",
+   "related": [
+    "pixelxpert:statusbar-clock-seconds-format"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:statusbar-height-cutout-brightness-range",
+   "name_ko": "상태바 높이 변경·노치(컷아웃) 숨기기·밝기 최소/최대 범위 제한 (system_server)",
+   "name_en": "Status bar height, hide display cutout, brightness min/max clamp (framework hooks)",
+   "synonyms": [
+    "상태바 높이",
+    "노치 숨기기",
+    "컷아웃 무시",
+    "no cutout",
+    "statusbar height",
+    "밝기 최소값 변경",
+    "brightness range limit"
+   ],
+   "keywords": [
+    "com.android.internal.policy.SystemBarUtils.getStatusBarHeight",
+    "getStatusBarHeightForRotation",
+    "com.android.server.wm.utils.WmDisplayCutout.getDisplayCutout",
+    "DisplayCutout.NO_CUTOUT",
+    "DisplayPowerController.clampScreenBrightness",
+    "BrightnessInfo"
+   ],
+   "category": "display",
+   "description": "system_server와 SystemUI 양쪽에서 상태바 높이를 배율 조정하고, 디스플레이 컷아웃을 NO_CUTOUT으로 바꾸거나 상단 컷아웃 bound/safe inset을 상태바 높이에 맞춰 줄이며, 화면 밝기를 사용자 지정 최소/최대 범위로 클램프한다.",
+   "mechanism": "SystemBarUtils.before(\"getStatusBarHeight\"/\"getStatusBarHeightForRotation\") → setResult(portrait status_bar_height dimen × factor). WmDisplayCutout.before(\"getDisplayCutout\") → NO_CUTOUT, after에서 mBounds.mRects[TOP].bottom 및 mSafeInsets.top 축소. DisplayPowerController.before(\"clampScreenBrightness\")에서 args[0]를 [min,max]로 제한; SystemUI 쪽은 BrightnessInfo 생성자 후 brightnessMinimum/Maximum 덮어써 슬라이더 범위 일치.",
+   "alt_approaches": [
+    {
+     "approach": "overlay-rro",
+     "how": "framework-res status_bar_height_portrait dimen RRO / 'Hide cutout' 개발자옵션(display cutout emulation overlay)",
+     "tradeoff": "정적 값, 회전별 처리 제한"
+    },
+    {
+     "approach": "adb",
+     "how": "settings put system screen_brightness 등은 범위 제한 불가",
+     "tradeoff": "-"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/android/StatusbarSize.java",
+     "lines": "71-128",
+     "symbols": [
+      "StatusbarSize.onPackageLoaded",
+      "getDisplayCutout",
+      "getStatusBarHeight",
+      "getStatusBarHeightForRotation",
+      "NO_CUTOUT"
+     ],
+     "role": "상태바 높이/컷아웃 훅"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/android/BrightnessRange.java",
+     "lines": "42-76",
+     "symbols": [
+      "BrightnessRange.onPackageLoaded",
+      "clampScreenBrightness",
+      "brightnessMinimum"
+     ],
+     "role": "밝기 범위 클램프"
+    }
+   ],
+   "call_flow": "WindowManagerService DisplayContent -> WmDisplayCutout.getDisplayCutout(before/after) ; DisplayPowerController.updatePowerState -> clampScreenBrightness(before)",
+   "android_apis": [
+    "DisplayCutout",
+    "android.hardware.display.BrightnessInfo"
+   ],
+   "android_notes": "system_server 훅이라 PhoneWindowManager.init에서 XPrefs 초기화 후 로딩(XPLauncher). 클래스명 WmDisplayCutout은 A12+.",
+   "vendor_notes": "AOSP 공통 프레임워크 클래스.",
+   "example": "hook SystemBarUtils.getStatusBarHeight before: setResult(Math.round(defaultH*factor/100f))\nhook DisplayPowerController.clampScreenBrightness before: args[0]=clamp((float)args[0],min,max)",
+   "test_method": "adb shell dumpsys window | grep -i cutout; 밝기 슬라이더 최저값 확인; adb shell dumpsys display | grep mBrightness.",
+   "failure_modes": "system_server 훅 예외 시 부트루프 위험(전부 try/catch). 상태바 높이 축소 시 카메라 홀과 아이콘 겹침.",
+   "related": [
+    "pixelxpert:root-proxy-and-xposed-launcher"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:package-manager-signature-downgrade-bypass",
+   "name_ko": "패키지 관리자: 서명 불일치 설치·다운그레이드 허용 (system_server)",
+   "name_en": "PackageManager signature-mismatch install & downgrade bypass",
+   "synonyms": [
+    "서명 검증 우회",
+    "다운그레이드 설치",
+    "signature verification bypass",
+    "core patch",
+    "앱 다운그레이드",
+    "INSTALL_FAILED_UPDATE_INCOMPATIBLE 우회"
+   ],
+   "keywords": [
+    "com.android.server.pm.PackageManagerServiceUtils.verifySignatures",
+    "checkDowngrade",
+    "SigningDetails.checkCapability",
+    "InstallPackageHelper.doesSignatureMatchForPermissions",
+    "ActivityManagerService.checkCallingPermission",
+    "FORCE_STOP_PACKAGES"
+   ],
+   "category": "app-management",
+   "description": "CorePatch류 기능: 서명이 다른 APK로 업데이트 설치, 낮은 versionCode로 다운그레이드 설치를 허용한다. 또한 Pixel Launcher에 FORCE_STOP_PACKAGES 권한을 부여하고 모듈 자체 브로드캐스트의 시스템 보호 검사를 통과시킨다.",
+   "mechanism": "PackageManagerServiceUtils.before(\"checkDowngrade\") → setResult(null)(예외 미발생); SigningDetails.before(\"checkCapability\") → PERMISSION 외 capability는 true; PackageManagerServiceUtils.before(\"verifySignatures\") → true; InstallPackageHelper.before(\"doesSignatureMatchForPermissions\") → /data 설치본이면 true. ActivityManagerService.before(\"checkCallingPermission\")에서 호출 pid가 런처면 FORCE_STOP_PACKAGES PERMISSION_GRANTED, checkBroadcastFromSystem에서 자기 ACTION 브로드캐스트 허용.",
+   "alt_approaches": [
+    {
+     "approach": "adb",
+     "how": "adb install -r -d (debuggable 앱 또는 userdebug 빌드만 다운그레이드 허용)",
+     "tradeoff": "user 빌드의 일반 앱은 불가, 서명 불일치는 불가(제거 후 재설치 → 데이터 손실)"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/modpacks/android/PackageManager.java",
+     "lines": "67-153",
+     "symbols": [
+      "PackageManager.onPackageLoaded",
+      "checkDowngrade",
+      "checkCapability",
+      "verifySignatures",
+      "doesSignatureMatchForPermissions",
+      "checkCallingPermission",
+      "checkBroadcastFromSystem"
+     ],
+     "role": "PMS/AMS 훅"
+    }
+   ],
+   "call_flow": "PackageInstaller commit -> InstallPackageHelper.preparePackage -> PackageManagerServiceUtils.verifySignatures(before:true) / checkDowngrade(before:null)",
+   "android_apis": [],
+   "android_notes": "InstallPackageHelper는 A13+ 리팩터 후 클래스. 설정은 재부팅 시 자동 OFF(disablePMMods) — 보안 위해 일시적 사용 의도.",
+   "vendor_notes": "AOSP 공통.",
+   "example": "hook PackageManagerServiceUtils.checkDowngrade before: if(on) setResult(null)\nhook PackageManagerServiceUtils.verifySignatures before: if(on) setResult(true)",
+   "test_method": "이전 버전 APK로 adb install -r 설치 시 INSTALL_FAILED_VERSION_DOWNGRADE가 나지 않는지 확인.",
+   "failure_modes": "서명 우회로 악성 업데이트 설치 위험; 공유 UID 앱 권한 문제. [보안] Android 앱 서명 보안 모델 무력화 — 신뢰 못하는 APK 설치 경로 개방",
+   "related": []
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "root",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (repo archived; README says 'feel free to fork or use the codes', but LICENSE file is still GPL-3.0) — re-implement for non-GPL apps",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 PixelXpert 모듈 비활성화 또는 scope(com.android.systemui / system)에서 제거 후 재부팅. 부트루프 시 Magisk/KSU safe mode(볼륨 다운 길게) 또는 adb shell touch /data/adb/modules/PixelXpert/disable. 앱 내부 BootLoopProtector가 60초 내 3회 크래시 시 해당 패키지 로딩을 자동 중단. 루트 정책은 Magisk 앱 Superuser 탭에서 회수.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "pixelxpert:root-proxy-and-xposed-launcher",
+   "name_ko": "libxposed(API 100+) 모듈 구조: 프로세스별 모드팩 로더, 원격 설정, 부트루프 보호, 루트 명령 AIDL 프록시",
+   "name_en": "Modern libxposed module skeleton: per-process modpack loader, remote prefs, bootloop guard, root command AIDL proxy",
+   "synonyms": [
+    "libxposed 모듈 구조",
+    "새 Xposed API 예제",
+    "모듈에서 루트 명령 실행",
+    "SystemUI에서 su 실행",
+    "bootloop protection xposed",
+    "XposedModule onPackageReady",
+    "LSPosed scope 자동 추가"
+   ],
+   "keywords": [
+    "io.github.libxposed.api.XposedModule",
+    "onPackageReady",
+    "onSystemServerStarting",
+    "Instrumentation.newApplication",
+    "IPixelXpertProxy.runRootCommand",
+    "Shell.FLAG_MOUNT_MASTER",
+    "BootLoopProtector",
+    "modules_config.db",
+    "magisk.db policies",
+    "java_init.list",
+    "scope.list"
+   ],
+   "category": "module-dev",
+   "description": "신규 libxposed API(XposedModule, META-INF/xposed/java_init.list, module.prop minApiVersion=101, scope.list)를 사용하는 대형 모듈의 뼈대. 대상 패키지별 어노테이션(@SystemUIModPack 등) 모드팩 자동 로딩, 컨텐트 프로바이더 기반 원격 설정, 60초 내 3회 로딩 시 자동 비활성화하는 부트루프 보호, 훅된 프로세스가 모듈 앱의 바인드 서비스(libsu Shell)를 통해 루트 명령을 실행하는 AIDL 프록시, 루트로 LSPosed DB에 scope를 직접 추가하는 기능을 포함.",
+   "mechanism": "XPLauncher extends XposedModule: system_server는 PhoneWindowManager.before(\"init\")에서 Context 확보, 일반 앱은 Instrumentation.after(\"newApplication\")에서 Context 확보 → XPrefs(RemotePreferences) 로딩 대기 → BootLoopProtector.isBootLooped(pkg) 검사 → ModPacks 목록 중 targetPackage 일치 클래스 인스턴스화 후 onPackageLoaded. 루트 필요 패키지면 bindService(PixelXpertProxy)로 IPixelXpertProxy를 얻고, enqueueProxyCommand 큐로 runRootCommand(Shell.cmd) 실행; 서비스는 Binder.getCallingUid의 패키지가 R.array.root_requirement 목록인지 검증. RootProvider(libsu RootService)는 /data/adb/modules/PixelXpert/sqlite3로 /data/adb/lspd/config/modules_config.db의 modules/scope 테이블을 조회/insert. Magisk 모듈 service.sh는 magisk.db policies 테이블에 앱 UID를 policy=2로 insert해 무음 루트 권한 부여.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "레거시 de.robv.android.xposed IXposedHookLoadPackage + XSharedPreferences",
+     "tradeoff": "구 API는 LSPosed에서 호환 모드; 신규 API는 deoptimize/훅 핸들 unhook 등 지원"
+    },
+    {
+     "approach": "shizuku",
+     "how": "루트 대신 Shizuku 바인더로 셸 권한 명령",
+     "tradeoff": "reboot bootloader/killall 일부는 shell uid로 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/XPLauncher.java",
+     "lines": "42-287",
+     "symbols": [
+      "XPLauncher.onPackageReady",
+      "XPLauncher.onSystemServerStarting",
+      "XPLauncher.loadModPacks",
+      "XPLauncher.forceConnectRootService",
+      "XPLauncher.enqueueProxyCommand",
+      "newApplication"
+     ],
+     "role": "모듈 엔트리/모드팩 로더/루트 프록시 클라이언트"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/utils/BootLoopProtector.java",
+     "lines": "9-54",
+     "symbols": [
+      "BootLoopProtector.isBootLooped",
+      "BootLoopProtector.resetCounter"
+     ],
+     "role": "부트루프 감지"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/service/PixelXpertProxy.java",
+     "lines": "28-110",
+     "symbols": [
+      "PixelXpertProxyIPC.runRootCommand",
+      "PixelXpertProxyIPC.ensureSecurity",
+      "FLAG_MOUNT_MASTER"
+     ],
+     "role": "루트 명령 AIDL 서비스(호출자 UID 검증)"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/service/RootProvider.java",
+     "lines": "20-118",
+     "symbols": [
+      "RootServicesIPC.activateInLSPosed",
+      "RootServicesIPC.checkLSPosedDB",
+      "runLSposedSQLiteQuery"
+     ],
+     "role": "LSPosed DB scope 직접 조작"
+    },
+    {
+     "path": "app/src/main/java/sh/siava/pixelxpert/xposed/utils/reflection/HookHelper.java",
+     "lines": "44-64",
+     "symbols": [
+      "HookHelper.hookMethod",
+      "intercept",
+      "proceed"
+     ],
+     "role": "libxposed hook/intercept/chain.proceed 래퍼(before/after 의미론)"
+    },
+    {
+     "path": "MagiskModBase/service.sh",
+     "lines": "1-45",
+     "symbols": [
+      "grantRootUID",
+      "grantRootPkg"
+     ],
+     "role": "magisk.db에 루트 정책 삽입"
+    }
+   ],
+   "call_flow": "LSPosed -> XPLauncher.onPackageReady -> (PhoneWindowManager.init | Instrumentation.newApplication) -> XPrefs.init -> waitForXprefsLoad -> isBootLooped? -> loadModPacks -> modpack.onPackageLoaded ; SystemUtils.restart -> enqueueProxyCommand -> bindService(PixelXpertProxy) -> runRootCommand",
+   "android_apis": [
+    "Context.bindService",
+    "Instrumentation.newApplication",
+    "ServiceConnection"
+   ],
+   "android_notes": "module.prop minApiVersion=101/targetApiVersion=101, staticScope=true; scope: com.android.systemui, com.google.android.apps.nexuslauncher, android(system), com.android.settings, com.google.android.dialer, KernelSU/KSU-Next 매니저. 'hook17BetaAudioManagerSRWorkaround' 등 A17 베타 대응 코드 있음.",
+   "vendor_notes": "-",
+   "example": "class Entry extends XposedModule { onPackageReady(p){\n  hook(Instrumentation.newApplication).intercept(c->{ r=c.proceed(); ctx=args.last; if(!bootLooped(pkg)) mods.forEach(m->m.load(p)); return r; }) } }\n// root: bindService(new Intent().setComponent(myApp/ProxyService)) -> IProxy.runRootCommand(\"killall com.android.systemui\")",
+   "test_method": "LSPosed 로그(Manager > Logs)에서 'Loading PixelXpert version' 확인; 3회 연속 SystemUI 크래시 유도 시 'Possible bootloop' 로그와 모드팩 미로딩 확인.",
+   "failure_modes": "루트 프록시 서비스가 호출자 패키지 검사에만 의존; magisk.db/LSPosed DB 직접 수정은 매니저 버전 스키마 변경 시 실패·DB 손상 가능. [보안] magisk.db에 무음 루트 grant, LSPosed DB 직접 수정 — 설치 스크립트가 사용자 확인 없이 권한 부여",
+   "related": [
+    "pixelxpert:power-menu-advanced-reboot"
+   ]
+  }
+ ]
+}

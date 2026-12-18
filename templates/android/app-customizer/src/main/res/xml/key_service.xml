@@ -1,0 +1,11 @@
+<!-- Key-filtering a11y service. feedbackHaptic as KeyMapper uses (KB keymapper:a11y-key-event-capture).
+     Testing note: keys injected with `adb shell input keyevent` do NOT reach onKeyEvent (API 36
+     emulator); test with real evdev events (root `sendevent` on the keyboard device) — see TEST_REPORT.md. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityFlags="flagRequestFilterKeyEvents"
+    android:accessibilityFeedbackType="feedbackHaptic"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:canRequestFilterKeyEvents="true"
+    android:canPerformGestures="false"
+    android:notificationTimeout="200"
+    android:description="@string/app_name" />

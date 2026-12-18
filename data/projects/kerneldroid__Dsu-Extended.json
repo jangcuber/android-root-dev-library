@@ -1,0 +1,53 @@
+{
+  "slug": "kerneldroid/Dsu-Extended",
+  "url": "https://github.com/kerneldroid/Dsu-Extended",
+  "description": "Modern DSUS Fork with Material 3 Expressive and new features.",
+  "language": "Kotlin",
+  "license": "Apache-2.0",
+  "license_class": "permissive",
+  "stars": 67,
+  "forks": 6,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-12-01T06:09:55Z",
+  "latest_release": "v1.3.2",
+  "latest_release_at": "2026-12-01T06:09:55Z",
+  "topics": [
+    "dsu",
+    "root",
+    "sideloader",
+    "material3-expressive"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "shizuku-binder",
+    "files"
+  ],
+  "score": 13.37,
+  "tier": "curated",
+  "via": [
+    "awesome:docs/apps-and-modules/system.md"
+  ],
+  "xposed_package": null,
+  "fdroid_id": null,
+  "default_branch": "master",
+  "remote_head": "056322701ba3e041196ad4f6b8e4fe61110dda77",
+  "aliases": [],
+  "android_versions": null,
+  "code_quality": null,
+  "root_requirement": null,
+  "security_risk": null,
+  "reuse_value": null,
+  "key_paths": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "analyzed_commit": null,
+  "permissions": null,
+  "buildability": null,
+  "notes": null,
+  "dependencies": null,
+  "analysis_status": null,
+  "refreshed_at": "2026-12-18T01:57:53Z"
+}

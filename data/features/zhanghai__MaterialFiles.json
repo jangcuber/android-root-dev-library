@@ -1,0 +1,553 @@
+{
+  "project": "zhanghai/MaterialFiles",
+  "commit": "93c333960aa897836ba3f215a19d0cb0de494db1",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:power-perf-net-domain",
+  "project_summary": {
+    "features_summary": "java.nio 백포트 기반 파일 관리자: libsu RootService/Shizuku UserService 원격 파일시스템, 경로별 자동 루트 전략, JNI syscall 계층, libarchive 아카이브 FS, SAF 문서 트리, SMB/SFTP/FTP/WebDAV / Material Design file manager with root & Shizuku",
+    "android_versions": {
+      "min_api": 23,
+      "target_api": 36,
+      "notes": "Actively maintained; MANAGE_EXTERNAL_STORAGE on R+."
+    },
+    "devices_roms": "Any; root via Magisk/KernelSU/APatch (libsu) or Shizuku",
+    "root_requirement": "none",
+    "permissions": [
+      "android.permission.MANAGE_EXTERNAL_STORAGE",
+      "android.permission.INTERNET",
+      "android.permission.ACCESS_NETWORK_STATE",
+      "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+      "android.permission.POST_NOTIFICATIONS",
+      "android.permission.WAKE_LOCK"
+    ],
+    "dependencies": [
+      "libsu (service) 5.2.2",
+      "Shizuku API 13.1.5",
+      "libarchive-android (JNI)",
+      "java8.nio backport",
+      "smbj",
+      "sshj",
+      "jcifs-ng"
+    ],
+    "buildability": "gradle + NDK; not built here (unverified)",
+    "code_quality": 5,
+    "security_risk": "Root mode can modify/delete any file; remote process loads app code as root.",
+    "reuse_value": 5,
+    "alternatives": [
+      "Mixplorer (closed)",
+      "Amaze File Manager",
+      "FX File Explorer"
+    ],
+    "key_paths": {
+      "root": "app/src/main/java/me/zhanghai/android/files/provider/root",
+      "remote binder": "app/src/main/java/me/zhanghai/android/files/provider/remote",
+      "syscall": "app/src/main/jni/syscall.c",
+      "archive": "app/src/main/java/me/zhanghai/android/files/provider/archive",
+      "saf": "app/src/main/java/me/zhanghai/android/files/provider/document"
+    }
+  },
+  "features": [
+    {
+      "id": "materialfiles:root-remote-file-service",
+      "name_ko": "libsu RootService / Shizuku UserService로 루트(또는 shell) 프로세스에서 파일시스템 제공 (AIDL 원격 FS)",
+      "name_en": "Remote root/shell file system via libsu RootService or Shizuku UserService",
+      "synonyms": [
+        "루트 파일 탐색기",
+        "libsu RootService",
+        "Shizuku 파일 접근",
+        "/data 폴더 보기 루트",
+        "root file manager binder",
+        "Android/data 접근 Shizuku"
+      ],
+      "keywords": [
+        "RootService.bind",
+        "LibSuFileService",
+        "Shizuku.bindUserService",
+        "UserServiceArgs",
+        "processNameSuffix(\"shizuku\")",
+        "IRemoteFileService",
+        "FLAG_MOUNT_MASTER",
+        "ActivityThread.getSystemContext",
+        "createPackageContext CONTEXT_IGNORE_SECURITY",
+        "TIMEOUT_MILLIS 15s"
+      ],
+      "category": "files",
+      "vendors": [
+        "all"
+      ],
+      "description": "앱 코드(같은 APK)를 루트(libsu RootService: app_process를 su로 실행) 또는 shell UID(Shizuku UserService)로 별도 프로세스에서 띄우고, 그 안에서 Java NIO2 백포트 FileSystemProvider 전체를 설치한 뒤 AIDL(IRemoteFileService)로 파일 연산(스트림, 디렉터리 열람, 속성, 복사/이동, inotify 관찰)을 원격 호출한다. Shizuku가 살아있으면 우선 사용, 아니면 su.",
+      "mechanism": "RootFileService(RemoteInterface{ if Shizuku.pingBinder() ShizukuFileServiceLauncher.launchService() else LibSuFileServiceLauncher.launchService() }). LibSu: Shell.setDefaultBuilder(FLAG_MOUNT_MASTER|REDIRECT_STDERR, Initializer가 비루트 셸 거부) → 'su --version'으로 존재 확인 → Shell.getShell 선생성 → RootService.bind(LibSuFileService intent) (withTimeout 15s) → onBind: RemoteFileServiceInterface. 원격 프로세스 onCreate → RootFileService.main(): 리플렉션 ActivityThread.currentActivityThread().getSystemContext().createPackageContext(pkg, IGNORE_SECURITY|INCLUDE_CODE) → FileSystemProviders.install(). Shizuku: requestPermission 대기 → UserServiceArgs(ShizukuFileServiceInterface).daemon(false).processNameSuffix('shizuku').version(VERSION_CODE) → bindUserService. 클라이언트 RemoteFileSystemProvider는 각 메서드를 remoteInterface.get().call{...}로 Parcelable 경로/옵션 직렬화 후 호출(스트림은 ParcelFileDescriptor/RemoteInputStream).",
+      "approach": "root-shell",
+      "alt_approaches": [
+        {
+          "approach": "shizuku",
+          "how": "동일 코드에서 Shizuku UserService(shell uid 2000) 사용",
+          "tradeoff": "루트 불필요(ADB/무선디버깅), /data/data 등 shell 권한 밖 경로 불가"
+        },
+        {
+          "approach": "root-shell",
+          "how": "su -c ls/cat/cp 셸 명령 파싱",
+          "tradeoff": "단순하나 파일명 이스케이프·성능·속성 처리 취약"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/provider/root/LibSuFileServiceLauncher.kt",
+          "lines": "30-152",
+          "symbols": [
+            "isSuAvailable",
+            "launchService",
+            "LibSuShellInitializer",
+            "LibSuFileService"
+          ],
+          "role": "libsu RootService launch/bind"
+        },
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/provider/root/ShizukuFileServiceLauncher.kt",
+          "lines": "33-165",
+          "symbols": [
+            "isAvailable",
+            "bindUserService",
+            "UserServiceArgs"
+          ],
+          "role": "Shizuku UserService launch"
+        },
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/provider/root/RootFileService.kt",
+          "lines": "20-68",
+          "symbols": [
+            "isRunningAsRoot",
+            "RootFileService",
+            "createPackageContext"
+          ],
+          "role": "remote-side bootstrap"
+        },
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/provider/remote/RemoteFileSystemProvider.kt",
+          "lines": "39-200",
+          "symbols": [
+            "RemoteFileSystemProvider",
+            "newInputStream",
+            "copy"
+          ],
+          "role": "client-side AIDL proxy"
+        }
+      ],
+      "call_flow": "RootableFileSystemProvider → RootFileSystemProvider(RemoteFileSystemProvider) → RootFileService.remoteInterface.get() → LibSu/Shizuku launcher → (remote process) LibSuFileService.onBind → RemoteFileSystemProviderInterface → LocalLinuxFileSystemProvider",
+      "android_apis": [
+        "com.topjohnwu.superuser.ipc.RootService",
+        "rikka.shizuku.Shizuku.bindUserService",
+        "AIDL/Binder",
+        "ParcelFileDescriptor"
+      ],
+      "permissions": [
+        "root or Shizuku (moe.shizuku.manager.permission.API_V23)"
+      ],
+      "root_requirement": "root",
+      "android_min": 23,
+      "android_max": null,
+      "android_notes": "FLAG_MOUNT_MASTER로 전역 마운트 네임스페이스 사용(Magisk 'mount namespace' 설정 영향 회피). Shizuku shell UID로는 Android 11+ Android/data·obb 접근 가능하나 /data/data 불가.",
+      "vendor_notes": "일부 커스텀 su(오래된 SuperSU)에서 RootService(app_process) 실패 가능. KernelSU/APatch 정상.",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0. libsu(Apache-2.0)의 RootService 자체는 자유롭게 사용 가능 → 앱 내 AIDL 설계만 참고해 재구현 권장.",
+      "license_note": "GPL-3.0",
+      "example": "class RootFs : RootService() { override fun onBind(i: Intent) = object : IFs.Stub() {\n  override fun list(p: String) = File(p).list()?.toList() ?: emptyList() } }\n// client\nShell.setDefaultBuilder(Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER))\nRootService.bind(Intent(ctx, RootFs::class.java), object : ServiceConnection {\n  override fun onServiceConnected(n: ComponentName, b: IBinder) { fs = IFs.Stub.asInterface(b) }\n  override fun onServiceDisconnected(n: ComponentName) {} })",
+      "test_method": "설정 > 루트 전략 '항상' → '/data/data' 열람; su -c 'ps -A | grep files' 로 원격 프로세스 확인",
+      "failure_modes": "su 승인 거부/15초 타임아웃 → RemoteFileSystemException, 원격 프로세스 사망 시 binderDied, 잘못된 루트 삭제로 시스템 손상.",
+      "recovery": "루트 전략 'Never'로 전환; 원격 프로세스는 앱 종료 시 정리됨. 잘못 삭제/수정한 시스템 파일은 백업 또는 ROM 재플래시로 복구.",
+      "related": [
+        "materialfiles:rootable-strategy",
+        "materialfiles:linux-syscall-jni",
+        "jamesdsp:shizuku-grant-permissions"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "materialfiles:rootable-strategy",
+      "name_ko": "경로 단위 자동 루트 전환 (Never/Automatic/Always 루트 전략)",
+      "name_en": "Per-path automatic root fallback strategy",
+      "synonyms": [
+        "필요할 때만 루트",
+        "루트 자동 사용",
+        "root strategy automatic",
+        "권한 없는 경로만 루트"
+      ],
+      "keywords": [
+        "RootStrategy.AUTOMATIC",
+        "callRootable",
+        "isRootRequired",
+        "StorageVolume",
+        "isAccessibleInStorageVolume",
+        "RootablePath"
+      ],
+      "category": "files",
+      "vendors": [
+        "all"
+      ],
+      "description": "모든 로컬 경로 연산을 callRootable로 감싸, 설정이 AUTOMATIC이면 경로가 앱이 접근 가능한 저장소 볼륨(Primary 및 R+ 보조 볼륨, MANAGE_EXTERNAL_STORAGE 등) 안인지 검사해 아니면 루트 프로바이더로, 맞으면 로컬 프로바이더로 보낸다. 복사/이동은 두 경로 중 하나라도 루트 필요 시 루트 사용. 원격 프로세스 내부(isRunningAsRoot)에서는 항상 NEVER.",
+      "mechanism": "RootablePath.kt callRootable(path,isAttributeAccess,local,root,block): rootStrategy = isRunningAsRoot ? NEVER : Settings.ROOT_STRATEGY → NEVER→local, ALWAYS→root, AUTOMATIC→path.isRootRequired. LinuxPath.isRootRequired: StorageVolumeListLiveData 중 경로를 포함하고 접근 가능한 볼륨이 없으면 true. RootableFileSystemProvider가 NIO 메서드 전부(newInputStream/newDirectoryStream/copy/move/delete/readAttributes/observe/search)를 위임.",
+      "approach": "other",
+      "alt_approaches": [
+        {
+          "approach": "root-shell",
+          "how": "EACCES 예외 발생 시 루트로 재시도",
+          "tradeoff": "단순하나 이중 호출 비용"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/provider/root/RootablePath.kt",
+          "lines": "14-64",
+          "symbols": [
+            "rootStrategy",
+            "callRootable",
+            "isRootRequired"
+          ],
+          "role": "strategy dispatch"
+        },
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/provider/root/RootableFileSystemProvider.kt",
+          "lines": "37-204",
+          "symbols": [
+            "RootableFileSystemProvider",
+            "callRootable"
+          ],
+          "role": "delegating provider"
+        },
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/provider/linux/LinuxPath.kt",
+          "lines": "87-99",
+          "symbols": [
+            "isRootRequired",
+            "isAccessibleInStorageVolume"
+          ],
+          "role": "volume accessibility check"
+        },
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/provider/root/RootStrategy.kt",
+          "lines": "8-12",
+          "symbols": [
+            "NEVER",
+            "AUTOMATIC",
+            "ALWAYS"
+          ],
+          "role": "enum"
+        }
+      ],
+      "call_flow": "FileListFragment → Path ops (java8.nio Files) → RootableFileSystemProvider → callRootable → LocalLinuxFileSystemProvider | RootFileSystemProvider",
+      "android_apis": [
+        "StorageManager.getStorageVolumes"
+      ],
+      "permissions": [
+        "android.permission.MANAGE_EXTERNAL_STORAGE"
+      ],
+      "root_requirement": "none",
+      "android_min": 23,
+      "android_max": null,
+      "android_notes": "Android 11+ 보조 볼륨 판정 차이(R 미만은 primary만).",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0; 전략 패턴은 수십 줄이라 재구현 쉬움.",
+      "license_note": "GPL-3.0",
+      "example": "enum class Strategy { NEVER, AUTO, ALWAYS }\nfun <R> rootable(p: File, block: (Fs) -> R): R = when (strategy) {\n  Strategy.NEVER -> block(localFs)\n  Strategy.ALWAYS -> block(rootFs)\n  Strategy.AUTO -> if (volumes.none { p.startsWith(it) && it.canRead() }) block(rootFs) else block(localFs)\n}",
+      "test_method": "AUTOMATIC에서 /sdcard는 루트 프롬프트 없이, / 또는 /data 진입 시에만 su 요청되는지 확인",
+      "failure_modes": "판정 오류 시 불필요한 su 요청 또는 접근 거부.",
+      "recovery": "설정에서 전략 변경.",
+      "related": [
+        "materialfiles:root-remote-file-service"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "materialfiles:linux-syscall-jni",
+      "name_ko": "JNI 직접 syscall 래퍼 (stat/inotify/xattr/sendfile/mount) + hidden API 예외",
+      "name_en": "Direct Linux syscall JNI layer with hidden-API exemption",
+      "synonyms": [
+        "JNI syscall",
+        "inotify 파일 감시",
+        "SELinux 컨텍스트 보기",
+        "xattr 안드로이드",
+        "hidden api bypass"
+      ],
+      "keywords": [
+        "libsyscall.so",
+        "Syscall.lstat",
+        "inotify_init1",
+        "lgetxattr security.selinux",
+        "sendfile",
+        "getmntent",
+        "VMRuntime.setHiddenApiExemptions",
+        "JNI_OnLoad"
+      ],
+      "category": "files",
+      "vendors": [
+        "all"
+      ],
+      "description": "android.system.Os가 제공하지 않는 getmntent, inotify, l*xattr(SELinux 컨텍스트), getpwent/getgrent, sendfile, mount 등을 C JNI로 직접 래핑해 NIO 파일시스템 구현(LocalLinuxFileSystem)에 사용한다. 또한 JNI_OnLoad에서 VMRuntime.setHiddenApiExemptions를 네이티브 호출해 숨은 API 제한을 해제한다.",
+      "mechanism": "Syscall.kt: System.loadLibrary('syscall'), external fun lstat/stat/inotify_init1/inotify_add_watch/lgetxattr/llistxattr/sendfile/mount/... → jni/syscall.c Java_..._Syscall_* 구현(errno → SyscallException). hiddenapi.c JNI_OnLoad: FindClass dalvik/system/VMRuntime → getRuntime → setHiddenApiExemptions(['L']) 호출.",
+      "approach": "native",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "android.system.Os(stat, lstat 등 일부)",
+          "tradeoff": "inotify/xattr/mntent 미제공"
+        },
+        {
+          "approach": "other",
+          "how": "LSPosed HiddenApiBypass 라이브러리",
+          "tradeoff": "Java 수준, 의존성 추가"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/provider/linux/syscall/Syscall.kt",
+          "lines": "20-307",
+          "symbols": [
+            "loadLibrary",
+            "lstat",
+            "inotify_init1"
+          ],
+          "role": "Kotlin external declarations"
+        },
+        {
+          "path": "app/src/main/jni/syscall.c",
+          "lines": "375-1589",
+          "symbols": [
+            "Syscall_lstat",
+            "Syscall_lgetxattr",
+            "Syscall_sendfile",
+            "Syscall_getmntent"
+          ],
+          "role": "JNI implementations"
+        },
+        {
+          "path": "app/src/main/jni/hiddenapi.c",
+          "lines": "8-63",
+          "symbols": [
+            "JNI_OnLoad",
+            "setHiddenApiExemptions"
+          ],
+          "role": "hidden API exemption"
+        }
+      ],
+      "call_flow": "LocalLinuxFileSystemProvider / LocalLinuxWatchService → Syscall.* (JNI) → libc",
+      "android_apis": [
+        "JNI",
+        "dalvik.system.VMRuntime (hidden)"
+      ],
+      "permissions": [],
+      "root_requirement": "none",
+      "android_min": 23,
+      "android_max": null,
+      "android_notes": "setHiddenApiExemptions는 네이티브 호출 시 리플렉션 제한 우회(Android 9+) — 향후 버전에서 차단 가능성. inotify는 FUSE/sdcardfs 경로에서 이벤트 누락 가능.",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0. 개별 syscall 래핑은 단순하므로 필요한 것만 재구현.",
+      "license_note": "GPL-3.0",
+      "example": "JNIEXPORT jint JNICALL Java_x_Sys_inotifyInit(JNIEnv *e, jclass c) {\n  int fd = inotify_init1(IN_CLOEXEC | IN_NONBLOCK);\n  if (fd < 0) throwErrno(e, \"inotify_init1\");\n  return fd;\n}\n// Kotlin: external fun inotifyInit(): Int  ; companion init { System.loadLibrary(\"sys\") }",
+      "test_method": "파일 속성 화면에서 SELinux 컨텍스트 표시, 디렉터리 변경 시 자동 새로고침 확인",
+      "failure_modes": "ABI 미지원 기기에서 UnsatisfiedLinkError; hidden API 정책 강화 시 exemption 실패.",
+      "recovery": "해당 없음(읽기 위주).",
+      "related": [
+        "materialfiles:root-remote-file-service"
+      ],
+      "confidence": "medium"
+    },
+    {
+      "id": "materialfiles:libarchive-archive-fs",
+      "name_ko": "libarchive 기반 압축파일을 가상 파일시스템으로 탐색·추출·생성 (암호 포함)",
+      "name_en": "Archive browsing/extraction/creation as a virtual file system via libarchive",
+      "synonyms": [
+        "압축 파일 열기",
+        "zip 7z rar 탐색",
+        "압축 해제",
+        "archive file system",
+        "암호 zip"
+      ],
+      "keywords": [
+        "me.zhanghai.android.libarchive",
+        "Archive.readSupportFormatAll",
+        "readSupportFilterAll",
+        "writeSetFormat",
+        "writeAddFilter",
+        "writeSetPassphrase",
+        "ArchivePasswordRequiredException",
+        "SeekableByteChannel"
+      ],
+      "category": "files",
+      "vendors": [
+        "all"
+      ],
+      "description": "압축 파일을 archive:// 스킴의 읽기 전용 NIO FileSystem으로 마운트해 일반 폴더처럼 열람·복사(추출)한다. 저자 자체 libarchive JNI 바인딩으로 zip/7z/rar/tar/gz/xz/zstd 등 모든 포맷·필터를 지원하고, 암호가 필요하면 예외로 UI에 비밀번호를 요청한다. 생성은 WriteArchive로 포맷/필터/암호 지정.",
+      "mechanism": "ArchiveFileSystemProvider.newFileSystem(archiveFile) → ArchiveFileSystem 엔트리 트리 캐시 → ArchiveReader.readEntries: openArchive(SeekableByteChannel 또는 InputStream) → ReadArchive(Archive.readNew, setCharset UTF-8, readSupportFilterAll/FormatAll, read/skip/seek 콜백) → 엔트리 목록(디렉터리 엔트리 합성) → newInputStream(entry)로 해당 엔트리까지 스트림 진행. 작성: ArchiveWriter → WriteArchive(Archive.writeNew, writeSetFormat, writeAddFilter, writeSetPassphrase, writeSetFormatOption encryption, writeOpen 콜백, writeHeader/data).",
+      "approach": "native",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "java.util.zip / Apache Commons Compress",
+          "tradeoff": "순수 Java, 7z/rar 지원 제한·느림"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/provider/archive/archiver/ReadArchive.kt",
+          "lines": "23-253",
+          "symbols": [
+            "ReadArchive",
+            "readSupportFormatAll",
+            "readSetReadCallback"
+          ],
+          "role": "libarchive read wrapper"
+        },
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/provider/archive/archiver/ArchiveReader.kt",
+          "lines": "32-170",
+          "symbols": [
+            "readEntries",
+            "newInputStream",
+            "openArchive"
+          ],
+          "role": "entry listing / stream"
+        },
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/provider/archive/archiver/WriteArchive.kt",
+          "lines": "28-153",
+          "symbols": [
+            "writeSetFormat",
+            "writeAddFilter",
+            "writeSetPassphrase"
+          ],
+          "role": "archive creation"
+        },
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/provider/archive/ArchiveFileSystemProvider.kt",
+          "lines": "1-293",
+          "symbols": [
+            "ArchiveFileSystemProvider",
+            "newFileSystem"
+          ],
+          "role": "NIO provider"
+        }
+      ],
+      "call_flow": "FileListFragment open archive → ArchiveFileSystemProvider.newFileSystem → ArchiveFileSystem.getEntries → ArchiveReader.readEntries → ReadArchive (JNI libarchive)",
+      "android_apis": [
+        "JNI (libarchive-android)"
+      ],
+      "permissions": [],
+      "root_requirement": "none",
+      "android_min": 23,
+      "android_max": null,
+      "android_notes": "",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0 앱 코드. libarchive 자체는 BSD-2, 저자의 libarchive-android 바인딩 라이선스는 별도 확인 필요.",
+      "license_note": "GPL-3.0",
+      "example": "val a = Archive.readNew()\nArchive.readSupportFilterAll(a); Archive.readSupportFormatAll(a)\nArchive.readOpenFileName(a, path.toByteArray(), 10240)\nwhile (true) { val e = Archive.readNextHeader(a); if (e == 0L) break\n  println(String(ArchiveEntry.pathnameUtf8(e)!!)) ; Archive.readDataSkip(a) }\nArchive.readFree(a)",
+      "test_method": "zip/7z/rar 파일을 탭해 내부 탐색, 항목 복사해 추출 확인",
+      "failure_modes": "대용량 비-seekable 아카이브 랜덤 접근 느림, 손상 아카이브 ArchiveException, 일부 RAR5 암호 헤더 미지원.",
+      "recovery": "해당 없음(원본 불변).",
+      "related": [
+        "materialfiles:saf-document-tree"
+      ],
+      "confidence": "medium"
+    },
+    {
+      "id": "materialfiles:saf-document-tree",
+      "name_ko": "SAF DocumentsProvider 트리를 NIO 파일시스템으로 (Android/data·obb 우회 포함)",
+      "name_en": "SAF document tree as NIO file system with Android/data workaround",
+      "synonyms": [
+        "SAF 파일 접근",
+        "OPEN_DOCUMENT_TREE",
+        "Android/data 접근 SAF",
+        "DocumentsContract 파일 관리",
+        "scoped storage file manager"
+      ],
+      "keywords": [
+        "ACTION_OPEN_DOCUMENT_TREE",
+        "takePersistableUriPermission",
+        "DocumentsContract.buildChildDocumentsUriUsingTree",
+        "copyDocument",
+        "moveDocument",
+        "EXTRA_INITIAL_URI",
+        "primary:Android/data",
+        "ExternalStorageProviderHacks"
+      ],
+      "category": "files",
+      "vendors": [
+        "all"
+      ],
+      "description": "사용자가 OPEN_DOCUMENT_TREE로 승인한 트리 URI를 영구 권한으로 저장하고, DocumentsContract 질의(children/메타데이터/썸네일)·create/delete/copy/move(API 24+ 네이티브, 아니면 수동 스트림 복사)를 NIO Path API로 감싼다. Android 11 ExternalStorageProvider가 Android 디렉터리 자식에서 data/obb를 숨기는 문제를 쿼리 결과 변환으로 보완한다.",
+      "mechanism": "StorageVolume.createOpenDocumentTreeIntentCompat (Q+ createOpenDocumentTreeIntent, 이하 ACTION_OPEN_DOCUMENT_TREE + EXTRA_INITIAL_URI/SHOW_ADVANCED) → Uri.takePersistableUriPermission → DocumentFileSystemProvider/DocumentPath → DocumentResolver.queryChildren(buildChildDocumentsUriUsingTree, EXTRA_LOADING 대기), copy→copyApi24(DocumentsContract.copyDocument) 실패 시 copyManually, move→moveApi24/moveByCopy, create/delete. ExternalStorageProviderHacks.transformQueryResult가 'primary:Android' 질의 결과에 Android/data·obb 행 추가.",
+      "approach": "public-api",
+      "alt_approaches": [
+        {
+          "approach": "shizuku",
+          "how": "Shizuku UserService로 /sdcard/Android/data 직접 접근",
+          "tradeoff": "Android 13+ SAF로는 Android/data 트리 승인 불가 → Shizuku/루트 필요"
+        },
+        {
+          "approach": "root-shell",
+          "how": "materialfiles:root-remote-file-service",
+          "tradeoff": "루트 필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/provider/document/resolver/DocumentResolver.kt",
+          "lines": "70-420",
+          "symbols": [
+            "copyApi24",
+            "copyManually",
+            "moveApi24",
+            "queryChildren",
+            "buildChildDocumentsUriUsingTree"
+          ],
+          "role": "DocumentsContract wrapper"
+        },
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/provider/document/resolver/ExternalStorageProviderHacks.kt",
+          "lines": "15-74",
+          "symbols": [
+            "DOCUMENT_ID_PRIMARY_ANDROID_DATA",
+            "transformQueryResult"
+          ],
+          "role": "Android 11 data/obb workaround"
+        },
+        {
+          "path": "app/src/main/java/me/zhanghai/android/files/compat/StorageVolumeCompat.kt",
+          "lines": "66-82",
+          "symbols": [
+            "createOpenDocumentTreeIntentCompat",
+            "EXTRA_INITIAL_URI"
+          ],
+          "role": "tree picker intent"
+        }
+      ],
+      "call_flow": "AddDocumentTree → ACTION_OPEN_DOCUMENT_TREE → takePersistableUriPermission → DocumentFileSystemProvider → DocumentResolver → ContentResolver/DocumentsContract",
+      "android_apis": [
+        "Intent.ACTION_OPEN_DOCUMENT_TREE",
+        "DocumentsContract",
+        "ContentResolver.takePersistableUriPermission",
+        "StorageVolume.createOpenDocumentTreeIntent"
+      ],
+      "permissions": [],
+      "root_requirement": "none",
+      "android_min": 23,
+      "android_max": null,
+      "android_notes": "Android 11: Android/data·obb 트리 직접 선택 허용(우회 존재), Android 13+: DocumentsUI가 Android/data 선택 차단 → 루트/Shizuku 필요. copyDocument/moveDocument는 API 24+.",
+      "vendor_notes": "일부 OEM DocumentsUI 커스터마이즈로 EXTRA_INITIAL_URI 무시.",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0; DocumentsContract 래핑은 공개 API로 재구현 용이.",
+      "license_note": "GPL-3.0",
+      "example": "launcher.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE))\n// onResult(uri): contentResolver.takePersistableUriPermission(uri, READ or WRITE)\nval kids = DocumentsContract.buildChildDocumentsUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri))\ncontentResolver.query(kids, arrayOf(COLUMN_DOCUMENT_ID, COLUMN_DISPLAY_NAME, COLUMN_MIME_TYPE), null, null, null)",
+      "test_method": "'문서 트리 추가'로 USB OTG/SD 카드 선택 후 복사·이동",
+      "failure_modes": "권한 만료/앱 재설치 시 URI 무효, 일부 프로바이더 copy/move 미지원 → 수동 복사로 느림.",
+      "recovery": "트리 재추가.",
+      "related": [
+        "materialfiles:root-remote-file-service",
+        "materialfiles:libarchive-archive-fs"
+      ],
+      "confidence": "medium"
+    }
+  ]
+}

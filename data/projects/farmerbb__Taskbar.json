@@ -1,0 +1,53 @@
+{
+  "slug": "farmerbb/Taskbar",
+  "url": "https://github.com/farmerbb/Taskbar",
+  "description": "PC-style productivity for Android",
+  "language": "Java",
+  "license": "Apache-2.0",
+  "license_class": "permissive",
+  "stars": 1333,
+  "forks": 197,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2024-11-21T15:50:08Z",
+  "latest_release": "207",
+  "latest_release_at": "2024-10-02T04:21:16Z",
+  "topics": [
+    "taskbar",
+    "freeform-windows",
+    "nougat",
+    "android"
+  ],
+  "maintenance": "stale",
+  "categories": [
+    "window-multitask"
+  ],
+  "score": 12.25,
+  "tier": "deep",
+  "via": [
+    "deep-pick"
+  ],
+  "xposed_package": null,
+  "fdroid_id": null,
+  "default_branch": "master",
+  "remote_head": "e2a00b9a3f3adda069059abb9aebcb8b4e18954f",
+  "analyzed_commit": null,
+  "security_risk": null,
+  "key_paths": null,
+  "reuse_value": null,
+  "permissions": null,
+  "analysis_status": null,
+  "notes": null,
+  "features_summary": null,
+  "buildability": null,
+  "root_requirement": null,
+  "dependencies": null,
+  "android_versions": null,
+  "code_quality": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "refreshed_at": "2026-12-18T01:57:53Z",
+  "alias": null,
+  "aliases": []
+}

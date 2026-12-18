@@ -1,0 +1,51 @@
+{
+  "slug": "RikkaApps/Sui",
+  "url": "https://github.com/RikkaApps/Sui",
+  "description": "Modern super user interface implementation on Android.",
+  "language": "Java",
+  "license": "GPL-3.0",
+  "license_class": "copyleft",
+  "stars": 4485,
+  "forks": 516,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2024-08-12T04:30:55Z",
+  "latest_release": "v13.5.1",
+  "latest_release_at": "2023-09-19T13:45:48Z",
+  "topics": [
+    "riru"
+  ],
+  "maintenance": "stale",
+  "categories": [
+    "shizuku-binder"
+  ],
+  "score": 6.8,
+  "tier": "deep",
+  "via": [
+    "search:libsu in:readme",
+    "deep-pick"
+  ],
+  "xposed_package": null,
+  "fdroid_id": null,
+  "default_branch": "master",
+  "remote_head": "2f5fd2a04bc061eb2a8431cc3ede9066954f5a7c",
+  "reuse_value": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "alternatives": null,
+  "root_requirement": null,
+  "notes": null,
+  "buildability": null,
+  "analyzed_commit": null,
+  "dependencies": null,
+  "security_risk": null,
+  "key_paths": null,
+  "code_quality": null,
+  "analysis_status": null,
+  "android_versions": null,
+  "permissions": null,
+  "refreshed_at": "2026-12-18T01:57:53Z",
+  "alias": null,
+  "aliases": []
+}

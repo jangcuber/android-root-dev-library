@@ -1,0 +1,616 @@
+{
+  "project": "LineageOS/android_frameworks_base",
+  "commit": "a8e714b2b83ec0ea119924f144a8e29bb97e77ea",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:vendor-rom-domain",
+  "project_summary": {
+    "features_summary": "LineageOS 프레임워크 패치: PhoneWindowManager 키 동작/손전등/볼륨 wake/DeviceKeyHandler, SystemUI 시계·타일 (sparse: PWM + SystemUI statusbar/policy, qs/tiles)",
+    "android_versions": {
+      "min_api": 35,
+      "target_api": 35,
+      "notes": "lineage-22.2 브랜치 = Android 15 (API 35). sparse checkout: PhoneWindowManager.java, SystemUI qs/tiles, statusbar/policy 만."
+    },
+    "devices_roms": "LineageOS 22.2 (Android 15) 및 파생 ROM(crDroid 등); 일부 기능은 기기 HAL 필요",
+    "root_requirement": "rom",
+    "permissions": [
+      "(system_server/SystemUI 내부)"
+    ],
+    "dependencies": [
+      "lineage-sdk (lineageos.providers.LineageSettings, org.lineageos.internal.buttons.LineageButtons)"
+    ],
+    "buildability": "AOSP/Lineage 소스 트리 내 Android.bp 빌드 전용 (단독 gradle 빌드 불가); 빌드하지 않음",
+    "code_quality": 4,
+    "security_risk": "시스템 권한 코드(system_server/SystemUI) — 앱으로 옮길 땐 권한 축소 필요. 외부 입력 없음",
+    "reuse_value": 5,
+    "alternatives": [
+      "GravityBox/GravityBox",
+      "siavash79/PixelXpert",
+      "crdroidandroid/android_packages_apps_crDroidSettings"
+    ],
+    "key_paths": {
+      "PhoneWindowManager": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+      "SystemUI Clock": "packages/SystemUI/src/com/android/systemui/statusbar/policy/Clock.java",
+      "QS tiles": "packages/SystemUI/src/com/android/systemui/qs/tiles/"
+    }
+  },
+  "features": [
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "high",
+      "id": "lineagefwb:hw-key-custom-actions",
+      "name_ko": "하드웨어/내비 키 길게누르기·두번탭 동작 지정 (홈/뒤로/메뉴/최근앱/어시스트)",
+      "name_en": "Custom long-press / double-tap actions for Home, Back, Menu, App-switch, Assist keys",
+      "synonyms": [
+        "홈버튼 길게 누르기 동작",
+        "홈 두번 탭",
+        "뒤로가기 길게 눌러 앱 종료",
+        "최근앱 버튼 길게",
+        "button long press action",
+        "home double tap",
+        "back long press kill app",
+        "key_home_long_press_action"
+      ],
+      "keywords": [
+        "PhoneWindowManager",
+        "performKeyAction",
+        "DisplayHomeButtonHandler",
+        "Action.fromSettings",
+        "KEY_HOME_LONG_PRESS_ACTION",
+        "KEY_BACK_LONG_PRESS_ACTION",
+        "KEY_APP_SWITCH_LONG_PRESS_ACTION",
+        "KEY_MENU_ACTION",
+        "ActionUtils.killForegroundApp"
+      ],
+      "category": "input-keys",
+      "description": "LineageOS는 PhoneWindowManager에 키별 Action 필드(mHomeLongPressAction, mHomeDoubleTapAction, mBackLongPressAction, mMenuPressAction, mAppSwitchLongPressAction 등)를 추가해 LineageSettings.System.KEY_*_ACTION 값(정수 enum)에 따라 메뉴/최근앱/어시스트/카메라/절전/마지막 앱/분할화면/앱 강제종료/재생·일시정지를 실행한다.",
+      "mechanism": "updateKeyAssignments()가 config_* 기본값을 Action.fromIntSafe로 읽은 뒤 Action.fromSettings(resolver, LineageSettings.System.KEY_HOME_LONG_PRESS_ACTION ...)로 덮어씀(ContentObserver 등록 987-1117행). interceptKeyBeforeDispatching의 KEYCODE_MENU/APP_SWITCH/ASSIST 분기와 DisplayHomeButtonHandler(홈 키: 두번탭은 mHomeDoubleTapTimeoutRunnable로 지연 판정)에서 long-press/double-tap을 검출해 performKeyAction(Action, KeyEvent)로 분기. 동작 구현: triggerVirtualKeypress(KEYCODE_MENU/SEARCH/MEDIA_PLAY_PAUSE), toggleRecentApps, launchAssistAction, mPowerManager.goToSleep, ActionUtils.switchToLastApp/killForegroundApp(lineage-sdk, IActivityManager.forceStopPackage / moveTaskToFront), toggleSplitScreen.",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "system_server에서 PhoneWindowManager.interceptKeyBeforeDispatching(또는 interceptKeyBeforeQueueing) before-hook; KEYCODE_HOME/BACK/APP_SWITCH의 down/up/repeatCount·FLAG_LONG_PRESS로 long-press 판정 후 result를 consume(-1) 하고 자체 액션 실행. 설정 저장은 Settings.System 대신 모듈 prefs",
+          "tradeoff": "ROM 수정 불필요, 하지만 OEM(One UI/HyperOS)별 PWM 서브클래스·홈키 처리 위치가 달라 키별 hook 지점 확인 필요"
+        },
+        {
+          "approach": "accessibility",
+          "how": "AccessibilityService FLAG_REQUEST_FILTER_KEY_EVENTS로 BACK/APP_SWITCH 가로채기",
+          "tradeoff": "HOME 키는 a11y에 전달되지 않음, 화면 꺼짐 동작 불가"
+        }
+      ],
+      "code": [
+        {
+          "path": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+          "lines": "3235-3315",
+          "symbols": [
+            "PhoneWindowManager.updateKeyAssignments",
+            "Action.fromSettings"
+          ],
+          "role": "settings → Action 필드 로딩"
+        },
+        {
+          "path": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+          "lines": "2231-2280",
+          "symbols": [
+            "PhoneWindowManager.performKeyAction",
+            "triggerVirtualKeypress"
+          ],
+          "role": "Action 실행 디스패처"
+        },
+        {
+          "path": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+          "lines": "2282-2410",
+          "symbols": [
+            "DisplayHomeButtonHandler",
+            "mHomeDoubleTapTimeoutRunnable"
+          ],
+          "role": "홈 키 long-press/double-tap 판정"
+        },
+        {
+          "path": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+          "lines": "3955-4050",
+          "symbols": [
+            "interceptKeyBeforeDispatching",
+            "mAppSwitchLongPressAction",
+            "mMenuLongPressAction"
+          ],
+          "role": "메뉴/최근앱 키 처리"
+        },
+        {
+          "path": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+          "lines": "985-1120",
+          "symbols": [
+            "LineageSettings.System.KEY_BACK_LONG_PRESS_ACTION"
+          ],
+          "role": "ContentObserver 등록"
+        }
+      ],
+      "call_flow": "InputDispatcher -> PhoneWindowManager.interceptKeyBeforeDispatching -> DisplayHomeButtonHandler.handleHomeButton / KEYCODE_APP_SWITCH branch -> performKeyAction(Action) -> toggleRecentApps / ActionUtils.killForegroundApp ...",
+      "android_apis": [
+        "WindowManagerPolicy.interceptKeyBeforeDispatching",
+        "KeyEvent.FLAG_LONG_PRESS",
+        "IActivityManager.forceStopPackage"
+      ],
+      "permissions": [],
+      "android_notes": "lineage-22.2 (Android 15). 키 enum 순서는 lineage-sdk DeviceKeysConstants.Action (NOTHING..PLAY_PAUSE_MUSIC) 이므로 값 0=없음.",
+      "vendor_notes": "기본값은 overlay config_longPressOnHomeBehavior 등 기기 트리에서 옴. 내비게이션바 제스처 모드에서는 홈/최근앱 키 이벤트가 오지 않음.",
+      "reuse_notes": "Apache-2.0 (LineageOS SPDX headers) — 재사용 가능하나 저작권 고지 유지. 프레임워크 내부 API(@hide) 의존이라 앱/모듈로 옮길 때 재작성 필요.",
+      "example": "// Xposed 재현 스케치\nhook(PhoneWindowManager.interceptKeyBeforeDispatching) { ev = args[1]\n  if (ev.keyCode==KEYCODE_APP_SWITCH && ev.action==DOWN && ev.repeatCount==0) post(longPressRunnable, longPressTimeout)\n  if (up) { if (!fired) removeCallbacks(...) else result = -1 }\n}\n// longPressRunnable: killForegroundApp() via ActivityManager forceStopPackage",
+      "test_method": "adb shell content insert --uri content://lineagesettings/system --bind name:s:key_app_switch_long_press_action --bind value:s:6; 최근앱 키 길게 → 앱 강제종료 확인; adb shell dumpsys window policy",
+      "failure_modes": "제스처 내비게이션에서 동작 없음; KILL_APP은 런처/SystemUI 보호 로직으로 무시; 홈 두번탭 설정 시 홈 반응 지연(double-tap timeout)",
+      "recovery": "adb shell content delete --uri content://lineagesettings/system --where \"name='key_app_switch_long_press_action'\" (값 삭제 → 기본값)",
+      "related": [
+        "lineagesdk:settings-keys-catalog",
+        "lineageparts:button-settings-ui"
+      ]
+    },
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "high",
+      "id": "lineagefwb:torch-longpress-power",
+      "name_ko": "화면 꺼짐 상태에서 전원 버튼 길게 눌러 손전등 켜기 (자동 꺼짐 타이머)",
+      "name_en": "Torch on power-button long press (screen off) with auto-off timeout",
+      "synonyms": [
+        "전원버튼 길게 눌러 손전등",
+        "플래시 켜기 전원키",
+        "power button torch",
+        "long press power flashlight",
+        "손전등 자동 꺼짐",
+        "torch_long_press_power_gesture"
+      ],
+      "keywords": [
+        "LONG_PRESS_POWER_TORCH",
+        "toggleTorch",
+        "getResolvedLongPressOnPowerBehavior",
+        "CameraManager.setTorchMode",
+        "TORCH_LONG_PRESS_POWER_GESTURE",
+        "TORCH_LONG_PRESS_POWER_TIMEOUT",
+        "ACTION_TORCH_OFF"
+      ],
+      "category": "input-keys",
+      "description": "TORCH_LONG_PRESS_POWER_GESTURE가 1이고 화면이 꺼져 있거나(doze 포함) 손전등이 켜져 있으면 전원키 long-press 동작을 LONG_PRESS_POWER_TORCH로 바꿔 후면 플래시를 토글한다. 화면 꺼짐 상태에서는 short press의 깨우기를 key-up까지 지연시키고, TORCH_LONG_PRESS_POWER_TIMEOUT(초) 후 AlarmManager로 자동 소등.",
+      "mechanism": "getResolvedLongPressOnPowerBehavior()가 mTorchLongPressPowerEnabled && (!isScreenOn()||isDozeMode()||mTorchEnabled)이면 LONG_PRESS_POWER_TORCH 반환. interceptPowerKeyDown은 이 경우 non-interactive wake를 생략하고 interceptPowerKeyUp에서 long-press가 아니면 wakeUpFromWakeKey. powerLongPress의 LONG_PRESS_POWER_TORCH 분기가 MSG_TOGGLE_TORCH를 비동기 전송 → toggleTorch(): getRearFlashCameraId(FLASH_INFO_AVAILABLE && LENS_FACING_BACK)로 CameraManager.setTorchMode, 타임아웃>0이면 setExactAndAllowWhileIdle(ELAPSED_REALTIME_WAKEUP)로 ACTION_TORCH_OFF PendingIntent 예약. TorchModeCallback으로 외부 상태 동기화.",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "PhoneWindowManager.powerLongPress(long) before-hook: 화면 꺼짐이면 CameraManager.setTorchMode 호출 후 param.setResult(null); interceptKeyBeforeQueueing에서 화면 꺼짐 short-press wake 지연 처리도 필요",
+          "tradeoff": "Android 12+ SingleKeyGestureDetector 구조와 OEM 전원키 처리(Samsung 사이드키, Xiaomi) 차이로 hook 지점이 버전별로 다름"
+        },
+        {
+          "approach": "public-api",
+          "how": "화면 꺼짐 전원키 이벤트는 일반 앱이 받을 수 없음 → 불가",
+          "tradeoff": "root/Xposed 필수"
+        }
+      ],
+      "code": [
+        {
+          "path": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+          "lines": "1740-1765",
+          "symbols": [
+            "PhoneWindowManager.getResolvedLongPressOnPowerBehavior",
+            "LONG_PRESS_POWER_TORCH"
+          ],
+          "role": "long-press 동작 결정"
+        },
+        {
+          "path": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+          "lines": "1265-1310",
+          "symbols": [
+            "interceptPowerKeyUp",
+            "wakeUpFromWakeKey"
+          ],
+          "role": "화면 깨우기 지연"
+        },
+        {
+          "path": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+          "lines": "1607-1660",
+          "symbols": [
+            "PhoneWindowManager.powerLongPress",
+            "MSG_TOGGLE_TORCH"
+          ],
+          "role": "long-press 처리"
+        },
+        {
+          "path": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+          "lines": "8045-8090",
+          "symbols": [
+            "PhoneWindowManager.toggleTorch",
+            "getRearFlashCameraId",
+            "cancelTorchOff"
+          ],
+          "role": "플래시 토글+자동꺼짐 알람"
+        },
+        {
+          "path": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+          "lines": "2775-2795",
+          "symbols": [
+            "ACTION_TORCH_OFF"
+          ],
+          "role": "자동꺼짐 receiver"
+        }
+      ],
+      "call_flow": "interceptKeyBeforeQueueing(KEYCODE_POWER) -> interceptPowerKeyDown -> SingleKeyGestureDetector -> powerLongPress -> MSG_TOGGLE_TORCH -> toggleTorch -> CameraManager.setTorchMode",
+      "android_apis": [
+        "CameraManager.setTorchMode",
+        "CameraManager.registerTorchCallback",
+        "AlarmManager.setExactAndAllowWhileIdle"
+      ],
+      "permissions": [],
+      "android_notes": "Android 15 PWM 기반(SingleKeyGestureDetector). 이전 버전은 powerLongPress 구조가 다름.",
+      "vendor_notes": "기기 overlay config_supportLongPressPowerWhenNonInteractive가 false면 화면꺼짐 long-press 자체가 안 옴.",
+      "reuse_notes": "Apache-2.0 (LineageOS SPDX headers) — 재사용 가능하나 저작권 고지 유지. 프레임워크 내부 API(@hide) 의존이라 앱/모듈로 옮길 때 재작성 필요.",
+      "example": "// Xposed\nhookBefore(PhoneWindowManager, \"powerLongPress\", Long) {\n  if (!pm.isInteractive()) { cm.setTorchMode(rearId, !torchOn); it.result = null }\n}\n// 화면 꺼짐 short press 시 wake를 key-up으로 미루는 처리 별도 필요",
+      "test_method": "adb shell content insert --uri content://lineagesettings/system --bind name:s:torch_long_press_power_gesture --bind value:i:1; 화면 끄고 전원키 길게 → 손전등; adb shell dumpsys window policy | grep -i torch",
+      "failure_modes": "카메라 앱이 카메라 점유 중이면 setTorchMode CameraAccessException; 일부 기기 non-interactive long-press 미지원",
+      "recovery": "adb shell content insert --uri content://lineagesettings/system --bind name:s:torch_long_press_power_gesture --bind value:i:0",
+      "related": [
+        "lineagefwb:hw-key-custom-actions",
+        "lineageparts:button-settings-ui"
+      ]
+    },
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "high",
+      "id": "lineagefwb:volume-wake-answer-call",
+      "name_ko": "볼륨키로 화면 깨우기 / 볼륨키로 전화 받기 / 볼륨 동시누름 음소거",
+      "name_en": "Volume key wake, answer call with volume key, volume up+down mute",
+      "synonyms": [
+        "볼륨키로 화면 켜기",
+        "볼륨 버튼 깨우기",
+        "볼륨키 전화 받기",
+        "volume wake",
+        "volume answer call",
+        "wake on volume",
+        "volume_wake_screen"
+      ],
+      "keywords": [
+        "mWakeOnVolumeKeyPress",
+        "isWakeKeyWhenScreenOff",
+        "isWakeKeyEnabled",
+        "VOLUME_WAKE_SCREEN",
+        "VOLUME_ANSWER_CALL",
+        "acceptRingingCall",
+        "setVolumeWakeTriggered",
+        "VOLUME_UP_AND_DOWN_MUTE"
+      ],
+      "category": "input-keys",
+      "description": "VOLUME_WAKE_SCREEN=1이면 화면 꺼짐 상태에서 볼륨키를 wake key로 취급하고, 깨우는 데 쓴 down/up 이벤트를 삼켜 볼륨 변경·비프음이 나지 않게 한다. VOLUME_ANSWER_CALL=1이면 수신 벨 중 볼륨키로 TelecomManager.acceptRingingCall. HOME/BACK/MENU/ASSIST/APP_SWITCH/CAMERA_WAKE_SCREEN도 같은 isWakeKeyEnabled에서 처리.",
+      "mechanism": "isWakeKeyWhenScreenOff/isWakeKeyEnabled(keyCode)가 KEYCODE_VOLUME_*에 대해 mWakeOnVolumeKeyPress를 반환 → interceptKeyBeforeQueueing에서 isWakeKey 계산. 볼륨 분기에서 isWakeKey && mWakeOnVolumeKeyPress면 setVolumeWakeTriggered(keyCode,true) 후 break(전달 안 함), 대응 up 이벤트도 ACTION_PASS_TO_USER 제거. 벨 울림 중 mVolumeAnswerCall이면 telecomManager.acceptRingingCall(). volume-wake가 아닐 때만 LineageButtons.handleVolumeKey(트랙 스킵)로 위임.",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "PhoneWindowManager.isWakeKeyWhenScreenOff(int) after-hook으로 볼륨 키에 true 반환 + interceptKeyBeforeQueueing에서 wake용 이벤트 consume",
+          "tradeoff": "간단; AOSP 메서드명이 버전별 동일(isWakeKeyWhenScreenOff) 하지만 Samsung PWM 은 별도 처리"
+        },
+        {
+          "approach": "root-sysfs",
+          "how": "커널/키레이아웃(.kl) 파일에서 VOLUME_UP에 WAKE 플래그 추가 (/system/usr/keylayout/*.kl, Magisk overlay)",
+          "tradeoff": "볼륨 변경도 동시에 일어남, 이벤트 삼키기 불가"
+        }
+      ],
+      "code": [
+        {
+          "path": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+          "lines": "5970-6060",
+          "symbols": [
+            "PhoneWindowManager.interceptKeyBeforeQueueing",
+            "setVolumeWakeTriggered",
+            "acceptRingingCall"
+          ],
+          "role": "볼륨키 wake/전화받기 처리"
+        },
+        {
+          "path": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+          "lines": "6530-6575",
+          "symbols": [
+            "PhoneWindowManager.isWakeKeyEnabled",
+            "PhoneWindowManager.isWakeKeyWhenScreenOff"
+          ],
+          "role": "wake key 판정"
+        },
+        {
+          "path": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+          "lines": "3355-3420",
+          "symbols": [
+            "LineageSettings.System.VOLUME_WAKE_SCREEN",
+            "mVolumeAnswerCall"
+          ],
+          "role": "설정 로딩"
+        }
+      ],
+      "call_flow": "InputReader -> PhoneWindowManager.interceptKeyBeforeQueueing -> isWakeKeyWhenScreenOff -> wakeUpFromWakeKey; volume branch -> setVolumeWakeTriggered / TelecomManager.acceptRingingCall",
+      "android_apis": [
+        "TelecomManager.acceptRingingCall",
+        "TelecomManager.silenceRinger"
+      ],
+      "permissions": [],
+      "android_notes": "Android 15. 도킹 상태에서는 설정과 무관하게 볼륨키가 wake key.",
+      "vendor_notes": "볼륨키 wake 시 커널 키 IRQ가 suspend 중 wake source 여야 함(기기별).",
+      "reuse_notes": "Apache-2.0 (LineageOS SPDX headers) — 재사용 가능하나 저작권 고지 유지. 프레임워크 내부 API(@hide) 의존이라 앱/모듈로 옮길 때 재작성 필요.",
+      "example": "hookAfter(PhoneWindowManager, \"isWakeKeyWhenScreenOff\", int) {\n  if (args[0]==KEYCODE_VOLUME_UP||args[0]==KEYCODE_VOLUME_DOWN) result = true\n}\n// 깨운 down/up 쌍은 interceptKeyBeforeQueueing 결과에서 ACTION_PASS_TO_USER 제거",
+      "test_method": "adb shell content insert --uri content://lineagesettings/system --bind name:s:volume_wake_screen --bind value:i:1; 화면 끄고 볼륨업 → 켜짐+볼륨 불변 확인",
+      "failure_modes": "일부 기기 suspend 중 볼륨 IRQ 비활성 → 동작 안 함; 주머니 오작동",
+      "recovery": "adb shell content insert --uri content://lineagesettings/system --bind name:s:volume_wake_screen --bind value:i:0",
+      "related": [
+        "lineagesdk:volbtn-music-skip",
+        "lineageparts:button-settings-ui"
+      ]
+    },
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "high",
+      "id": "lineagefwb:device-key-handler-plugin",
+      "name_ko": "기기별 키 핸들러(DeviceKeyHandler) 플러그인 로딩 — 화면꺼짐 제스처/알림 슬라이더 처리",
+      "name_en": "DeviceKeyHandler plugin loading in PhoneWindowManager (off-screen gestures, alert slider)",
+      "synonyms": [
+        "화면 꺼짐 제스처 키 처리",
+        "DeviceKeyHandler",
+        "알림 슬라이더",
+        "device parts key handler",
+        "screen off gesture keycode",
+        "scan code 처리"
+      ],
+      "keywords": [
+        "DeviceKeyHandler",
+        "dispatchKeyToKeyHandlers",
+        "config_deviceKeyHandlerLibs",
+        "config_deviceKeyHandlerClasses",
+        "PathClassLoader",
+        "handleKeyEvent"
+      ],
+      "category": "custom-rom",
+      "description": "기기 트리 overlay(config_deviceKeyHandlerLibs/Classes)에 지정한 APK/JAR의 DeviceKeyHandler 구현을 PathClassLoader로 system_server에 로드하고, 모든 키 이벤트를 먼저 handleKeyEvent에 넘긴다. null을 반환하면 이벤트 소비. LineageParts의 TouchscreenGesture KeyHandler, OnePlus 알림 슬라이더 등이 이 경로를 쓴다.",
+      "mechanism": "init 단계(2755-2775행)에서 config 배열을 순회해 PathClassLoader(lib, PWM classloader).loadClass → (Context) 생성자 → mDeviceKeyHandlers에 추가. interceptKeyBeforeQueueing(5926행)과 interceptKeyBeforeDispatching(4537행) 진입 시 dispatchKeyToKeyHandlers(event)가 각 핸들러 handleKeyEvent 호출, null이면 true(소비).",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "system_server의 PhoneWindowManager.interceptKeyBeforeQueueing before-hook에서 동일하게 scanCode 기반 분기 후 result 0 반환",
+          "tradeoff": "ROM overlay 없이 가능; 화면꺼짐 제스처는 커널 드라이버가 키코드를 올려줘야 하며 sysfs 활성화(root) 필요"
+        },
+        {
+          "approach": "root-sysfs",
+          "how": "제스처 활성화는 /proc/touchpanel/* 등 기기별 노드에 echo",
+          "tradeoff": "기기 의존"
+        }
+      ],
+      "code": [
+        {
+          "path": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+          "lines": "2750-2776",
+          "symbols": [
+            "DeviceKeyHandler",
+            "PathClassLoader",
+            "config_deviceKeyHandlerClasses"
+          ],
+          "role": "플러그인 로딩"
+        },
+        {
+          "path": "services/core/java/com/android/server/policy/PhoneWindowManager.java",
+          "lines": "5137-5155",
+          "symbols": [
+            "PhoneWindowManager.dispatchKeyToKeyHandlers",
+            "handleKeyEvent"
+          ],
+          "role": "이벤트 전달"
+        }
+      ],
+      "call_flow": "PhoneWindowManager.init -> PathClassLoader.loadClass(DeviceKeyHandler) ; interceptKeyBeforeQueueing -> dispatchKeyToKeyHandlers -> KeyHandler.handleKeyEvent",
+      "android_apis": [
+        "dalvik.system.PathClassLoader"
+      ],
+      "permissions": [],
+      "android_notes": "com.android.internal.os.DeviceKeyHandler 인터페이스는 LineageOS 추가 API.",
+      "vendor_notes": "기기 트리(device/<oem>/<codename>)의 overlay 로 활성화.",
+      "reuse_notes": "Apache-2.0 (LineageOS SPDX headers) — 재사용 가능하나 저작권 고지 유지. 프레임워크 내부 API(@hide) 의존이라 앱/모듈로 옮길 때 재작성 필요.",
+      "example": "// Xposed 대체\nhookBefore(PWM.interceptKeyBeforeQueueing) { ev=args[0]\n  if (ev.scanCode in myGestureScanCodes && ev.action==ACTION_UP) { handle(ev); result = 0 }\n}",
+      "test_method": "adb shell getevent -lt 로 제스처 scanCode 확인 후 logcat | grep -i KeyHandler",
+      "failure_modes": "핸들러 예외는 catch 되지만 handleKeyEvent가 느리면 입력 지연(ANR 유사)",
+      "recovery": "ROM 수준 — overlay 제거된 빌드 플래시 또는 LineageParts 제스처 설정 끄기",
+      "related": [
+        "lineageparts:touchscreen-gesture-keyhandler",
+        "lineagesdk:touchscreen-gesture-hal"
+      ]
+    },
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "high",
+      "id": "lineagefwb:statusbar-clock-ampm-autohide",
+      "name_ko": "상태바 시계 AM/PM 표시 스타일 및 홈 화면에서 시계 자동 숨김",
+      "name_en": "Status bar clock AM/PM style and auto-hide on launcher",
+      "synonyms": [
+        "상태바 시계 오전오후",
+        "시계 AM PM 작게",
+        "홈화면에서 시계 숨기기",
+        "status bar clock am pm",
+        "clock auto hide launcher",
+        "status_bar_am_pm",
+        "상태바 시계 초 표시"
+      ],
+      "keywords": [
+        "Clock.getSmallTime",
+        "STATUS_BAR_AM_PM",
+        "STATUS_BAR_CLOCK_AUTO_HIDE",
+        "handleTaskStackListener",
+        "ACTIVITY_TYPE_HOME",
+        "clock_seconds",
+        "RelativeSizeSpan"
+      ],
+      "category": "statusbar-qs",
+      "description": "SystemUI Clock 뷰에 LineageSettings.System.STATUS_BAR_AM_PM(0 보통/1 작게/2 숨김)을 ContentObserver로 반영하고, STATUS_BAR_CLOCK_AUTO_HIDE=1이면 TaskStackListener로 최상단 태스크가 HOME 타입일 때 시계를 숨긴다. 초 표시는 Tuner 키 clock_seconds 재사용. 시계 위치(STATUS_BAR_CLOCK 0우/1중앙/2좌)는 상태바 레이아웃 쪽(이 sparse 클론에는 없음)에서 처리.",
+      "mechanism": "생성자에서 LineageSettings.System.STATUS_BAR_AM_PM 읽고 ContentObserver.onChange에서 updateClock(true). getSmallTime()이 DateTimePatternGenerator 패턴에서 'a' 구간을 찾아 AM_PM_STYLE_SMALL이면 RelativeSizeSpan(0.7)로 축소, GONE이면 제거. handleTaskStackListener(true)가 TaskStackChangeListeners에 등록 → onTaskStackChanged → updateShowClock(): ActivityManagerWrapper.getRunningTask().configuration.windowConfiguration.getActivityType()==HOME이면 mClockAutoHide=true → updateClockVisibility.",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "com.android.systemui의 com.android.systemui.statusbar.policy.Clock.getSmallTime after-hook으로 반환 CharSequence 재가공(초/AM-PM/커스텀 포맷); 자동숨김은 Clock.setVisibility 또는 updateClockVisibility hook + TaskStackChangeListener 등록",
+          "tradeoff": "Clock 클래스는 AOSP 공통이라 대부분 ROM에서 동작, 단 Samsung(QSClock)/HyperOS(MiuiClock)는 별도 클래스"
+        },
+        {
+          "approach": "adb",
+          "how": "초 표시는 adb shell settings put secure clock_seconds 1 (AOSP Tuner) 로 가능",
+          "tradeoff": "AM/PM 스타일·자동숨김은 불가"
+        }
+      ],
+      "code": [
+        {
+          "path": "packages/SystemUI/src/com/android/systemui/statusbar/policy/Clock.java",
+          "lines": "150-185",
+          "symbols": [
+            "Clock",
+            "LineageSettings.System.STATUS_BAR_AM_PM"
+          ],
+          "role": "설정 observer"
+        },
+        {
+          "path": "packages/SystemUI/src/com/android/systemui/statusbar/policy/Clock.java",
+          "lines": "288-305",
+          "symbols": [
+            "Clock.handleTaskStackListener"
+          ],
+          "role": "자동숨김 리스너 등록"
+        },
+        {
+          "path": "packages/SystemUI/src/com/android/systemui/statusbar/policy/Clock.java",
+          "lines": "494-580",
+          "symbols": [
+            "Clock.updateShowClock",
+            "Clock.getSmallTime"
+          ],
+          "role": "홈 감지·시간 문자열 생성"
+        }
+      ],
+      "call_flow": "ContentObserver.onChange -> updateClock -> getSmallTime ; TaskStackListener.onTaskStackChanged -> updateShowClock -> updateClockVisibility",
+      "android_apis": [
+        "DateTimePatternGenerator",
+        "TaskStackChangeListeners",
+        "WindowConfiguration.ACTIVITY_TYPE_HOME"
+      ],
+      "permissions": [],
+      "android_notes": "Android 15 SystemUI(Clock는 아직 View 기반).",
+      "vendor_notes": "One UI/HyperOS는 시계 클래스가 다름.",
+      "reuse_notes": "Apache-2.0 (LineageOS SPDX headers) — 재사용 가능하나 저작권 고지 유지. 프레임워크 내부 API(@hide) 의존이라 앱/모듈로 옮길 때 재작성 필요.",
+      "example": "hookAfter(\"com.android.systemui.statusbar.policy.Clock\", \"getSmallTime\") {\n  val s = SpannableStringBuilder(result as CharSequence)\n  // 'AM/PM' 위치 찾아 RelativeSizeSpan(0.7f) 적용 or 삭제\n  result = s\n}",
+      "test_method": "adb shell content insert --uri content://lineagesettings/system --bind name:s:status_bar_am_pm --bind value:i:1 (12시간제에서) ; status_bar_clock_auto_hide=1 후 홈 이동",
+      "failure_modes": "24시간제면 AM/PM 무의미; QS 헤더 시계(mIsStatusBar=false)는 자동숨김 미지원",
+      "recovery": "adb shell content delete --uri content://lineagesettings/system --where \"name='status_bar_clock_auto_hide'\"",
+      "related": [
+        "lineageparts:statusbar-settings-ui",
+        "lineagesdk:network-traffic-indicator"
+      ]
+    },
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "none",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 24,
+      "android_max": null,
+      "confidence": "high",
+      "id": "lineagefwb:caffeine-qs-tile",
+      "name_ko": "카페인 빠른설정 타일 (화면 꺼짐 방지 타이머 5/10/30분/무한)",
+      "name_en": "Caffeine QS tile (keep screen on with countdown)",
+      "synonyms": [
+        "화면 꺼짐 방지 타일",
+        "카페인 타일",
+        "keep screen awake tile",
+        "caffeine tile",
+        "wake lock 타일",
+        "화면 계속 켜기"
+      ],
+      "keywords": [
+        "CaffeineTile",
+        "FULL_WAKE_LOCK",
+        "CountDownTimer",
+        "DURATIONS",
+        "handleClick",
+        "handleLongClick",
+        "QSTileImpl"
+      ],
+      "category": "statusbar-qs",
+      "description": "SystemUI QSTileImpl 기반 타일. 탭할 때마다 5분→10분→30분→무한→끔으로 순환하며 PowerManager FULL_WAKE_LOCK을 잡고 CountDownTimer로 남은 시간을 타일 라벨에 표시한다. 길게 누르면 바로 무한. 화면 꺼짐(ACTION_SCREEN_OFF) 수신 시 해제.",
+      "mechanism": "생성자에서 PowerManager.newWakeLock(FULL_WAKE_LOCK,\"CaffeineTile\"). handleClick: 직전 클릭과 간격이 짧으면 mDuration 인덱스 증가 → startCountDown(DURATIONS[i]) + mWakeLock.acquire(). CountDownTimer.onFinish에서 release. Receiver가 SCREEN_OFF에서 stopCountDown/release.",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "TileService(앱) + 포그라운드 서비스에서 WindowManager 오버레이에 FLAG_KEEP_SCREEN_ON 혹은 Settings.System.SCREEN_OFF_TIMEOUT 임시 변경(WRITE_SETTINGS)",
+          "tradeoff": "FULL_WAKE_LOCK은 deprecated지만 앱도 사용 가능(WAKE_LOCK 권한); 루트 불필요"
+        },
+        {
+          "approach": "xposed",
+          "how": "불필요 — 공개 API로 충분",
+          "tradeoff": "-"
+        }
+      ],
+      "code": [
+        {
+          "path": "packages/SystemUI/src/com/android/systemui/qs/tiles/CaffeineTile.java",
+          "lines": "52-205",
+          "symbols": [
+            "CaffeineTile.handleClick",
+            "CaffeineTile.handleLongClick",
+            "CaffeineTile.startCountDown",
+            "DURATIONS"
+          ],
+          "role": "타일 구현"
+        }
+      ],
+      "call_flow": "QSTileHost -> CaffeineTile.handleClick -> startCountDown -> PowerManager.WakeLock.acquire -> CountDownTimer.onFinish -> release",
+      "android_apis": [
+        "PowerManager.newWakeLock(FULL_WAKE_LOCK)",
+        "CountDownTimer",
+        "TileService (대체)"
+      ],
+      "permissions": [
+        "android.permission.WAKE_LOCK"
+      ],
+      "android_notes": "앱으로 재구현 시 TileService는 API 24+.",
+      "vendor_notes": "모든 ROM에서 앱 TileService로 재현 가능.",
+      "reuse_notes": "Apache-2.0 (LineageOS SPDX headers) — 재사용 가능하나 저작권 고지 유지. 프레임워크 내부 API(@hide) 의존이라 앱/모듈로 옮길 때 재작성 필요. 로직이 단순해 TileService로 바로 이식 가능.",
+      "example": "class CaffeineTileService: TileService() {\n  val d = intArrayOf(300,600,1800,-1); var i=-1\n  override fun onClick(){ i=(i+1)%(d.size+1); if(i==d.size){release()} else {wl.acquire(); timer(d[i])} }\n}",
+      "test_method": "adb shell dumpsys power | grep CaffeineTile",
+      "failure_modes": "FULL_WAKE_LOCK은 일부 OEM에서 무시될 수 있음",
+      "recovery": "타일 제거 또는 화면 끄기(SCREEN_OFF 시 자동 해제)",
+      "related": []
+    }
+  ]
+}

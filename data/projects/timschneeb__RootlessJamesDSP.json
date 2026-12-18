@@ -1,0 +1,61 @@
+{
+  "slug": "timschneeb/RootlessJamesDSP",
+  "url": "https://github.com/timschneeb/RootlessJamesDSP",
+  "description": "An implementation of the system-wide JamesDSP audio processing engine for non-rooted Android devices",
+  "language": "C",
+  "license": "GPL-3.0",
+  "license_class": "copyleft",
+  "stars": 1780,
+  "forks": 121,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-12-04T21:07:51Z",
+  "latest_release": "v1.6.13",
+  "latest_release_at": "2024-12-23T15:56:53Z",
+  "topics": [
+    "android",
+    "audio",
+    "audio-processing",
+    "convolution",
+    "dsp",
+    "effects",
+    "equalizer",
+    "non-root",
+    "rootless"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "audio-media"
+  ],
+  "score": 15.0,
+  "tier": "deep",
+  "via": [
+    "fdroid",
+    "deep-pick"
+  ],
+  "xposed_package": null,
+  "fdroid_id": "me.timschneeberger.rootlessjamesdsp",
+  "default_branch": "master",
+  "remote_head": "adf8180cbb62b7dc9c84387f425b07c98ec1d3a0",
+  "analyzed_commit": null,
+  "security_risk": null,
+  "key_paths": null,
+  "reuse_value": null,
+  "permissions": null,
+  "analysis_status": null,
+  "notes": null,
+  "features_summary": null,
+  "buildability": null,
+  "root_requirement": null,
+  "dependencies": null,
+  "android_versions": null,
+  "code_quality": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "refreshed_at": "2026-12-18T01:57:53Z",
+  "alias": "ThePBone/RootlessJamesDSP",
+  "aliases": [
+    "ThePBone/RootlessJamesDSP"
+  ]
+}

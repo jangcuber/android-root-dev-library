@@ -1,0 +1,359 @@
+{
+  "project": "LineageOS/android_packages_apps_LineageParts",
+  "commit": "b1d1912b00874a2507855f5fa216bb7e43b95c01",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:vendor-rom-domain",
+  "project_summary": {
+    "features_summary": "LineageOS 설정 앱(LineageParts): 버튼/상태바/네트워크 트래픽/화면꺼짐 제스처/LiveDisplay/프로필/Trust/충전제어 UI 및 제스처 KeyHandler",
+    "android_versions": {
+      "min_api": 35,
+      "target_api": 35,
+      "notes": "lineage-22.2 = Android 15 (platform 서명 시스템 앱)."
+    },
+    "devices_roms": "LineageOS 22.2 (Android 15) 및 파생 ROM(crDroid 등); 일부 기능은 기기 HAL 필요",
+    "root_requirement": "rom",
+    "permissions": [
+      "android.permission.WRITE_SECURE_SETTINGS",
+      "android.permission.DEVICE_POWER",
+      "lineageos.permission.MODIFY_PROFILES"
+    ],
+    "dependencies": [
+      "lineage-sdk",
+      "LineagePreferenceLib",
+      "androidx.preference"
+    ],
+    "buildability": "AOSP/Lineage 소스 트리 내 Android.bp 빌드 전용 (단독 gradle 빌드 불가); 빌드하지 않음",
+    "code_quality": 4,
+    "security_risk": "시스템 권한 코드(system_server/SystemUI) — 앱으로 옮길 땐 권한 축소 필요. 외부 입력 없음",
+    "reuse_value": 3,
+    "alternatives": [
+      "GravityBox/GravityBox",
+      "siavash79/PixelXpert",
+      "crdroidandroid/android_packages_apps_crDroidSettings"
+    ],
+    "key_paths": {
+      "ButtonSettings": "src/org/lineageos/lineageparts/input/ButtonSettings.java",
+      "Gesture KeyHandler": "src/org/lineageos/lineageparts/gestures/KeyHandler.java",
+      "StatusBarSettings": "src/org/lineageos/lineageparts/statusbar/StatusBarSettings.java"
+    }
+  },
+  "features": [
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "high",
+      "id": "lineageparts:button-settings-ui",
+      "name_ko": "버튼 설정 화면 — 키 동작 지정, 볼륨키 커서 이동, 볼륨키 회전 스왑, 내비바 강제표시(키 비활성화)",
+      "name_en": "Buttons settings — key actions, volume-key cursor control, swap volume on rotation, force navbar (key disabler)",
+      "synonyms": [
+        "볼륨키로 커서 이동",
+        "볼륨 버튼 커서 제어",
+        "볼륨키 회전시 반전",
+        "정전식 버튼 끄고 내비바",
+        "버튼 설정",
+        "volume key cursor control",
+        "swap volume keys rotation",
+        "force_show_navbar"
+      ],
+      "keywords": [
+        "ButtonSettings",
+        "VOLUME_KEY_CURSOR_CONTROL",
+        "SWAP_VOLUME_KEYS_ON_ROTATION",
+        "FORCE_SHOW_NAVBAR",
+        "FEATURE_KEY_DISABLE",
+        "FEATURE_KEY_SWAP",
+        "restoreKeyDisabler",
+        "RING_HOME_BUTTON_BEHAVIOR",
+        "DeviceUtils.hasHomeKey"
+      ],
+      "category": "input-keys",
+      "description": "기기 키 구성(DeviceUtils.hasHomeKey 등, config_deviceHardwareKeys 마스크)에 맞춰 키별 동작 ListPreference를 보여주고 LineageSettings.System.KEY_*_ACTION에 저장한다. 볼륨키 커서 이동은 AOSP Settings.System.VOLUME_KEY_CURSOR_CONTROL(0끔/1 업=왼쪽/2 업=오른쪽)로 저장(실제 처리는 InputMethodService 쪽 Lineage 패치). 볼륨키 회전 스왑, 홈키로 전화받기, 내비바 강제표시 시 LineageHardwareManager FEATURE_KEY_DISABLE로 정전식 키를 끈다.",
+      "mechanism": "onCreate에서 키 존재 여부로 카테고리 제거, initList/handleListChange → LineageSettings.System.putInt(KEY_*_ACTION); handleSystemListChange → Settings.System.putInt(VOLUME_KEY_CURSOR_CONTROL). onPreferenceTreeClick: SWAP_VOLUME_KEYS_ON_ROTATION 값(1/2, volume panel 위치 고려) 저장. writeDisableNavkeysOption → FORCE_SHOW_NAVBAR, BootReceiver에서 restoreKeyDisabler/restoreKeySwapper로 HAL(IKeyDisabler/IKeySwapper) 상태 복원.",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "볼륨키 커서: 입력기 프로세스가 아닌 system_server PhoneWindowManager.interceptKeyBeforeDispatching에서 IME 표시 중(InputMethodManagerInternal) 볼륨키를 DPAD_LEFT/RIGHT로 재주입; 회전 스왑은 같은 위치에서 display rotation 확인 후 keycode 교체",
+          "tradeoff": "키 재주입 시 INJECT_EVENTS 권한(system_server 보유)"
+        },
+        {
+          "approach": "accessibility",
+          "how": "AccessibilityService onKeyEvent로 볼륨키 가로채 IME 표시 중이면 dispatchGesture/커서 이동",
+          "tradeoff": "키 소비는 가능하나 커서 이동 주입이 제한적"
+        }
+      ],
+      "code": [
+        {
+          "path": "src/org/lineageos/lineageparts/input/ButtonSettings.java",
+          "lines": "145-470",
+          "symbols": [
+            "ButtonSettings.onCreate",
+            "VOLUME_KEY_CURSOR_CONTROL",
+            "SWAP_VOLUME_KEYS_ON_ROTATION"
+          ],
+          "role": "키 구성별 UI/초기값"
+        },
+        {
+          "path": "src/org/lineageos/lineageparts/input/ButtonSettings.java",
+          "lines": "577-655",
+          "symbols": [
+            "ButtonSettings.handleListChange",
+            "handleSystemListChange",
+            "ButtonSettings.onPreferenceChange"
+          ],
+          "role": "설정 저장"
+        },
+        {
+          "path": "src/org/lineageos/lineageparts/input/ButtonSettings.java",
+          "lines": "672-860",
+          "symbols": [
+            "writeDisableNavkeysOption",
+            "restoreKeyDisabler",
+            "restoreKeySwapper",
+            "onPreferenceTreeClick",
+            "handleToggleHomeButtonAnswersCallPreferenceClick"
+          ],
+          "role": "내비바/키 비활성화/스왑/홈키 전화받기"
+        }
+      ],
+      "call_flow": "User -> ButtonSettings.onPreferenceChange -> LineageSettings.System.putInt(KEY_*_ACTION) -> PhoneWindowManager SettingsObserver -> updateSettings",
+      "android_apis": [
+        "IWindowManager.hasNavigationBar",
+        "Settings.System.putInt"
+      ],
+      "permissions": [
+        "android.permission.WRITE_SECURE_SETTINGS",
+        "lineageos.permission.WRITE_SETTINGS"
+      ],
+      "android_notes": "lineage-22.2. VOLUME_KEY_CURSOR_CONTROL은 Lineage가 AOSP Settings.System에 추가한 키.",
+      "vendor_notes": "정전식 키 비활성화/스왑은 기기 HAL 필요.",
+      "reuse_notes": "Apache-2.0 — UI는 LineagePreferenceLib/숨은 API 의존이라 개념만 차용.",
+      "example": "adb shell settings put system volume_key_cursor_control 1\nadb shell content insert --uri content://lineagesettings/system --bind name:s:swap_volume_keys_on_rotation --bind value:i:1",
+      "test_method": "키보드 열고 볼륨키로 커서 이동 확인; 가로 회전 후 볼륨키 방향 확인",
+      "failure_modes": "Key disabler 지원 안 되는 기기에서 내비바 옵션 숨김; 커서 제어는 일부 IME(자체 키 처리)에서 무시",
+      "recovery": "adb shell settings put system volume_key_cursor_control 0 ; force_show_navbar=0",
+      "related": [
+        "lineagefwb:hw-key-custom-actions",
+        "lineagefwb:torch-longpress-power",
+        "lineagesdk:hardware-manager-hal"
+      ]
+    },
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "high",
+      "id": "lineageparts:touchscreen-gesture-keyhandler",
+      "name_ko": "화면 꺼짐 제스처(O/V/W 그리기 등) → 카메라/손전등/음악/브라우저 실행 KeyHandler (근접센서 체크)",
+      "name_en": "Off-screen touchscreen gesture KeyHandler (draw O/V/W → camera, torch, media) with proximity check",
+      "synonyms": [
+        "화면 꺼짐 제스처",
+        "화면 꺼진 상태 V 그려 손전등",
+        "오프스크린 제스처",
+        "screen off gesture",
+        "touchscreen gesture action",
+        "더블탭 깨우기 제스처 동작",
+        "주머니 오작동 방지 근접센서"
+      ],
+      "keywords": [
+        "KeyHandler.handleKeyEvent",
+        "DeviceKeyHandler",
+        "TouchscreenGestureSettings",
+        "mActionMapping",
+        "getScanCode",
+        "PROXIMITY_ON_WAKE",
+        "setTorchMode",
+        "ACTION_FLASHLIGHT",
+        "UPDATE_PREFS_ACTION"
+      ],
+      "category": "input-keys",
+      "description": "LineageParts가 제공하는 DeviceKeyHandler 구현. 커널 터치 드라이버가 제스처마다 보내는 scanCode를 사용자가 고른 액션(카메라, 손전등, 브라우저, 다이얼러, 이메일, 메시지, 재생/이전/다음, 볼륨, 앰비언트 디스플레이)에 매핑하고, PROXIMITY_ON_WAKE이 켜져 있으면 근접센서가 멀 때만 실행한다. 설정 화면은 HAL에서 제스처 목록을 받아 on/off와 액션을 저장한다.",
+      "mechanism": "handleKeyEvent: mActionMapping.get(event.getScanCode()) → ACTION_UP && 설정완료(USER_SETUP_COMPLETE) 시 메시지 생성, 근접 체크 활성화면 WakeLock 잡고 processEvent()에서 SensorManager 근접값 >= maxRange 일 때만 sendMessage, 아니면 즉시. null 반환으로 이벤트 소비. EventHandler.handleMessage가 launchCamera(ACTION_SCREEN_CAMERA_GESTURE)/toggleFlashlight(CameraManager.setTorchMode)/dispatchMediaKeyWithWakeLockToMediaSession 등 실행+진동. TouchscreenGestureSettings는 LineageHardwareManager.getTouchscreenGestures()로 목록, setTouchscreenGestureEnabled(gesture, action>0)로 HAL 활성화, SharedPreferences에 저장 후 UPDATE_PREFS_ACTION 브로드캐스트(scanCode→action 배열)로 KeyHandler에 전달. 부팅 시 restoreTouchscreenGestureStates.",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "system_server PhoneWindowManager.interceptKeyBeforeQueueing before-hook에서 동일 scanCode 매핑 후 result=0; 제스처 활성화는 root로 sysfs 쓰기",
+          "tradeoff": "비-Lineage ROM에서도 커널이 제스처 키코드를 올리면 가능"
+        },
+        {
+          "approach": "root-shell",
+          "how": "getevent로 /dev/input/eventX 감시하는 루트 데몬(화면 꺼짐에서도 동작)",
+          "tradeoff": "배터리/지연, SELinux 컨텍스트 문제"
+        }
+      ],
+      "code": [
+        {
+          "path": "src/org/lineageos/lineageparts/gestures/KeyHandler.java",
+          "lines": "48-200",
+          "symbols": [
+            "KeyHandler.handleKeyEvent",
+            "processEvent",
+            "hasSetupCompleted"
+          ],
+          "role": "scanCode→액션, 근접 체크"
+        },
+        {
+          "path": "src/org/lineageos/lineageparts/gestures/KeyHandler.java",
+          "lines": "200-340",
+          "symbols": [
+            "EventHandler",
+            "toggleFlashlight",
+            "launchCamera",
+            "playPauseMusic"
+          ],
+          "role": "액션 실행"
+        },
+        {
+          "path": "src/org/lineageos/lineageparts/gestures/TouchscreenGestureSettings.java",
+          "lines": "53-202",
+          "symbols": [
+            "TouchscreenGestureSettings.restoreTouchscreenGestureStates",
+            "callChangeListener",
+            "sendUpdateBroadcast",
+            "buildActionList"
+          ],
+          "role": "HAL on/off + 매핑 전달"
+        },
+        {
+          "path": "src/org/lineageos/lineageparts/gestures/TouchscreenGestureConstants.java",
+          "lines": "1-30",
+          "symbols": [
+            "ACTION_FLASHLIGHT",
+            "UPDATE_PREFS_ACTION"
+          ],
+          "role": "액션 상수"
+        }
+      ],
+      "call_flow": "kernel gesture -> InputReader(scanCode) -> PhoneWindowManager.dispatchKeyToKeyHandlers -> KeyHandler.handleKeyEvent -> (proximity check) -> EventHandler.handleMessage -> CameraManager.setTorchMode / startActivity",
+      "android_apis": [
+        "SensorManager(TYPE_PROXIMITY)",
+        "CameraManager.setTorchMode",
+        "PowerManager.wakeUp(WAKE_REASON_GESTURE)",
+        "Vibrator"
+      ],
+      "permissions": [
+        "android.permission.VIBRATE",
+        "android.permission.DEVICE_POWER"
+      ],
+      "android_notes": "KeyHandler는 system_server 프로세스에서 LineageParts APK를 PathClassLoader로 로드해 실행됨.",
+      "vendor_notes": "제스처 scanCode/지원 목록은 기기 HAL(vendor.lineage.touch)에 의존.",
+      "reuse_notes": "Apache-2.0 — 액션 실행부는 Xposed 모듈로 거의 그대로 이식 가능.",
+      "example": "hookBefore(PWM.interceptKeyBeforeQueueing) { ev = args[0] as KeyEvent\n  val act = map[ev.scanCode] ?: return\n  if (ev.action == ACTION_UP && proximityFar()) runAction(act)\n  result = 0 }",
+      "test_method": "adb shell getevent -l 로 제스처 scanCode 확인; LineageParts 제스처에서 V=손전등 지정 후 화면 끄고 V 그리기",
+      "failure_modes": "근접센서 지연 시 이벤트 무시(timeout); 셋업 미완료 시 무시",
+      "recovery": "설정에서 제스처 '없음' 지정 → HAL setGestureEnabled(false); 또는 pm clear org.lineageos.lineageparts",
+      "related": [
+        "lineagefwb:device-key-handler-plugin",
+        "lineagesdk:hardware-manager-hal"
+      ]
+    },
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "high",
+      "id": "lineageparts:statusbar-settings-ui",
+      "name_ko": "상태바 설정 — 시계 위치(좌/중앙/우), AM/PM, 배터리 스타일(아이콘/원형/텍스트)·퍼센트, 빠른 내리기, 네트워크 트래픽",
+      "name_en": "Status bar settings — clock position, AM/PM, battery style & percent, quick QS pulldown, network traffic",
+      "synonyms": [
+        "상태바 시계 위치 중앙",
+        "시계 왼쪽으로",
+        "배터리 원형 아이콘",
+        "배터리 퍼센트 아이콘 안에",
+        "한손가락 빠른설정 내리기",
+        "status bar clock position",
+        "battery style circle",
+        "quick pulldown",
+        "qs_quick_pulldown"
+      ],
+      "keywords": [
+        "StatusBarSettings",
+        "NetworkTrafficSettings",
+        "STATUS_BAR_CLOCK",
+        "STATUS_BAR_BATTERY_STYLE",
+        "STATUS_BAR_SHOW_BATTERY_PERCENT",
+        "STATUS_BAR_QUICK_QS_PULLDOWN",
+        "icon_blacklist",
+        "hasCenteredCutout",
+        "NETWORK_TRAFFIC_POSITION"
+      ],
+      "category": "statusbar-qs",
+      "description": "LineageSystemSettingListPreference로 STATUS_BAR_CLOCK(0우/1중앙/2좌), STATUS_BAR_AM_PM, STATUS_BAR_BATTERY_STYLE(0아이콘/1원형/2텍스트), STATUS_BAR_SHOW_BATTERY_PERCENT(0숨김/1아이콘 안/2옆), qs_quick_pulldown(0끔/1오른쪽/2왼쪽/3항상)을 직접 저장한다. 중앙 노치(hasCenteredCutout)이거나 네트워크 트래픽이 중앙에 켜져 있으면 중앙 시계 옵션을 제거하고, RTL 레이아웃이면 엔트리를 뒤집는다. icon_blacklist에 clock/battery가 있으면 해당 카테고리 숨김. 네트워크 트래픽 하위 화면은 NETWORK_TRAFFIC_MODE/POSITION/AUTOHIDE/UNITS/SHOW_UNITS를 저장하고 시계 위치와 충돌을 조정.",
+      "mechanism": "StatusBarSettings.onResume: Settings.Secure icon_blacklist 확인 → 카테고리 add/remove; DeviceUtils.hasCenteredCutout || getNetworkTrafficStatus()!=0 → *_notch 엔트리 배열. 값 저장은 Preference 자체(LineageSystemSettingListPreference가 LineageSettings.System.putInt). 실제 렌더링은 SystemUI(Lineage 패치)의 Clock/BatteryMeterView/PhoneStatusBarView가 observer로 반영. NetworkTrafficSettings.onPreferenceChange → LineageSettings.Secure.putInt(NETWORK_TRAFFIC_*); adjustShowUnitsState로 단위와 표시 일관성 유지.",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "SystemUI에서 Clock 뷰를 status_bar_start_side_content/center 컨테이너로 이동(PhoneStatusBarView.onFinishInflate after-hook, removeView/addView), BatteryMeterView.updateShowPercent / setPercentShowMode hook, 빠른 내리기는 NotificationPanelViewController(QuickSettingsController).isOpenQsEvent 계열 hook",
+          "tradeoff": "Android 13+에서 상태바 리팩터링(Compose/StatusBarViewModel)으로 클래스명이 자주 바뀜"
+        },
+        {
+          "approach": "adb",
+          "how": "배터리 퍼센트만은 adb shell settings put system status_bar_show_battery_percent 1 (AOSP)",
+          "tradeoff": "스타일·시계 위치는 불가"
+        }
+      ],
+      "code": [
+        {
+          "path": "src/org/lineageos/lineageparts/statusbar/StatusBarSettings.java",
+          "lines": "31-189",
+          "symbols": [
+            "StatusBarSettings.onCreate",
+            "StatusBarSettings.onResume",
+            "enableStatusBarBatteryDependents",
+            "getNetworkTrafficStatus"
+          ],
+          "role": "상태바 설정 UI"
+        },
+        {
+          "path": "src/org/lineageos/lineageparts/statusbar/NetworkTrafficSettings.java",
+          "lines": "49-182",
+          "symbols": [
+            "NetworkTrafficSettings.onPreferenceChange",
+            "adjustShowUnitsState",
+            "getClockPosition"
+          ],
+          "role": "네트워크 트래픽 설정"
+        }
+      ],
+      "call_flow": "User -> LineageSystemSettingListPreference -> LineageSettings.System.putInt(status_bar_clock) -> SystemUI observer -> re-layout clock",
+      "android_apis": [
+        "DateFormat.is24HourFormat",
+        "Settings.Secure icon_blacklist"
+      ],
+      "permissions": [
+        "lineageos.permission.WRITE_SETTINGS",
+        "lineageos.permission.WRITE_SECURE_SETTINGS"
+      ],
+      "android_notes": "lineage-22.2.",
+      "vendor_notes": "SystemUI 렌더링 쪽 패치는 frameworks_base(이 sparse 클론엔 Clock.java만 포함).",
+      "reuse_notes": "Apache-2.0 — 키 정의/값 의미 차용용.",
+      "example": "adb shell content insert --uri content://lineagesettings/system --bind name:s:status_bar_clock --bind value:i:2   # 시계 왼쪽\nadb shell content insert --uri content://lineagesettings/system --bind name:s:status_bar_battery_style --bind value:i:1  # 원형",
+      "test_method": "위 명령 후 상태바 즉시 반영 확인",
+      "failure_modes": "중앙 노치 기기에서 중앙 시계는 숨겨짐; 텍스트 배터리 스타일에선 퍼센트 옵션 비활성",
+      "recovery": "해당 키 delete 또는 기본값(status_bar_clock=0, status_bar_battery_style=0)",
+      "related": [
+        "lineagefwb:statusbar-clock-ampm-autohide",
+        "lineagesdk:network-traffic-indicator",
+        "lineagesdk:settings-keys-catalog"
+      ]
+    }
+  ]
+}

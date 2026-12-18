@@ -1,0 +1,212 @@
+{
+  "project": "samolego/Canta",
+  "commit": "bbebcda963ac0eb416ef37c89038612317f5c12f",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:shizuku-binder-domain",
+  "project_summary": {
+    "features_summary": "Shizuku(안드로이드) 또는 PC/웹 ADB(app_process 헬퍼)로 시스템 앱을 사용자 단위 제거·재설치하는 디블로터. UAD-ng 블로트 목록 사용 / Root-less debloater: per-user uninstall and reinstall of (system) apps via Shizuku on device or an app_process helper over ADB from desktop/web, annotated with the UAD-ng bloat list",
+    "android_versions": {
+      "min_api": 28,
+      "target_api": 37,
+      "notes": "PackageInstaller hidden constructor has 4 args on S+ (installer, installerPackageName, attributionTag, userId) vs 3 on <=R; installExistingPackage 6-arg form with whitelisted restricted permissions (Q+)."
+    },
+    "devices_roms": "any; Samsung/Xiaomi may re-install some removed system apps after OTA",
+    "root_requirement": "shizuku",
+    "permissions": ["moe.shizuku.manager.permission.API_V23", "(shell side) DELETE_PACKAGES, INSTALL_PACKAGES"],
+    "dependencies": ["dev.rikka.shizuku:api", "org.lsposed.hiddenapibypass", "Kotlin Multiplatform (Compose)", "dadb (desktop ADB)", "WebADB (web)"],
+    "buildability": "KMP gradle (android/desktop/web + helper apk); not built here (unverified)",
+    "code_quality": 5,
+    "security_risk": "Uninstalling critical system packages for user 0 can bootloop/soft-brick; reinstall-existing is the recovery path. Bloat list fetched from GitHub at runtime (integrity = TLS only).",
+    "reuse_value": 5,
+    "alternatives": ["MuntashirAkon/AppManager", "aistra0528/Hail"],
+    "key_paths": {
+      "operations": "packages/src/androidMain/kotlin/io/github/samolego/canta/packages/PackageOperations.kt",
+      "intent sender": "packages/src/androidMain/kotlin/io/github/samolego/canta/packages/LocalIntentSender.kt",
+      "adb helper": "helper/src/main/kotlin/io/github/samolego/canta/helper/Main.kt",
+      "adb client": "composeApp/src/adbMain/kotlin/io/github/samolego/canta/core/adb/AdbHelper.kt"
+    }
+  },
+  "features": [
+    {
+      "id": "canta:shizuku-uninstall-for-user",
+      "name_ko": "Shizuku로 시스템 앱 사용자 단위 제거 (업데이트 제거 후 공장 버전까지 제거, 결과 검증)",
+      "name_en": "Per-user (system) app uninstall through Shizuku-wrapped IPackageInstaller with factory reset and verification",
+      "synonyms": ["디블로트", "시스템 앱 삭제", "pm uninstall --user 0", "uninstall for user", "debloat", "DELETE_SYSTEM_APP"],
+      "keywords": ["PackageOperations.uninstall", "DELETE_SYSTEM_APP", "resetToFactory", "privilegedInstaller", "packageInstaller", "isInstalledForUser", "FLAG_INSTALLED", "FLAG_UPDATED_SYSTEM_APP", "ShizukuServices"],
+      "category": "app-management",
+      "vendors": ["all"],
+      "description": "IPackageManager.getPackageInstaller() 결과 binder를 ShizukuBinderWrapper로 감싸 hidden 생성자로 PackageInstaller를 만든다(installerPackageName=com.android.shell). 시스템 앱이면 DELETE_SYSTEM_APP(0x4) 플래그로 uninstall: 업데이트가 있으면 첫 호출이 업데이트만 제거(공장 초기화), 두 번째가 현재 사용자에서 제거. 성공 보고 후에도 FLAG_INSTALLED를 다시 확인해 실제 제거 여부를 검증한다. 다른 사용자/프로필의 사본은 유지되므로 재설치로 복구 가능.",
+      "mechanism": "IPackageManager.Stub.asInterface(ShizukuBinderWrapper(SystemServiceHelper.getSystemService(\"package\"))).packageInstaller -> wrap again -> PackageInstaller(IPackageInstaller, \"com.android.shell\", null, userId) (S+) -> reflect PackageInstaller.uninstall(String, int flags, IntentSender) with LocalIntentSender -> await EXTRA_STATUS -> re-read ApplicationInfo.flags & FLAG_INSTALLED.",
+      "approach": "shizuku",
+      "alt_approaches": [
+        {"approach": "adb", "how": "adb shell pm uninstall -k --user 0 <pkg>", "tradeoff": "no app needed, no result verification"},
+        {"approach": "adb", "how": "Canta desktop/web app_process helper", "tradeoff": "no Shizuku but needs PC/browser"}
+      ],
+      "code": [
+        {"path": "packages/src/androidMain/kotlin/io/github/samolego/canta/packages/PackageOperations.kt", "lines": "20-165", "symbols": ["PackageOperations.uninstall", "PackageOperations.privilegedInstaller", "PackageOperations.packageInstaller", "PackageOperations.invokeUninstall", "PackageOperations.awaitInstallerStatus", "DELETE_SYSTEM_APP", "INSTALLER_PACKAGE"], "role": "uninstall logic"},
+        {"path": "packages/src/androidMain/kotlin/io/github/samolego/canta/packages/PackageManagerExt.kt", "lines": "30-44", "symbols": ["isSystem", "hasSystemUpdate", "canResetToFactory", "isInstalledForUser"], "role": "flag helpers"},
+        {"path": "packages/src/androidMain/kotlin/io/github/samolego/canta/packages/SystemServices.kt", "lines": "1-19", "symbols": ["SystemServices.service", "SystemServices.wrap", "SystemServices.userId"], "role": "binder source abstraction"},
+        {"path": "composeApp/src/androidMain/kotlin/io/github/samolego/canta/core/shizuku/ShizukuServices.kt", "lines": "10-22", "symbols": ["ShizukuServices.service", "ShizukuServices.wrap"], "role": "Shizuku implementation"},
+        {"path": "packages/src/androidMain/kotlin/io/github/samolego/canta/packages/HiddenApis.kt", "lines": "14-25", "symbols": ["allowHiddenApis", "hiddenApisAllowed"], "role": "HiddenApiBypass exemptions"}
+      ],
+      "call_flow": "UI -> PackageOperations(ShizukuServices).uninstall -> packageInstaller() -> PackageInstaller.uninstall(pkg, DELETE_SYSTEM_APP, LocalIntentSender) -> PMS (as shell uid via Shizuku) -> IIntentSender.send -> verify FLAG_INSTALLED",
+      "android_apis": ["IPackageManager.getPackageInstaller", "IPackageInstaller.uninstall", "PackageInstaller(IPackageInstaller,String,String,int) hidden ctor", "ApplicationInfo.FLAG_INSTALLED", "ApplicationInfo.FLAG_UPDATED_SYSTEM_APP", "PackageManager.MATCH_UNINSTALLED_PACKAGES"],
+      "permissions": ["moe.shizuku.manager.permission.API_V23", "(shell) DELETE_PACKAGES"],
+      "root_requirement": "shizuku",
+      "android_min": 28,
+      "android_max": null,
+      "android_notes": "PackageInstaller ctor: S+ 4 args, <=R 3 args. Uninstalled-for-user apps remain in /system and are queryable with MATCH_UNINSTALLED_PACKAGES.",
+      "vendor_notes": "OEM updaters (Samsung Galaxy Store, Xiaomi) may reinstall removed apps; some vendor packages are protected (DELETE_FAILED_INTERNAL_ERROR).",
+      "reuse": "adapt",
+      "reuse_notes": "LGPL-3.0: library-style reuse allowed if the 'packages' module is kept as a replaceable library; otherwise reimplement. Verification-after-success step is worth copying conceptually.",
+      "license_note": "LGPL-3.0",
+      "example": "val pm = IPackageManager.Stub.asInterface(ShizukuBinderWrapper(SystemServiceHelper.getSystemService(\"package\")))\nval ipi = IPackageInstaller.Stub.asInterface(ShizukuBinderWrapper(pm.packageInstaller.asBinder()))\nval pi = PackageInstaller::class.java.getConstructor(IPackageInstaller::class.java, String::class.java, String::class.java, Int::class.java)\n  .newInstance(ipi, \"com.android.shell\", null, userId)\nval flags = if (ai.flags and FLAG_SYSTEM != 0) 0x4 /*DELETE_SYSTEM_APP*/ else 0\npi.uninstall(pkg, flags, localSender.intentSender)  // via reflection\nval gone = pm2.getPackageInfo(pkg, MATCH_UNINSTALLED_PACKAGES).applicationInfo.flags and FLAG_INSTALLED == 0",
+      "test_method": "Uninstall a harmless system app (e.g. a vendor demo app); `adb shell pm list packages -u | grep <pkg>` still lists it, `pm list packages` does not.",
+      "failure_modes": "Removing launcher/SystemUI/setup wizard/keyboard -> soft-brick or bootloop; OEM protection returns failure; Shizuku death mid-batch.",
+      "recovery": "adb shell cmd package install-existing --user 0 <pkg> (or Canta reinstall). If boot loops: adb during boot or recovery -> install-existing; last resort factory reset (restores /system apps).",
+      "related": ["canta:reinstall-existing", "canta:uad-bloat-list", "appmanager:uninstall-per-user-keep-data", "shizukuapi:binder-wrapper-system-service"],
+      "confidence": "high"
+    },
+    {
+      "id": "canta:reinstall-existing",
+      "name_ko": "제거한 시스템 앱을 기기 내 사본으로 재설치 (installExistingPackage)",
+      "name_en": "Reinstall a user-uninstalled app from the on-device copy via installExistingPackage",
+      "synonyms": ["시스템 앱 복구", "install-existing", "재설치", "restore debloated app"],
+      "keywords": ["PackageOperations.reinstall", "installExistingPackage", "INSTALL_ALL_WHITELIST_RESTRICTED_PERMISSIONS", "INSTALL_REASON_UNKNOWN"],
+      "category": "app-management",
+      "vendors": ["all"],
+      "description": "Shizuku로 감싼 IPackageInstaller.installExistingPackage(pkg, INSTALL_ALL_WHITELIST_RESTRICTED_PERMISSIONS, INSTALL_REASON_UNKNOWN, IntentSender, userId, null)를 리플렉션으로 호출해 /system 또는 다른 사용자의 사본을 현재 사용자에 다시 활성화한다. 결과가 오지 않으면 FLAG_INSTALLED로 성공 여부를 판정.",
+      "mechanism": "privilegedInstaller().installExistingPackage(...) via getMethod with 6 params; LocalIntentSender awaits status; fallback isInstalled().",
+      "approach": "shizuku",
+      "alt_approaches": [
+        {"approach": "adb", "how": "adb shell cmd package install-existing --user 0 <pkg>", "tradeoff": "simplest recovery even when UI is broken"}
+      ],
+      "code": [
+        {"path": "packages/src/androidMain/kotlin/io/github/samolego/canta/packages/PackageOperations.kt", "lines": "84-110", "symbols": ["PackageOperations.reinstall", "INSTALL_ALL_WHITELIST_RESTRICTED_PERMISSIONS", "PackageOperations.isInstalled"], "role": "reinstall"}
+      ],
+      "call_flow": "PackageOperations.reinstall -> IPackageInstaller.installExistingPackage -> PMS installExistingPackageAsUser",
+      "android_apis": ["IPackageInstaller.installExistingPackage", "PackageManager.INSTALL_REASON_UNKNOWN"],
+      "permissions": ["(shell) INSTALL_PACKAGES"],
+      "root_requirement": "shizuku",
+      "android_min": 29,
+      "android_max": null,
+      "android_notes": "6-arg installExistingPackage with whitelisted restricted permissions exists from Q; older versions use IPackageManager.installExistingPackageAsUser.",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "LGPL-3.0; short reflective call, easy to reimplement.",
+      "license_note": "LGPL-3.0",
+      "example": "IPackageInstaller::class.java.getMethod(\"installExistingPackage\", String::class.java, Int::class.java,\n  Int::class.java, IntentSender::class.java, Int::class.java, List::class.java)\n  .invoke(ipi, pkg, 0x00400000, PackageManager.INSTALL_REASON_UNKNOWN, sender, userId, null)",
+      "test_method": "Uninstall then reinstall a system app; it reappears in `pm list packages` for the user.",
+      "failure_modes": "Package fully removed (not system, no other user copy) -> cannot reinstall.",
+      "recovery": "Reinstall from APK/store; for system apps factory reset.",
+      "related": ["canta:shizuku-uninstall-for-user"],
+      "confidence": "high"
+    },
+    {
+      "id": "canta:local-intent-sender",
+      "name_ko": "IIntentSender 프로토콜을 직접 구현한 로컬 Binder로 설치/제거 결과 동기 수신",
+      "name_en": "Local Binder implementing IIntentSender to receive installer status synchronously",
+      "synonyms": ["IntentSender 가로채기", "동기 설치 결과", "IIntentSender stub", "no broadcast receiver"],
+      "keywords": ["LocalIntentSender", "android.content.IIntentSender", "FIRST_CALL_TRANSACTION", "onTransact", "CompletableFuture", "await"],
+      "category": "binder-ipc",
+      "vendors": ["all"],
+      "description": "PackageInstaller 결과를 받기 위해 BroadcastReceiver/PendingIntent 대신, Binder를 상속해 IIntentSender의 첫 트랜잭션(send)을 직접 파싱하고 Intent를 CompletableFuture로 넘긴다. IntentSender는 hidden 생성자(IIntentSender)로 만든다. app_process 헬퍼처럼 Context/receiver가 없는 환경에서도 동작.",
+      "mechanism": "intentSender = IntentSender(IIntentSender.Stub.asInterface(this)) via reflection; onTransact(FIRST_CALL_TRANSACTION): enforceInterface(DESCRIPTOR); readInt(code); if readInt()!=0 Intent.CREATOR.createFromParcel -> future.complete; await(timeout).",
+      "approach": "other",
+      "alt_approaches": [
+        {"approach": "public-api", "how": "PendingIntent.getBroadcast + receiver", "tradeoff": "needs Context and async callback"}
+      ],
+      "code": [
+        {"path": "packages/src/androidMain/kotlin/io/github/samolego/canta/packages/LocalIntentSender.kt", "lines": "22-52", "symbols": ["LocalIntentSender", "LocalIntentSender.intentSender", "LocalIntentSender.onTransact", "LocalIntentSender.await", "DESCRIPTOR"], "role": "IIntentSender stub"}
+      ],
+      "call_flow": "PackageInstaller.uninstall(..., sender) -> PMS -> IIntentSender.send (binder txn 1) -> LocalIntentSender.onTransact -> future",
+      "android_apis": ["android.content.IIntentSender", "IntentSender(IIntentSender) hidden ctor", "Binder.onTransact"],
+      "permissions": [],
+      "root_requirement": "none",
+      "android_min": 21,
+      "android_max": null,
+      "android_notes": "Parcel layout of IIntentSender.send (code, Intent, ...) has been stable since L; only the first fields are read. Shizuku-API demo uses an equivalent IIntentSenderAdaptor.",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "LGPL-3.0; Shizuku-API (MIT) has IIntentSenderAdaptor with same idea for MIT-compatible reuse.",
+      "license_note": "LGPL-3.0",
+      "example": "class StatusSender : Binder() {\n  val future = CompletableFuture<Intent>()\n  override fun onTransact(code: Int, d: Parcel, r: Parcel?, f: Int): Boolean {\n    if (code != FIRST_CALL_TRANSACTION) return super.onTransact(code, d, r, f)\n    d.enforceInterface(\"android.content.IIntentSender\"); d.readInt()\n    if (d.readInt() != 0) future.complete(Intent.CREATOR.createFromParcel(d)); return true\n  }\n}",
+      "test_method": "Call PackageInstaller.uninstall with this sender for a nonexistent package; await returns Intent with STATUS_FAILURE.",
+      "failure_modes": "Timeout returns null if PMS never calls back; future SDK change to send() parcel order.",
+      "recovery": "N/A (in-process).",
+      "related": ["shizukuapi:package-installer-via-shizuku", "canta:shizuku-uninstall-for-user"],
+      "confidence": "high"
+    },
+    {
+      "id": "canta:adb-app-process-helper",
+      "name_ko": "PC/웹 ADB에서 app_process로 헬퍼 APK를 실행해 shell 권한으로 패키지 조회·제거",
+      "name_en": "app_process helper APK pushed over ADB (desktop/web) to run package operations as shell",
+      "synonyms": ["app_process 헬퍼", "CLASSPATH app_process", "WebADB", "dadb", "PC 디블로터"],
+      "keywords": ["AdbHelper", "REMOTE_PATH", "ensureInstalled", "remoteChecksum", "helperCommand", "parseUsers", "Main.systemContext", "Main.userContext", "DirectServices", "ActivityThread.systemMain"],
+      "category": "adb-tooling",
+      "vendors": ["all"],
+      "description": "데스크톱(dadb)/웹(WebADB) Canta가 헬퍼 APK를 /data/local/tmp/canta-helper.apk로 push하고 sha256sum으로 검증 후, 'CLASSPATH=<apk> app_process /system/bin io.github.samolego.canta.helper.Main --user N <cmd>'로 실행한다. 헬퍼는 ActivityThread.systemMain()으로 시스템 Context를 얻고 createPackageContextAsUser로 사용자별 PackageManager를 사용하며, ServiceManager.getService로 binder를 직접 얻어 안드로이드 앱과 동일한 PackageOperations 코드를 재사용한다. 출력은 한 줄 단위 직렬화 프로토콜.",
+      "mechanism": "AdbHelper.ensureInstalled: remoteChecksum()==SHA256 else transport.push(bytes, REMOTE_PATH, 0644) then re-verify; runCommand: transport.shell(helperCommand(cmd)) -> decode last non-blank stdout line. Helper Main.run parses --user, info/icons/uninstall [--reset]/reinstall/version; DirectServices.service(name) = ServiceManager.getService(name), wrap = identity.",
+      "approach": "adb",
+      "alt_approaches": [
+        {"approach": "shizuku", "how": "Same PackageOperations with ShizukuServices on device", "tradeoff": "no PC needed"}
+      ],
+      "code": [
+        {"path": "helper/src/main/kotlin/io/github/samolego/canta/helper/Main.kt", "lines": "50-191", "symbols": ["Main.main", "Main.run", "Main.systemContext", "Main.userContext", "DirectServices", "DirectServices.service"], "role": "on-device helper (shell uid)"},
+        {"path": "composeApp/src/adbMain/kotlin/io/github/samolego/canta/core/adb/AdbHelper.kt", "lines": "31-209", "symbols": ["AdbHelper.ensureInstalled", "AdbHelper.remoteChecksum", "AdbHelper.helperCommand", "AdbHelper.runCommand", "AdbHelper.users", "AdbHelper.currentUserId", "parseUsers", "REMOTE_PATH"], "role": "host-side driver"}
+      ],
+      "call_flow": "Desktop UI -> AdbHelper.uninstall -> ensureInstalled(push+sha256) -> adb shell 'CLASSPATH=... app_process ... Main --user N uninstall pkg' -> Main.run -> PackageOperations(DirectServices).uninstall -> stdout line -> decode",
+      "android_apis": ["app_process", "android.app.ActivityThread.systemMain", "Context.createPackageContextAsUser", "android.os.ServiceManager.getService", "pm list users", "am get-current-user"],
+      "permissions": ["USB/wireless debugging"],
+      "root_requirement": "adb",
+      "android_min": 28,
+      "android_max": null,
+      "android_notes": "Hidden API restrictions don't apply to app_process programs. /data/local/tmp is shell-writable on all versions.",
+      "vendor_notes": "Some devices print linker warnings on stdout -> helper reads only the last line.",
+      "reuse": "adapt",
+      "reuse_notes": "LGPL-3.0. Pattern (push+checksum, app_process, systemMain context, line protocol) is a strong template for any PC-side tool.",
+      "license_note": "LGPL-3.0",
+      "example": "// host\nadb push helper.apk /data/local/tmp/h.apk && adb shell sha256sum /data/local/tmp/h.apk\nadb shell CLASSPATH=/data/local/tmp/h.apk app_process /system/bin my.Main --user 0 uninstall com.foo\n// device main()\nLooper.prepareMainLooper()\nval at = Class.forName(\"android.app.ActivityThread\").getMethod(\"systemMain\").invoke(null)\nval ctx = at.javaClass.getMethod(\"getSystemContext\").invoke(at) as Context",
+      "test_method": "From PC: run the printed app_process command with 'version' and 'info'; compare with `pm list packages -u`.",
+      "failure_modes": "sha256sum missing on very old toybox -> install check fails; helper SDK min check; stale apk replaced by another tool.",
+      "recovery": "adb shell rm /data/local/tmp/canta-helper.apk; reinstall-existing for removed apps.",
+      "related": ["shizuku:app-process-server-starter", "appmanager:adb-app-process-server", "canta:shizuku-uninstall-for-user"],
+      "confidence": "high"
+    },
+    {
+      "id": "canta:uad-bloat-list",
+      "name_ko": "UAD-ng 블로트 목록(권장/전문가/위험 등급) 다운로드·캐시",
+      "name_en": "UAD-ng bloat list download with commit-hash cache",
+      "synonyms": ["블로트웨어 목록", "Universal Android Debloater", "debloat list", "uad_lists.json", "제거 안전 등급"],
+      "keywords": ["BloatRepository.load", "fetchBloatList", "parseBloatList", "fetchLatestHash", "DEFAULT_BLOAT_URL", "DEFAULT_BLOAT_COMMITS_URL", "BloatData"],
+      "category": "app-management",
+      "vendors": ["all", "samsung", "xiaomi", "oneplus", "google"],
+      "description": "Universal-Debloater-Alliance의 uad_lists.json을 raw.githubusercontent에서 받아 패키지별 설명·제거 권장 등급 배지를 표시한다. GitHub commits API의 최신 해시와 캐시 해시를 비교해 변경 시에만 갱신하고, 다운로드 실패 시 기존 캐시는 버리지 않는다.",
+      "mechanism": "load(): readCache(); if autoUpdate && fetchLatestHash() != cachedHash -> fetchBloatList() -> parseBloatList(json) -> store; JsonObject.toBloatData maps description + removal badge.",
+      "approach": "public-api",
+      "alt_approaches": [
+        {"approach": "other", "how": "Bundle list in APK (AppManager debloater)", "tradeoff": "offline but stale"}
+      ],
+      "code": [
+        {"path": "composeApp/src/commonMain/kotlin/io/github/samolego/canta/data/bloat/BloatRepository.kt", "lines": "18-129", "symbols": ["BloatRepository.load", "BloatRepository.readCache", "BloatRepository.fetchLatestHash", "BloatRepository.fetchBloatList", "parseBloatList", "parseLatestHash", "DEFAULT_BLOAT_URL"], "role": "list repository"}
+      ],
+      "call_flow": "App start -> BloatRepository.load -> GitHub commits API -> raw uad_lists.json -> cache -> UI badges",
+      "android_apis": ["HTTP (ktor)"],
+      "permissions": ["INTERNET"],
+      "root_requirement": "none",
+      "android_min": 28,
+      "android_max": null,
+      "android_notes": "",
+      "vendor_notes": "List is vendor-tagged (oem/carrier/google/aosp/misc).",
+      "reuse": "adapt",
+      "reuse_notes": "LGPL-3.0 code; the UAD-ng list itself is GPL-3.0 data — check licence before bundling.",
+      "license_note": "LGPL-3.0 (list data: UAD-ng GPL-3.0)",
+      "example": "val hash = http.get(COMMITS_URL).body<JsonArray>()[0].jsonObject[\"sha\"]!!.jsonPrimitive.content\nif (hash != cache.hash) cache.save(hash, http.get(LIST_URL).bodyAsText())\nval list = Json.parseToJsonElement(cache.text).jsonObject",
+      "test_method": "Clear app data, open Canta online, packages show badges; offline second start still shows them.",
+      "failure_modes": "GitHub API rate limit -> no update; mislabelled 'recommended' entries.",
+      "recovery": "Reinstall-existing any wrongly removed package.",
+      "related": ["appmanager:debloater-list", "canta:shizuku-uninstall-for-user"],
+      "confidence": "high"
+    }
+  ]
+}

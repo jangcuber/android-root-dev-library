@@ -1,0 +1,471 @@
+{
+ "project": "libxposed/service",
+ "commit": "0cfe0a4cd099f030f47251a6d5b35e259ec219c8",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:xposed-domain",
+ "project_summary": {
+  "features_summary": "모듈 앱 ↔ Xposed 프레임워크 통신 라이브러리: binder 수신(활성 감지), 스코프 요청, RemotePreferences/원격 파일, 핫리로드 트리거",
+  "android_versions": {
+   "min_api": 26,
+   "target_api": 37,
+   "notes": "minSdk 26; API 102"
+  },
+  "devices_roms": "libxposed 구현 프레임워크 필요",
+  "root_requirement": "xposed",
+  "permissions": [],
+  "dependencies": [
+   "io.github.libxposed:interface (AIDL)"
+  ],
+  "buildability": "gradle; not built here",
+  "code_quality": 4,
+  "security_risk": "exported ContentProvider(call SendBinder) — 임의 앱이 가짜 binder를 보낼 수 있으므로 서비스 응답을 맹신하지 말 것(프레임워크 측 검증 없음)",
+  "reuse_value": 5,
+  "alternatives": [
+   "HighCapable/YukiHookAPI (YukiHookDataChannel, 레거시용)"
+  ],
+  "key_paths": {
+   "service": "service/src/main/java/io/github/libxposed/service/XposedService.java",
+   "provider": "service/src/main/java/io/github/libxposed/service/XposedProvider.java",
+   "aidl": "interface/src/main/aidl/io/github/libxposed/service/IXposedService.aidl"
+  }
+ },
+ "features": [
+  {
+   "id": "lxservice:binder-delivery-activation",
+   "name_ko": "모듈 앱의 프레임워크 서비스 수신 = 모듈 활성 감지 (XposedProvider + XposedServiceHelper)",
+   "name_en": "Framework service delivery to module app (activation detection)",
+   "synonyms": [
+    "모듈 활성화 확인",
+    "isModuleActive 모던 방식",
+    "xposed 활성 여부",
+    "프레임워크 연결 확인",
+    "XposedService 받기"
+   ],
+   "keywords": [
+    "XposedProvider",
+    "XposedServiceHelper",
+    "registerListener",
+    "onServiceBind",
+    "onServiceDied",
+    "SEND_BINDER",
+    "AUTHORITY_SUFFIX",
+    ".XposedService"
+   ],
+   "description": "service 라이브러리가 모듈 앱 manifest에 exported·directBootAware ContentProvider(authority=${applicationId}.XposedService)를 병합한다. 프레임워크(루트 데몬)가 이 provider의 call(\"SendBinder\")로 IXposedService binder를 보내면 XposedServiceHelper가 리스너에 onServiceBind를 전달하므로, 이것이 모던 API의 '모듈 활성' 신호다.",
+   "mechanism": "XposedProvider.call(method==IXposedService.SEND_BINDER, extras.getBinder(\"binder\")) -> XposedServiceHelper.onBinderReceived -> new XposedService(IXposedService.Stub.asInterface) -> 리스너 없으면 mCache에 보관, 있으면 linkToDeath(onServiceDied) 후 onServiceBind. 여러 프레임워크가 있으면 여러 번 호출 가능. XposedProvider.onCreate는 R+ 타깃에서 clear 알림 플래그 설정.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "레거시 self-hook: 모듈 앱의 static isActive()를 handleLoadPackage에서 후킹(모듈 자기 스코프 필요)",
+     "tradeoff": "모든 프레임워크 호환, 프레임워크 정보 없음"
+    },
+    {
+     "approach": "public-api",
+     "how": "PackageManager로 LSPosed 매니저 설치 여부 확인",
+     "tradeoff": "parasitic 매니저는 패키지 없음 -> 부정확"
+    }
+   ],
+   "code": [
+    {
+     "path": "service/src/main/java/io/github/libxposed/service/XposedProvider.java",
+     "lines": "21-71",
+     "symbols": [
+      "XposedProvider.call",
+      "XposedProvider.onCreate"
+     ],
+     "role": "binder 수신 provider"
+    },
+    {
+     "path": "service/src/main/java/io/github/libxposed/service/XposedServiceHelper.java",
+     "lines": "12-77",
+     "symbols": [
+      "XposedServiceHelper.onBinderReceived",
+      "XposedServiceHelper.registerListener",
+      "OnServiceListener"
+     ],
+     "role": "리스너 디스패치"
+    },
+    {
+     "path": "service/src/main/AndroidManifest.xml",
+     "lines": "1-12",
+     "symbols": [
+      "XposedService",
+      "directBootAware"
+     ],
+     "role": "provider 선언"
+    },
+    {
+     "path": "interface/src/main/aidl/io/github/libxposed/service/IXposedService.aidl",
+     "lines": "1-20",
+     "symbols": [
+      "AUTHORITY_SUFFIX",
+      "SEND_BINDER"
+     ],
+     "role": "상수"
+    }
+   ],
+   "call_flow": "데몬 IContentProvider.call(<pkg>.XposedService, \"SendBinder\") -> XposedProvider.call -> XposedServiceHelper.onBinderReceived -> OnServiceListener.onServiceBind",
+   "android_apis": [
+    "android.content.ContentProvider.call",
+    "android.os.IBinder.linkToDeath"
+   ],
+   "android_notes": "Direct Boot 전 전달 가능 -> Application/리스너는 CE 저장소 접근 주의(UserManager.isUserUnlocked).",
+   "example": "XposedServiceHelper.registerListener(object : XposedServiceHelper.OnServiceListener {\n  override fun onServiceBind(s: XposedService) {\n    ui.status = \"active: ${s.frameworkName} ${s.frameworkVersion} API ${s.apiVersion}\"\n  }\n  override fun onServiceDied(s: XposedService) { ui.status = \"inactive\" }\n})",
+   "test_method": "모듈 활성화 후 모듈 앱 실행 -> onServiceBind 로그; 비활성 후 재부팅 -> 미호출",
+   "failure_modes": "registerListener는 한 번만 호출해야 함(덮어씀). 바인드는 비동기라 즉시 판단 불가; 비활성해도 연결 유지될 수 있음.",
+   "recovery": "해당 없음",
+   "related": [
+    "vector:module-service-injection-scope-request",
+    "yuki:module-active-status",
+    "xposedbridge:module-active-self-hook"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 — implementation 의존성으로 모듈 앱에 포함",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 26,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "lxservice:remote-preferences-writer",
+   "name_ko": "모듈 앱 측 RemotePreferences 쓰기 (diff Bundle 커밋)",
+   "name_en": "Module-app RemotePreferences writer (diff bundle commit)",
+   "synonyms": [
+    "모듈 설정 저장",
+    "후킹 앱과 설정 공유",
+    "remote prefs edit",
+    "설정 동기화"
+   ],
+   "keywords": [
+    "XposedService.getRemotePreferences",
+    "RemotePreferences.Editor",
+    "updateRemotePreferences",
+    "deleteRemotePreferences",
+    "commit",
+    "apply"
+   ],
+   "description": "모듈 앱에서 XposedService.getRemotePreferences(group)는 프레임워크에 저장된 그룹을 SharedPreferences로 돌려준다. edit()의 put/remove/clear는 로컬 맵에 즉시 반영되고, commit(동기)/apply(단일 스레드 executor 비동기) 시 clear/delete/put을 담은 Bundle을 updateRemotePreferences로 전송한다.",
+   "mechanism": "RemotePreferences.newInstance가 requestRemotePreferences(group)로 'map'(Serializable) 수신해 불변 맵 보관. Editor.doUpdate가 새 맵을 만들고 리스너(약참조)에게 키별 알림(R+ 타깃이면 clear 시 null 키 알림). buildCommitBundle: clear(boolean), delete(HashSet), put(HashMap). deleteRemotePreferences는 로컬 onDelete 후 서비스 호출.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "모듈 앱 ContentProvider + 대상 앱에서 ContentResolver.query",
+     "tradeoff": "패키지 가시성·SELinux·노출 문제"
+    }
+   ],
+   "code": [
+    {
+     "path": "service/src/main/java/io/github/libxposed/service/RemotePreferences.java",
+     "lines": "24-247",
+     "symbols": [
+      "RemotePreferences.newInstance",
+      "doUpdate",
+      "buildCommitBundle",
+      "doCommit",
+      "commit",
+      "apply"
+     ],
+     "role": "SharedPreferences 구현"
+    },
+    {
+     "path": "service/src/main/java/io/github/libxposed/service/XposedService.java",
+     "lines": "370-405",
+     "symbols": [
+      "XposedService.getRemotePreferences",
+      "XposedService.deleteRemotePreferences"
+     ],
+     "role": "그룹 캐시"
+    },
+    {
+     "path": "interface/src/main/aidl/io/github/libxposed/service/IXposedService.aidl",
+     "lines": "50-60",
+     "symbols": [
+      "requestRemotePreferences",
+      "updateRemotePreferences",
+      "deleteRemotePreferences"
+     ],
+     "role": "AIDL"
+    }
+   ],
+   "call_flow": "service.getRemotePreferences(g).edit().putBoolean(k,v).apply() -> IXposedService.updateRemotePreferences(g, bundle) -> 프레임워크 저장·후킹 프로세스 푸시",
+   "android_apis": [
+    "android.content.SharedPreferences.Editor",
+    "android.os.Bundle"
+   ],
+   "android_notes": "값은 Serializable 가능한 SharedPreferences 타입만.",
+   "example": "val prefs = service.getRemotePreferences(\"main\")\nprefs.edit().putBoolean(\"hide_clock\", true).apply()\n// 후킹 측: getRemotePreferences(\"main\").getBoolean(\"hide_clock\", false)",
+   "test_method": "모듈 앱에서 apply 후 후킹 프로세스 리스너 로그 확인",
+   "failure_modes": "서비스 미연결 시 ServiceException; PROP_CAP_REMOTE 미지원 프레임워크 UnsupportedOperationException; apply 실패는 로그만",
+   "recovery": "service.deleteRemotePreferences(group)",
+   "related": [
+    "vector:remote-preferences-daemon",
+    "lxapi:remote-preferences-files",
+    "yuki:prefs-bridge"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 — implementation 의존성으로 모듈 앱에 포함",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 26,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "lxservice:scope-request",
+   "name_ko": "런타임 모듈 스코프 조회·요청·삭제 (requestScope)",
+   "name_en": "Runtime module scope query/request/removal",
+   "synonyms": [
+    "스코프 추가 요청",
+    "적용 앱 추가 요청",
+    "requestScope 승인",
+    "모듈이 스스로 스코프 설정",
+    "removeScope"
+   ],
+   "keywords": [
+    "XposedService.getScope",
+    "XposedService.requestScope",
+    "OnScopeEventListener",
+    "onScopeRequestApproved",
+    "onScopeRequestFailed",
+    "removeScope",
+    "IXposedScopeCallback"
+   ],
+   "description": "모듈 앱이 getScope()로 현재 스코프를 읽고, requestScope(packages, listener)로 프레임워크에 추가를 요청하면 프레임워크가 사용자 승인(알림)을 받아 onScopeRequestApproved(승인된 패키지 목록) 또는 onScopeRequestFailed(message)로 응답한다. removeScope로 직접 제거 가능.",
+   "mechanism": "AIDL oneway requestScope(List, IXposedScopeCallback). XposedService.OnScopeEventListener를 asInterface로 IXposedScopeCallback.Stub 래핑. Vector 구현: 목록 정렬·중복 제거 후 1회 알림, staticScope 밖 요청은 실패, 사용자가 차단 설정 시 실패, 요청자 userId 기준.",
+   "alt_approaches": [
+    {
+     "approach": "other",
+     "how": "사용자에게 매니저에서 직접 스코프 체크하도록 안내",
+     "tradeoff": "UX 열악"
+    }
+   ],
+   "code": [
+    {
+     "path": "service/src/main/java/io/github/libxposed/service/XposedService.java",
+     "lines": "64-102",
+     "symbols": [
+      "OnScopeEventListener",
+      "onScopeRequestApproved",
+      "onScopeRequestFailed"
+     ],
+     "role": "콜백 래퍼"
+    },
+    {
+     "path": "service/src/main/java/io/github/libxposed/service/XposedService.java",
+     "lines": "215-255",
+     "symbols": [
+      "XposedService.getScope",
+      "XposedService.requestScope",
+      "XposedService.removeScope"
+     ],
+     "role": "API"
+    },
+    {
+     "path": "interface/src/main/aidl/io/github/libxposed/service/IXposedService.aidl",
+     "lines": "37-41",
+     "symbols": [
+      "requestScope",
+      "removeScope",
+      "getScope"
+     ],
+     "role": "AIDL"
+    }
+   ],
+   "call_flow": "service.requestScope(list, listener) -> IXposedService.requestScope -> (Vector) NotificationManager.requestModuleScope -> 사용자 승인 -> IXposedScopeCallback.onScopeRequestApproved",
+   "android_apis": [],
+   "android_notes": "system_server는 'system' 패키지명으로 요청.",
+   "example": "service.requestScope(listOf(\"com.android.systemui\"), object : XposedService.OnScopeEventListener {\n  override fun onScopeRequestApproved(approved: List<String>) { toast(\"승인: $approved\") }\n  override fun onScopeRequestFailed(message: String) { toast(message) }\n})",
+   "test_method": "요청 후 알림에서 승인 -> 매니저 스코프 화면 반영 확인",
+   "failure_modes": "서비스 미연결 시 ServiceException; staticScope 모듈은 목록 밖 거부",
+   "recovery": "service.removeScope(listOf(pkg)) 또는 매니저에서 해제",
+   "related": [
+    "vector:module-service-injection-scope-request",
+    "yuki:module-scope-request",
+    "lxapi:module-prop-scope-declaration"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 — implementation 의존성으로 모듈 앱에 포함",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 26,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "lxservice:remote-files",
+   "name_ko": "모듈 공유 원격 파일 쓰기/목록/삭제 (openRemoteFile)",
+   "name_en": "Remote shared files for modules",
+   "synonyms": [
+    "모듈 파일 공유",
+    "후킹 앱과 파일 공유",
+    "규칙 파일 배포",
+    "remote file"
+   ],
+   "keywords": [
+    "XposedService.openRemoteFile",
+    "listRemoteFiles",
+    "deleteRemoteFile",
+    "ParcelFileDescriptor"
+   ],
+   "description": "모듈 앱은 openRemoteFile(name)로 프레임워크가 관리하는 모듈 전용 디렉터리의 파일을 읽기/쓰기 fd로 열 수 있고(Vector: MODE_CREATE|READ_WRITE), 후킹 프로세스는 XposedInterface.openRemoteFile로 읽기 전용으로 연다. 큰 데이터(규칙 목록 등) 공유용.",
+   "mechanism": "IXposedService.listRemoteFiles/openRemoteFile/deleteRemoteFile. 이름에 경로 구분자, '.', '..' 금지(Vector FileSystem.ensureModuleFilePath).",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "remote preferences에 문자열로 저장",
+     "tradeoff": "작은 데이터에 적합"
+    }
+   ],
+   "code": [
+    {
+     "path": "service/src/main/java/io/github/libxposed/service/XposedService.java",
+     "lines": "405-458",
+     "symbols": [
+      "XposedService.listRemoteFiles",
+      "XposedService.openRemoteFile",
+      "XposedService.deleteRemoteFile"
+     ],
+     "role": "API"
+    },
+    {
+     "path": "interface/src/main/aidl/io/github/libxposed/service/IXposedService.aidl",
+     "lines": "60-70",
+     "symbols": [
+      "openRemoteFile",
+      "listRemoteFiles",
+      "deleteRemoteFile"
+     ],
+     "role": "AIDL"
+    }
+   ],
+   "call_flow": "service.openRemoteFile(\"rules.json\") -> FileOutputStream(pfd.fileDescriptor).write(...) ; hooked: openRemoteFile(\"rules.json\") read",
+   "android_apis": [
+    "android.os.ParcelFileDescriptor"
+   ],
+   "android_notes": "",
+   "example": "service.openRemoteFile(\"rules.json\").use { pfd ->\n  FileOutputStream(pfd.fileDescriptor).use { it.write(json.toByteArray()) }\n}",
+   "test_method": "모듈 앱에서 쓰고 후킹 프로세스에서 읽기 로그 확인",
+   "failure_modes": "ServiceException(서비스 사망), FileNotFoundException(후킹 측 없는 파일)",
+   "recovery": "service.deleteRemoteFile(name)",
+   "related": [
+    "lxapi:remote-preferences-files"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 — implementation 의존성으로 모듈 앱에 포함",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 26,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "lxservice:hot-reload-trigger",
+   "name_ko": "실행 중 대상 조회와 핫리로드 요청 (getRunningTargets, hotReloadModule)",
+   "name_en": "Running targets query and hot reload trigger",
+   "synonyms": [
+    "모듈 즉시 반영",
+    "hot reload 요청",
+    "후킹된 프로세스 목록"
+   ],
+   "keywords": [
+    "getRunningTargets",
+    "HookedTarget",
+    "hotReloadModule",
+    "HotReloadResult",
+    "HOT_RELOAD_SUCCEEDED"
+   ],
+   "description": "API 102: 모듈 앱이 getRunningTargets()로 자기 모듈이 로드된 실행 중 프로세스(HookedTarget)를 얻고, hotReloadModule(target, bundle, callback)으로 해당 프로세스에서 모듈 코드 교체를 요청한다. 결과는 SUCCEEDED/FAILED/UNSUPPORTED/IN_PROGRESS/PROCESS_DIED.",
+   "mechanism": "IXposedService.getRunningTargets()=List<HookedProcess>, hotReloadModule(long targetId, Bundle, IHotReloadCallback). Bundle에는 모듈 정의 클래스를 넣지 말 것(대상 프로세스는 모듈 ClassLoader 없이 언마샬).",
+   "alt_approaches": [
+    {
+     "approach": "other",
+     "how": "module.prop autoHotReload=true로 APK 업데이트 시 자동",
+     "tradeoff": "수동 제어 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "service/src/main/java/io/github/libxposed/service/XposedService.java",
+     "lines": "104-140",
+     "symbols": [
+      "HotReloadCallback"
+     ],
+     "role": "콜백"
+    },
+    {
+     "path": "service/src/main/java/io/github/libxposed/service/XposedService.java",
+     "lines": "255-368",
+     "symbols": [
+      "XposedService.getRunningTargets",
+      "XposedService.hotReloadModule"
+     ],
+     "role": "API"
+    },
+    {
+     "path": "service/src/main/java/io/github/libxposed/service/HotReloadResult.java",
+     "lines": "1-69",
+     "symbols": [
+      "HotReloadResult"
+     ],
+     "role": "결과"
+    }
+   ],
+   "call_flow": "service.runningTargets -> service.hotReloadModule(t, null) { result -> } -> 대상 프로세스 onHotReloading/onHotReloaded",
+   "android_apis": [
+    "android.os.Bundle"
+   ],
+   "android_notes": "API 102 프레임워크 필요.",
+   "example": "service.runningTargets.forEach { t ->\n  service.hotReloadModule(t, null) { tgt, res -> Log.i(TAG, \"${tgt} -> ${res.status}\") }\n}",
+   "test_method": "example 앱에서 hot reload 버튼",
+   "failure_modes": "엔트리 다수/미지원 프레임워크 UNSUPPORTED",
+   "recovery": "대상 앱 재시작",
+   "related": [
+    "lxapi:hot-reload-detach",
+    "vector:hot-reload"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 — implementation 의존성으로 모듈 앱에 포함",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 26,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  }
+ ]
+}

@@ -1,0 +1,52 @@
+{
+  "slug": "RikkaApps/Shizuku-API",
+  "url": "https://github.com/RikkaApps/Shizuku-API",
+  "description": "The API and the developer guide for Shizuku and Sui.",
+  "language": "Java",
+  "license": "MIT",
+  "license_class": "permissive",
+  "stars": 2952,
+  "forks": 1410,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-11-19T11:30:40Z",
+  "latest_release": "v12.1.0",
+  "latest_release_at": "2022-10-07T08:14:47Z",
+  "topics": [
+    "shizuku",
+    "android"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "shizuku-binder"
+  ],
+  "score": 15.34,
+  "tier": "deep",
+  "via": [
+    "search:topic:shizuku",
+    "deep-pick"
+  ],
+  "xposed_package": null,
+  "fdroid_id": null,
+  "default_branch": "master",
+  "remote_head": "5ab1d6f844ca6d24fff691bdaa3bc44c308ce1ca",
+  "reuse_value": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "alternatives": null,
+  "root_requirement": null,
+  "notes": null,
+  "buildability": null,
+  "analyzed_commit": null,
+  "dependencies": null,
+  "security_risk": null,
+  "key_paths": null,
+  "code_quality": null,
+  "analysis_status": null,
+  "android_versions": null,
+  "permissions": null,
+  "refreshed_at": "2026-12-18T01:57:53Z",
+  "alias": null,
+  "aliases": []
+}

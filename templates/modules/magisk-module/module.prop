@@ -1,0 +1,6 @@
+id=ardl_example
+name=ARDL Example Module
+version=v0.1.0
+versionCode=1
+author=you
+description=Template: boot scripts, system.prop, bootloop guard, action button. Works on Magisk, KernelSU, APatch.

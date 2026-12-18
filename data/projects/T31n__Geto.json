@@ -1,0 +1,51 @@
+{
+  "slug": "T31n/Geto",
+  "url": "https://github.com/T31n/Geto",
+  "description": "Apply device settings to your apps.",
+  "language": "Kotlin",
+  "license": "GPL-3.0",
+  "license_class": "copyleft",
+  "stars": 1429,
+  "forks": 51,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-11-24T06:54:12Z",
+  "latest_release": "v1.17.3",
+  "latest_release_at": "2026-07-18T00:46:18Z",
+  "topics": [],
+  "maintenance": "active",
+  "categories": [
+    "shizuku-binder"
+  ],
+  "score": 15.31,
+  "tier": "curated",
+  "via": [
+    "awesome:docs/apps-and-modules/development.md",
+    "fdroid"
+  ],
+  "xposed_package": null,
+  "fdroid_id": null,
+  "default_branch": "master",
+  "remote_head": "5242167692c14f79d9e097ee180a748c9583a1ba",
+  "analyzed_commit": null,
+  "security_risk": null,
+  "key_paths": null,
+  "reuse_value": null,
+  "permissions": null,
+  "analysis_status": null,
+  "notes": null,
+  "features_summary": null,
+  "buildability": null,
+  "root_requirement": null,
+  "dependencies": null,
+  "android_versions": null,
+  "code_quality": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "refreshed_at": "2026-12-18T01:57:53Z",
+  "alias": null,
+  "aliases": [
+    "JackEblan/Geto"
+  ]
+}

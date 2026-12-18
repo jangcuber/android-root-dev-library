@@ -1,0 +1,51 @@
+{
+  "slug": "LSPosed/LSPlant",
+  "url": "https://github.com/LSPosed/LSPlant",
+  "description": "A hook framework for Android Runtime (ART)",
+  "language": "C++",
+  "license": "LGPL-3.0",
+  "license_class": "weak-copyleft",
+  "stars": 1442,
+  "forks": 345,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-12-04T21:03:18Z",
+  "latest_release": null,
+  "latest_release_at": null,
+  "topics": [
+    "hook",
+    "android"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "xposed-framework"
+  ],
+  "score": 14.02,
+  "tier": "deep",
+  "via": [
+    "deep-pick"
+  ],
+  "xposed_package": null,
+  "fdroid_id": null,
+  "default_branch": "master",
+  "remote_head": "afa900775f9d3a39970b0d6b7c7d4202ded61042",
+  "analyzed_commit": null,
+  "security_risk": null,
+  "key_paths": null,
+  "reuse_value": null,
+  "permissions": null,
+  "analysis_status": null,
+  "notes": null,
+  "features_summary": null,
+  "buildability": null,
+  "root_requirement": null,
+  "dependencies": null,
+  "android_versions": null,
+  "code_quality": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "refreshed_at": "2026-12-18T01:57:53Z",
+  "alias": null,
+  "aliases": []
+}

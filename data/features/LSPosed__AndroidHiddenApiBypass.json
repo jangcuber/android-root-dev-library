@@ -1,0 +1,223 @@
+{
+ "project": "LSPosed/AndroidHiddenApiBypass",
+ "commit": "bb0757cb80ae9daff556c2389054e82368d116f7",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:xposed-domain",
+ "project_summary": {
+  "features_summary": "루트 없이 Android 9+ hidden API 제한 우회: Unsafe ArtMethod 교체 invoke/열거, VMRuntime 예외 설정, LSPass 경량 대안",
+  "android_versions": {
+   "min_api": 28,
+   "target_api": 37,
+   "notes": "minSdk 1(라이브러리), 실제 동작 클래스는 @RequiresApi(P). README 배지 Android 1.0–17."
+  },
+  "devices_roms": "AOSP ART 전반",
+  "root_requirement": "none",
+  "permissions": [],
+  "dependencies": [
+   "androidx.annotation"
+  ],
+  "buildability": "Gradle AAR(Maven Central); not built here",
+  "code_quality": 4,
+  "security_risk": "앱 자체 hidden API 접근; Play 정책 위반 가능",
+  "reuse_value": 5,
+  "alternatives": [
+   "tiann/FreeReflection",
+   "ChickenHook/RestrictionBypass"
+  ],
+  "key_paths": {
+   "main": "library/src/main/java/org/lsposed/hiddenapibypass/HiddenApiBypass.java",
+   "lspass": "library/src/main/java/org/lsposed/hiddenapibypass/LSPass.java"
+  }
+ },
+ "features": [
+  {
+   "id": "hiddenapibypass:unsafe-artmethod-reflection",
+   "name_ko": "Unsafe로 ArtMethod를 바꿔치기해 Hidden API 메서드 호출·열거",
+   "name_en": "Hidden API invoke/enumeration via Unsafe ArtMethod swap",
+   "synonyms": [
+    "히든 API 호출",
+    "hidden api bypass",
+    "리플렉션 제한 우회",
+    "Unsafe artMethod",
+    "getDeclaredMethods hidden"
+   ],
+   "keywords": [
+    "HiddenApiBypass.invoke",
+    "newInstance",
+    "getDeclaredMethods",
+    "getDeclaredMethod",
+    "getInstanceFields",
+    "getStaticFields",
+    "sun.misc.Unsafe",
+    "artMethod"
+   ],
+   "description": "Android 9+의 hidden API 제한을 루트 없이 우회. Unsafe로 Executable.artMethod 오프셋과 Class.methods 배열 오프셋을 계산해, 스텁 Method 객체의 artMethod 필드를 대상 hidden 메서드의 ArtMethod 포인터로 덮어쓴 뒤 invoke한다. 메서드/필드 열거도 같은 방식.",
+   "mechanism": "static 초기화: Unsafe.getUnsafe, Helper 미러 클래스(Executable/MethodHandle/Class) 필드 오프셋(objectFieldOffset)으로 artOffset·methodsOffset·artMethodSize 계산. getDeclaredMethods는 Class.methods(long 포인터 배열)를 순회하며 MethodHandle의 artFieldOrMethod에 포인터를 넣고 MethodHandles.reflectAs로 Method 획득. invoke는 Helper.InvokeStub.invoke 스텁 Method의 artMethod를 교체 후 호출. API 37 미만에서만 필드 핸들 방식 사용(분기).",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "LSPass(Property.of 기반, Unsafe 미사용)",
+     "tradeoff": "초기화 빠름, 향후 차단 가능성"
+    },
+    {
+     "approach": "xposed",
+     "how": "Xposed 모듈 DEX는 프레임워크가 trusted 처리",
+     "tradeoff": "프레임워크 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "library/src/main/java/org/lsposed/hiddenapibypass/HiddenApiBypass.java",
+     "lines": "60-100",
+     "symbols": [
+      "HiddenApiBypass",
+      "artOffset",
+      "methodsOffset"
+     ],
+     "role": "오프셋 계산"
+    },
+    {
+     "path": "library/src/main/java/org/lsposed/hiddenapibypass/HiddenApiBypass.java",
+     "lines": "220-380",
+     "symbols": [
+      "newInstance",
+      "invoke",
+      "getDeclaredMethods",
+      "getDeclaredMethod",
+      "getDeclaredConstructor"
+     ],
+     "role": "메서드 호출/열거"
+    },
+    {
+     "path": "library/src/main/java/org/lsposed/hiddenapibypass/HiddenApiBypass.java",
+     "lines": "378-500",
+     "symbols": [
+      "getInstanceFields",
+      "getStaticFields"
+     ],
+     "role": "필드 열거"
+    },
+    {
+     "path": "library/src/main/java/org/lsposed/hiddenapibypass/Helper.java",
+     "lines": "1-80",
+     "symbols": [
+      "InvokeStub"
+     ],
+     "role": "미러 클래스·스텁"
+    }
+   ],
+   "call_flow": "HiddenApiBypass.invoke(cls, obj, name, args) → getDeclaredMethods(cls) → 시그니처 매칭 → stub.artMethod = target → stub.invoke",
+   "android_apis": [
+    "sun.misc.Unsafe",
+    "java.lang.invoke.MethodHandles.reflectAs"
+   ],
+   "android_notes": "클래스는 @RequiresApi(P). Android 9~17 지원(README 배지). 그 이전은 제한 없음.",
+   "example": "if (Build.VERSION.SDK_INT >= 28) {\n  Object am = HiddenApiBypass.invoke(Class.forName(\"android.app.ActivityThread\"), null, \"currentActivityThread\");\n  List<Field> fs = HiddenApiBypass.getInstanceFields(am.getClass());\n}",
+   "test_method": "logcat에 'Accessing hidden method' 경고/거부 없이 호출되는지",
+   "failure_modes": "ART 내부 레이아웃 변경 시 오프셋 오류 → 크래시 가능; R8이 Helper를 제거하면 실패(consumer proguard 포함)",
+   "recovery": "해당 없음(앱 재시작)",
+   "related": [
+    "hiddenapibypass:exemptions-lspass",
+    "lsplant:make-dex-trusted-inheritable"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 — Maven org.lsposed.hiddenapibypass:hiddenapibypass로 의존. Google Play는 hidden API 사용을 제한하므로 배포 정책 확인.",
+   "root_requirement": "none",
+   "approach": "public-api",
+   "category": "module-dev",
+   "android_min": 28,
+   "android_max": 37,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "hiddenapibypass:exemptions-lspass",
+   "name_ko": "addHiddenApiExemptions로 프로세스 전역 Hidden API 예외 설정 (HiddenApiBypass / LSPass)",
+   "name_en": "Process-wide hidden API exemptions (addHiddenApiExemptions, LSPass)",
+   "synonyms": [
+    "hidden api 전체 해제",
+    "setHiddenApiExemptions",
+    "VMRuntime exemptions",
+    "LSPass",
+    "\"L\" 접두어"
+   ],
+   "keywords": [
+    "addHiddenApiExemptions",
+    "setHiddenApiExemptions",
+    "clearHiddenApiExemptions",
+    "VMRuntime",
+    "LSPass",
+    "Property.of"
+   ],
+   "description": "VMRuntime.setHiddenApiExemptions(String[])를 hidden 경로로 호출해 시그니처 접두어(예: \"Landroid/\", 전체는 \"L\" 또는 \"\")에 대해 hidden API 검사를 끈다. 이후 일반 리플렉션이 그대로 동작. LSPass는 Unsafe 대신 android.util.Property.of(Class, ..., \"DeclaredMethods\")로 메서드를 얻는 경량 대안.",
+   "mechanism": "HiddenApiBypass.setHiddenApiExemptions: getDeclaredMethod(VMRuntime, \"setHiddenApiExemptions\") + getRuntime으로 invoke. addHiddenApiExemptions는 누적 Set에 추가 후 설정. LSPass는 Property 리플렉션 경로(Property.of가 내부적으로 getDeclaredMethods 호출)로 VMRuntime 메서드를 획득.",
+   "alt_approaches": [
+    {
+     "approach": "native",
+     "how": "JNI에서 hidden API 정책 플래그/ART runtime hidden_api_policy_ 직접 수정",
+     "tradeoff": "버전 의존·취약"
+    },
+    {
+     "approach": "adb",
+     "how": "settings put global hidden_api_policy 1",
+     "tradeoff": "기기 전역, 디버그 용도"
+    }
+   ],
+   "code": [
+    {
+     "path": "library/src/main/java/org/lsposed/hiddenapibypass/HiddenApiBypass.java",
+     "lines": "495-537",
+     "symbols": [
+      "setHiddenApiExemptions",
+      "addHiddenApiExemptions",
+      "clearHiddenApiExemptions"
+     ],
+     "role": "예외 설정"
+    },
+    {
+     "path": "library/src/main/java/org/lsposed/hiddenapibypass/LSPass.java",
+     "lines": "20-234",
+     "symbols": [
+      "LSPass",
+      "setHiddenApiExemptions",
+      "addHiddenApiExemptions"
+     ],
+     "role": "Property 기반 대안"
+    }
+   ],
+   "call_flow": "Application.attachBaseContext → HiddenApiBypass.addHiddenApiExemptions(\"L\") → 이후 Class.getDeclaredMethod(...) 정상 동작",
+   "android_apis": [
+    "dalvik.system.VMRuntime.setHiddenApiExemptions",
+    "android.util.Property"
+   ],
+   "android_notes": "Android 9(28)+. README: 빈 문자열 접두어는 모든 API 예외.",
+   "example": "override fun attachBaseContext(base: Context) {\n  super.attachBaseContext(base)\n  if (Build.VERSION.SDK_INT >= 28) HiddenApiBypass.addHiddenApiExemptions(\"L\")\n}\n// build.gradle: dependenciesInfo { includeInApk = false; includeInBundle = false }",
+   "test_method": "예외 설정 후 hidden API getDeclaredMethod 성공 확인",
+   "failure_modes": "Play 스토어 정책 위반 가능; 향후 버전에서 Property 경로 차단 가능(LSPass)",
+   "recovery": "clearHiddenApiExemptions()",
+   "related": [
+    "hiddenapibypass:unsafe-artmethod-reflection",
+    "yuki:hook-dsl"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 — Maven org.lsposed.hiddenapibypass:hiddenapibypass로 의존. Google Play는 hidden API 사용을 제한하므로 배포 정책 확인.",
+   "root_requirement": "none",
+   "approach": "public-api",
+   "category": "module-dev",
+   "android_min": 28,
+   "android_max": 37,
+   "permissions": [],
+   "vendor_notes": ""
+  }
+ ]
+}

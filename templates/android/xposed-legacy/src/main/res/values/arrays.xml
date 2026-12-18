@@ -1,0 +1,6 @@
+<resources>
+    <!-- "system" = system_server (LSPosed shows it as "System Framework"); add app packages as needed -->
+    <string-array name="xposed_scope">
+        <item>system</item>
+    </string-array>
+</resources>

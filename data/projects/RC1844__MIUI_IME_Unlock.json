@@ -1,0 +1,51 @@
+{
+  "slug": "RC1844/MIUI_IME_Unlock",
+  "url": "https://github.com/RC1844/MIUI_IME_Unlock",
+  "description": "解锁 MIUI 全面屏优化限制",
+  "language": "Kotlin",
+  "license": "MIT",
+  "license_class": "permissive",
+  "stars": 169,
+  "forks": 16,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-10-02T13:15:17Z",
+  "latest_release": "v1.19",
+  "latest_release_at": "2026-10-02T13:15:17Z",
+  "topics": [
+    "miui",
+    "xposed-module"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "vendor-xiaomi"
+  ],
+  "score": 13.86,
+  "tier": "curated",
+  "via": [
+    "search:topic:xposed-module",
+    "xposed-modules-repo"
+  ],
+  "xposed_package": "com.xposed.miuiime",
+  "fdroid_id": null,
+  "default_branch": "main",
+  "remote_head": "22532dedf2b780473b97860d79913c4fd6eed779",
+  "aliases": [],
+  "android_versions": null,
+  "code_quality": null,
+  "root_requirement": null,
+  "security_risk": null,
+  "reuse_value": null,
+  "key_paths": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "analyzed_commit": null,
+  "permissions": null,
+  "buildability": null,
+  "notes": null,
+  "dependencies": null,
+  "analysis_status": null,
+  "refreshed_at": "2026-12-18T01:57:53Z"
+}

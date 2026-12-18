@@ -1,0 +1,53 @@
+{
+  "slug": "AkuaTech/ksupatcher",
+  "url": "https://github.com/AkuaTech/ksupatcher",
+  "description": "An app to patch boot images with KernelSU / KernelSU-Next.",
+  "language": "Kotlin",
+  "license": "MIT",
+  "license_class": "permissive",
+  "stars": 58,
+  "forks": 8,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-12-14T15:28:19Z",
+  "latest_release": "1ec2832",
+  "latest_release_at": "2026-12-14T15:28:20Z",
+  "topics": [
+    "android",
+    "kernel",
+    "kernelsu",
+    "kernelsu-next",
+    "root"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "root-solution"
+  ],
+  "score": 13.24,
+  "tier": "curated",
+  "via": [
+    "awesome:docs/apps-and-modules/development.md"
+  ],
+  "xposed_package": null,
+  "fdroid_id": null,
+  "default_branch": "master",
+  "remote_head": "1ec2832d681ad1ab6b06a3edb43ff137bf8fbddf",
+  "aliases": [],
+  "android_versions": null,
+  "code_quality": null,
+  "root_requirement": null,
+  "security_risk": null,
+  "reuse_value": null,
+  "key_paths": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "analyzed_commit": null,
+  "permissions": null,
+  "buildability": null,
+  "notes": null,
+  "dependencies": null,
+  "analysis_status": null,
+  "refreshed_at": "2026-12-18T01:57:53Z"
+}

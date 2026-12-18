@@ -1,0 +1,601 @@
+{
+ "project": "libxposed/api",
+ "commit": "79b75b49255a257d38f67bce2e928649dc2fc6c9",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:xposed-domain",
+ "project_summary": {
+  "features_summary": "모던 Xposed 모듈 API(API 102) 인터페이스 정의: XposedModule 엔트리, 생명주기 콜백, 인터셉터 체인 후킹, Invoker, deoptimize, 원격 prefs/파일, 핫리로드",
+  "android_versions": {
+   "min_api": 26,
+   "target_api": 37,
+   "notes": "minSdk 26, compileSdk 37. onPackageLoaded는 API 29+."
+  },
+  "devices_roms": "LSPosed v2.x / Vector 등 libxposed 구현 프레임워크 필요",
+  "root_requirement": "xposed",
+  "permissions": [],
+  "dependencies": [
+   "io.github.libxposed:annotation",
+   "io.github.libxposed:lint"
+  ],
+  "buildability": "gradle; 모듈은 compileOnly(\"io.github.libxposed:api:102.0.0\"). not built here",
+  "code_quality": 5,
+  "security_risk": "인터페이스만 정의; 위험은 구현 프레임워크에 있음",
+  "reuse_value": 5,
+  "alternatives": [
+   "rovo89/XposedBridge (legacy API 82)",
+   "HighCapable/YukiHookAPI",
+   "KyuubiRan/EzXHelper"
+  ],
+  "key_paths": {
+   "interface": "api/src/main/java/io/github/libxposed/api/XposedInterface.java",
+   "lifecycle": "api/src/main/java/io/github/libxposed/api/XposedModuleInterface.java",
+   "spec doc": "api/src/main/java/io/github/libxposed/api/package-info.java"
+  }
+ },
+ "features": [
+  {
+   "id": "lxapi:module-entry-lifecycle",
+   "name_ko": "모던 Xposed 모듈 엔트리와 생명주기 콜백 (XposedModule)",
+   "name_en": "Modern Xposed module entry and lifecycle callbacks",
+   "synonyms": [
+    "libxposed 모듈 만들기",
+    "XposedModule 상속",
+    "onPackageLoaded vs onPackageReady",
+    "모던 API 시작",
+    "handleLoadPackage 대체"
+   ],
+   "keywords": [
+    "XposedModule",
+    "onModuleLoaded",
+    "onPackageLoaded",
+    "onPackageReady",
+    "onSystemServerStarting",
+    "PackageLoadedParam",
+    "isFirstPackage",
+    "java_init.list"
+   ],
+   "description": "libxposed API에서 모듈 엔트리는 XposedModule을 상속한 클래스(인자 없는 생성자)이며 META-INF/xposed/java_init.list에 등록한다. 프레임워크가 attachFramework 후 onModuleLoaded → 패키지별 onPackageLoaded(기본 ClassLoader 준비, AppComponentFactory 전, API29+) → onPackageReady(앱 ClassLoader 준비) 순서로 호출하고, system_server에서는 첫 단계가 onSystemServerStarting으로 대체된다.",
+   "mechanism": "XposedModule = XposedInterfaceWrapper(프레임워크 XposedInterface 위임) + XposedModuleInterface(기본 구현이 빈 default 콜백). 콜백 파라미터: ModuleLoadedParam(isSystemServer, processName), PackageLoadedParam(packageName, applicationInfo, isFirstPackage, defaultClassLoader), PackageReadyParam(+classLoader, appComponentFactory[P+]), SystemServerStartingParam(classLoader). 콜백 예외는 프레임워크가 catch·로그. 생성자에서 초기화 금지(attach 전).",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "레거시 IXposedHookLoadPackage.handleLoadPackage + assets/xposed_init",
+     "tradeoff": "모든 ROM/구 프레임워크 호환, 단 원격 prefs·스코프 요청·핫리로드 없음; API 102 모듈은 레거시 API 호출 금지"
+    }
+   ],
+   "code": [
+    {
+     "path": "api/src/main/java/io/github/libxposed/api/XposedModule.java",
+     "lines": "1-9",
+     "symbols": [
+      "XposedModule"
+     ],
+     "role": "엔트리 기반 클래스"
+    },
+    {
+     "path": "api/src/main/java/io/github/libxposed/api/XposedModuleInterface.java",
+     "lines": "21-234",
+     "symbols": [
+      "ModuleLoadedParam",
+      "PackageLoadedParam",
+      "PackageReadyParam",
+      "onModuleLoaded",
+      "onPackageLoaded",
+      "onPackageReady",
+      "onSystemServerStarting"
+     ],
+     "role": "콜백·파라미터 정의"
+    },
+    {
+     "path": "api/src/main/java/io/github/libxposed/api/package-info.java",
+     "lines": "1-40",
+     "symbols": [
+      "java_init.list"
+     ],
+     "role": "엔트리 등록 규칙 문서"
+    }
+   ],
+   "call_flow": "프레임워크: new Entry() -> attachFramework -> onModuleLoaded -> (각 패키지) onPackageLoaded -> onPackageReady",
+   "android_apis": [
+    "android.app.AppComponentFactory",
+    "android.content.pm.ApplicationInfo"
+   ],
+   "android_min": 26,
+   "android_notes": "minSdk 26. onPackageLoaded는 @RequiresApi(Q=29): 그 미만에서는 호출 안 됨(onPackageReady만). 한 프로세스에 여러 패키지(sharedUserId, createPackageContext CONTEXT_INCLUDE_CODE)가 로드되면 패키지별로 1회씩 호출되므로 isFirstPackage/packageName 필터 필수.",
+   "vendor_notes": "",
+   "example": "class Main : XposedModule() {\n  override fun onModuleLoaded(p: ModuleLoadedParam) { log(Log.INFO, \"M\", \"in ${p.processName}\") }\n  override fun onPackageReady(p: PackageReadyParam) {\n    if (p.packageName != \"com.android.systemui\" || !p.isFirstPackage) return\n    val c = p.classLoader.loadClass(\"com.android.systemui.statusbar.policy.Clock\")\n    hook(c.getDeclaredMethod(\"updateClock\")).intercept { it.proceed() }\n  }\n}\n// src/main/resources/META-INF/xposed/java_init.list:  com.example.Main",
+   "test_method": "LSPosed/Vector 매니저 로그에서 log() 출력 순서 확인",
+   "failure_modes": "API 라이브러리를 implementation으로 넣으면 프레임워크가 로드 거부; R8이 엔트리 클래스명을 바꾸면 java_init.list 불일치(-adaptresourcefilecontents 규칙 필요)",
+   "recovery": "매니저에서 모듈 비활성/스코프 해제 후 대상 앱 재시작",
+   "related": [
+    "lxapi:module-prop-scope-declaration",
+    "lxexample:module-packaging",
+    "vector:module-load-lifecycle-dispatch"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 — 자유롭게 사용 가능(compileOnly 의존성으로 사용, 모듈 APK에 API 클래스 포함 금지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_max": null,
+   "permissions": []
+  },
+  {
+   "id": "lxapi:module-prop-scope-declaration",
+   "name_ko": "module.prop / scope.list 로 모듈 메타데이터·스코프 선언 (staticScope, system 가상 패키지)",
+   "name_en": "Declaring module metadata and scope via module.prop and scope.list",
+   "synonyms": [
+    "모듈 스코프 선언",
+    "xposedscope 대체",
+    "staticScope",
+    "system_server 스코프 지정",
+    "module.prop 작성법",
+    "권장 스코프"
+   ],
+   "keywords": [
+    "META-INF/xposed/module.prop",
+    "minApiVersion",
+    "targetApiVersion",
+    "staticScope",
+    "exceptionMode",
+    "autoHotReload",
+    "scope.list",
+    "system"
+   ],
+   "description": "모던 모듈은 AndroidManifest meta-data 대신 META-INF/xposed/module.prop(Java Properties)과 scope.list(줄당 패키지명)로 선언한다. 이름/설명은 android:label/android:description. staticScope=true면 사용자가 목록 밖 앱에 적용할 수 없다. system_server는 'system' 가상 패키지로 지정한다.",
+   "mechanism": "필수: minApiVersion, targetApiVersion. 선택: staticScope(boolean), exceptionMode(protective|passthrough, 모듈 전역 기본값), autoHotReload(API102+). 프레임워크는 scope.list 패키지들의 모든 일반 프로세스에 모듈을 주입하며, 그 프로세스에 로드되는 모든 패키지에 콜백을 보낸다. android:process=\"system\" 컴포넌트만 있는 패키지(예: com.android.providers.settings)는 'system' 스코프 후 패키지 로딩 이벤트를 기다려야 한다. 'android' 패키지는 :ui 프로세스 때문에 유효한 스코프.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "레거시: <meta-data xposedscope> 배열 리소스(권장 스코프) + xposedmodule/xposedminversion",
+     "tradeoff": "매니저 권장 표시만, 강제 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "api/src/main/java/io/github/libxposed/api/package-info.java",
+     "lines": "20-73",
+     "symbols": [
+      "staticScope",
+      "scope.list",
+      "minApiVersion"
+     ],
+     "role": "공식 규격 문서"
+    },
+    {
+     "path": "api/src/main/java/io/github/libxposed/api/XposedInterface.java",
+     "lines": "24-71",
+     "symbols": [
+      "API_101",
+      "API_102",
+      "PROP_CAP_SYSTEM",
+      "PROP_CAP_REMOTE"
+     ],
+     "role": "API 버전·프레임워크 속성 비트"
+    }
+   ],
+   "call_flow": "빌드 시 resources 병합 -> 프레임워크(Vector FileSystem.loadModule/readStaticScope) 파싱 -> 매니저 권장 스코프 표시",
+   "android_apis": [],
+   "android_min": 26,
+   "android_notes": "API 101: zygote 주입 금지(스코프 프로세스에서만 로드). API 102: 핫리로드, detach, setId/replaceHook 추가, 102 타깃 모듈은 de.robv 레거시 API 호출 불가.",
+   "vendor_notes": "",
+   "example": "# src/main/resources/META-INF/xposed/module.prop\nminApiVersion=101\ntargetApiVersion=102\nstaticScope=false\nexceptionMode=protective\n# src/main/resources/META-INF/xposed/scope.list\nsystem\ncom.android.systemui",
+   "test_method": "매니저 모듈 상세에서 권장 스코프·API 버전 표시 확인",
+   "failure_modes": "staticScope=true인데 scope.list 비어 있으면 Vector는 무시(경고). 라벨을 module.prop에 넣어도 무시됨.",
+   "recovery": "매니저에서 스코프 조정; staticScope 모듈은 목록 밖 행이 자동 삭제됨",
+   "related": [
+    "vector:scope-config-cache",
+    "lxservice:scope-request",
+    "yuki:entry-annotation-codegen"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 — 자유롭게 사용 가능(compileOnly 의존성으로 사용, 모듈 APK에 API 클래스 포함 금지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_max": null,
+   "permissions": []
+  },
+  {
+   "id": "lxapi:hook-interceptor-chain",
+   "name_ko": "인터셉터 체인 후킹 API (hook().intercept, Chain.proceed, 우선순위, ExceptionMode, id)",
+   "name_en": "Interceptor-chain hooking API",
+   "synonyms": [
+    "모던 API 후킹 방법",
+    "before after 대신 proceed",
+    "반환값 바꾸기",
+    "인자 바꾸기",
+    "후크 우선순위",
+    "hookClassInitializer"
+   ],
+   "keywords": [
+    "XposedInterface.hook",
+    "HookBuilder",
+    "Hooker.intercept",
+    "Chain.proceed",
+    "proceedWith",
+    "ExceptionMode",
+    "PRIORITY_DEFAULT",
+    "setId",
+    "HookHandle.unhook"
+   ],
+   "description": "hook(Executable)로 HookBuilder를 얻어 우선순위·예외 모드·id를 설정하고 intercept(Hooker)로 등록한다. Hooker는 chain.proceed()(인자/this 교체 가능)를 호출해 하위 후크·원본을 실행하고 반환값을 돌려준다. hookClassInitializer로 <clinit>도 후킹 가능.",
+   "mechanism": "Chain: getExecutable/getThisObject/getArgs(불변)/getArg, proceed(), proceed(args), proceedWith(this[, args]) — 체인의 원본 Executable은 바뀌지 않음(가상 디스패치 없음). 우선순위 높은 후크가 먼저(PRIORITY_HIGHEST=MAX). ExceptionMode: DEFAULT(module.prop 따름)/PROTECTIVE(proceed 전 예외면 후크 건너뜀, 후면 하류 결과 반환)/PASSTHROUGH. setId(API102): 같은 모듈·같은 메서드·같은 id면 원자적 교체. HookHandle.unhook(멱등), replaceHook(API102). 체인은 스냅샷 기반.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "레거시 XC_MethodHook beforeHookedMethod/afterHookedMethod + param.setResult",
+     "tradeoff": "익숙하지만 예외 보호·id 교체 없음"
+    }
+   ],
+   "code": [
+    {
+     "path": "api/src/main/java/io/github/libxposed/api/XposedInterface.java",
+     "lines": "185-440",
+     "symbols": [
+      "Chain",
+      "proceed",
+      "proceedWith",
+      "Hooker",
+      "HookHandle",
+      "ExceptionMode",
+      "HookBuilder",
+      "setId",
+      "replaceHook"
+     ],
+     "role": "후킹 인터페이스"
+    },
+    {
+     "path": "api/src/main/java/io/github/libxposed/api/XposedInterface.java",
+     "lines": "472-500",
+     "symbols": [
+      "hook",
+      "hookClassInitializer"
+     ],
+     "role": "진입점"
+    },
+    {
+     "path": "api/src/main/java/io/github/libxposed/api/package-info.java",
+     "lines": "74-95",
+     "symbols": [
+      "intercept"
+     ],
+     "role": "사용 예"
+    }
+   ],
+   "call_flow": "module.hook(m).setPriority(p).setExceptionMode(mode).intercept(h) -> 프레임워크 구현(Vector VectorHookBuilder) -> 호출 시 h.intercept(chain)",
+   "android_apis": [
+    "java.lang.reflect.Executable",
+    "java.lang.reflect.Method",
+    "java.lang.reflect.Constructor"
+   ],
+   "android_min": 26,
+   "android_notes": "Constructor.newInstance나 프레임워크 내부 메서드는 후킹 불가(IllegalArgumentException). void 메서드 반환값은 무시.",
+   "vendor_notes": "",
+   "example": "val m = cls.getDeclaredMethod(\"setText\", CharSequence::class.java)\nval h = hook(m).setId(\"clock\").intercept { chain ->\n  val s = chain.getArg(0) as CharSequence\n  chain.proceed(arrayOf(\"$s ⏱\"))   // 인자 교체 후 진행\n}\n// 나중에: h.unhook()",
+   "test_method": "대상 메서드 호출 결과/로그 확인",
+   "failure_modes": "인라인된 경우 후크 미호출 -> deoptimize; 체인 객체를 다른 스레드와 공유/재사용 금지",
+   "recovery": "HookHandle.unhook() 또는 모듈 비활성",
+   "related": [
+    "vector:modern-hook-interceptor-chain",
+    "lxapi:invoker-original",
+    "lxapi:deoptimize"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 — 자유롭게 사용 가능(compileOnly 의존성으로 사용, 모듈 APK에 API 클래스 포함 금지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_max": null,
+   "permissions": []
+  },
+  {
+   "id": "lxapi:invoker-original",
+   "name_ko": "Invoker로 원본/부분 체인 메서드 호출 (접근 검사 우회, invokeSpecial, newInstanceSpecial)",
+   "name_en": "Invoker: calling original or partial-chain methods",
+   "synonyms": [
+    "원본 메서드 호출",
+    "invokeOriginalMethod 대체",
+    "후크 무시하고 호출",
+    "super 메서드 호출",
+    "private 메서드 호출"
+   ],
+   "keywords": [
+    "getInvoker",
+    "Invoker.Type.ORIGIN",
+    "Invoker.Type.Chain",
+    "invokeSpecial",
+    "CtorInvoker",
+    "newInstanceSpecial"
+   ],
+   "description": "getInvoker(Method/Constructor)로 Invoker를 얻어 접근 검사 없이 호출한다. Type.ORIGIN은 모든 후크를 건너뛴 원본, Type.Chain(maxPriority)은 해당 우선순위 이하 후크만 거친 호출, 기본은 Chain.FULL. invokeSpecial은 가상 디스패치 없이(super 호출처럼) 실행.",
+   "mechanism": "Invoker<T,U>.setType(Type) / invoke(this, args) / invokeSpecial(this, args); CtorInvoker.newInstance(args) / newInstanceSpecial(subClass, args) — 할당과 초기화를 분리해 서브클래스 인스턴스를 부모 생성자로 초기화.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "Method.setAccessible(true).invoke",
+     "tradeoff": "후크된 메서드면 후크를 다시 타고, hidden API 제한·super 호출 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "api/src/main/java/io/github/libxposed/api/XposedInterface.java",
+     "lines": "85-184",
+     "symbols": [
+      "Invoker",
+      "Origin",
+      "invokeSpecial",
+      "CtorInvoker",
+      "newInstanceSpecial"
+     ],
+     "role": "Invoker 정의"
+    },
+    {
+     "path": "api/src/main/java/io/github/libxposed/api/XposedInterface.java",
+     "lines": "520-540",
+     "symbols": [
+      "getInvoker"
+     ],
+     "role": "획득"
+    }
+   ],
+   "call_flow": "getInvoker(m).setType(Invoker.Type.ORIGIN).invoke(obj, args) -> 프레임워크 HookBridge.invokeOriginalMethod",
+   "android_apis": [
+    "java.lang.reflect.Method"
+   ],
+   "android_min": 26,
+   "android_notes": "",
+   "vendor_notes": "",
+   "example": "val inv = getInvoker(method).setType(Invoker.Type.ORIGIN)\nval raw = inv.invoke(thisObj, arg0)              // 후크 없는 원본\ngetInvoker(method).setType(Invoker.Type.Chain(-50)).invokeSpecial(thisObj) // 우선순위 -50 이하만",
+   "test_method": "후크된 메서드를 ORIGIN으로 호출해 후크 로그가 찍히지 않는지 확인",
+   "failure_modes": "잘못된 인자 타입 시 IllegalArgumentException",
+   "recovery": "해당 없음",
+   "related": [
+    "lxapi:hook-interceptor-chain",
+    "lxexample:hook-and-invoker-demo"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 — 자유롭게 사용 가능(compileOnly 의존성으로 사용, 모듈 APK에 API 클래스 포함 금지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_max": null,
+   "permissions": []
+  },
+  {
+   "id": "lxapi:deoptimize",
+   "name_ko": "deoptimize: 인라인된 호출자를 인터프리터로 되돌려 후크 적용",
+   "name_en": "Deoptimize inlined callers",
+   "synonyms": [
+    "후크가 안 불림",
+    "인라인 문제 해결",
+    "deoptimizeMethod",
+    "AOT 인라이닝"
+   ],
+   "keywords": [
+    "XposedInterface.deoptimize",
+    "inline",
+    "DexKit callers"
+   ],
+   "description": "짧은 메서드 B를 후킹했는데 A에서 호출될 때 후크가 안 불리면 A가 B를 인라인한 것이다. deoptimize(A)로 A를 인터프리터 실행으로 되돌려 후크가 동작하게 한다. 모든 호출자는 DexKit로 찾을 수 있다.",
+   "mechanism": "프레임워크 구현에 위임(Vector: HookBridge.deoptimizeMethod -> lsplant::Deoptimize, 엔트리포인트를 인터프리터 브리지로 설정). 성공 여부 boolean 반환. 대안은 앱 재설치(삭제 없이)로 전체 재컴파일.",
+   "alt_approaches": [
+    {
+     "approach": "root-shell",
+     "how": "dex2oat 인라이닝 비활성(Vector/LSPosed dex2oat 래퍼 또는 dalvik.vm.dex2oat-flags)",
+     "tradeoff": "프레임워크 차원 해결, 앱 재컴파일 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "api/src/main/java/io/github/libxposed/api/XposedInterface.java",
+     "lines": "502-518",
+     "symbols": [
+      "deoptimize"
+     ],
+     "role": "API"
+    }
+   ],
+   "call_flow": "deoptimize(caller) -> framework -> lsplant::Deoptimize",
+   "android_apis": [],
+   "android_min": 26,
+   "android_notes": "",
+   "vendor_notes": "",
+   "example": "val callers = dexkitBridge.getMethodData(targetMethod)!!.callers\ncallers.forEach { deoptimize(it.getMethodInstance(classLoader)) }",
+   "test_method": "deoptimize 전후 후크 로그 비교",
+   "failure_modes": "native 메서드 deopt 불가; 남용 시 성능 저하",
+   "recovery": "해당 없음(프로세스 재시작 시 원복)",
+   "related": [
+    "vector:deopt-inlined-callers",
+    "lsplant:deoptimize-method",
+    "dexkit:callers-invokes-graph"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 — 자유롭게 사용 가능(compileOnly 의존성으로 사용, 모듈 APK에 API 클래스 포함 금지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_max": null,
+   "permissions": []
+  },
+  {
+   "id": "lxapi:remote-preferences-files",
+   "name_ko": "후킹 프로세스에서 원격 설정·원격 파일 읽기 (getRemotePreferences, openRemoteFile)",
+   "name_en": "Reading remote preferences and remote files from hooked process",
+   "synonyms": [
+    "후킹 코드에서 모듈 설정 읽기",
+    "XSharedPreferences 대체",
+    "모듈 설정 공유",
+    "remote file",
+    "설정 변경 실시간 반영"
+   ],
+   "keywords": [
+    "getRemotePreferences",
+    "listRemoteFiles",
+    "openRemoteFile",
+    "PROP_CAP_REMOTE",
+    "getModuleApplicationInfo"
+   ],
+   "description": "후킹된 앱 안의 모듈 코드는 getRemotePreferences(group)로 모듈 앱이 저장한 설정을 읽기 전용 SharedPreferences로 받고, openRemoteFile(name)로 모듈 공유 데이터 디렉터리 파일을 읽기 전용 fd로 연다. 쓰기는 모듈 앱 쪽 libxposed service에서만.",
+   "mechanism": "프레임워크가 PROP_CAP_REMOTE 비트를 getFrameworkProperties()로 노출. 미지원(임베디드 프레임워크, 예: LSPatch 일부 모드)이면 UnsupportedOperationException. 파일명에 경로 구분자/./.. 금지. Vector 구현은 초기 맵+변경 푸시 콜백으로 리스너 지원.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "레거시 XSharedPreferences",
+     "tradeoff": "파일 권한/SELinux 문제, new-XSP 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "api/src/main/java/io/github/libxposed/api/XposedInterface.java",
+     "lines": "560-595",
+     "symbols": [
+      "getRemotePreferences",
+      "listRemoteFiles",
+      "openRemoteFile"
+     ],
+     "role": "API"
+    },
+    {
+     "path": "api/src/main/java/io/github/libxposed/api/XposedInterface.java",
+     "lines": "60-72",
+     "symbols": [
+      "PROP_CAP_REMOTE",
+      "PROP_RT_API_PROTECTION"
+     ],
+     "role": "기능 비트"
+    }
+   ],
+   "call_flow": "hooked process: getRemotePreferences(g) -> framework IPC (Vector InjectedModuleService) -> map + change callbacks",
+   "android_apis": [
+    "android.content.SharedPreferences",
+    "android.os.ParcelFileDescriptor"
+   ],
+   "android_min": 26,
+   "android_notes": "",
+   "vendor_notes": "",
+   "example": "if (frameworkProperties and PROP_CAP_REMOTE != 0L) {\n  val p = getRemotePreferences(\"main\")\n  val hideIcons = p.getBoolean(\"hide_icons\", false)\n  openRemoteFile(\"rules.json\").use { fd -> /* FileInputStream(fd.fileDescriptor) */ }\n}",
+   "test_method": "모듈 앱에서 값 변경 후 후킹 앱 리스너 호출 확인",
+   "failure_modes": "edit() 시 예외/미지원; 프레임워크 IPC 실패 시 XposedFrameworkError",
+   "recovery": "모듈 앱에서 deleteRemotePreferences(group)",
+   "related": [
+    "lxservice:remote-preferences-writer",
+    "vector:remote-preferences-daemon"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 — 자유롭게 사용 가능(compileOnly 의존성으로 사용, 모듈 APK에 API 클래스 포함 금지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_max": null,
+   "permissions": []
+  },
+  {
+   "id": "lxapi:hot-reload-detach",
+   "name_ko": "핫리로드 콜백·detach (API 102)",
+   "name_en": "Hot reload callbacks and detach (API 102)",
+   "synonyms": [
+    "모듈 재시작 없이 업데이트",
+    "onHotReloading",
+    "detach 콜백 중단",
+    "replaceHook"
+   ],
+   "keywords": [
+    "onHotReloading",
+    "onHotReloaded",
+    "HotReloadingParam",
+    "HotReloadedParam",
+    "getOldHookHandles",
+    "setSavedInstanceState",
+    "detach"
+   ],
+   "description": "API 102 모듈은 onHotReloading(이전 코드, true 반환 시 진행)과 onHotReloaded(새 코드, 이전 후크 핸들 수신)으로 앱 재시작 없이 모듈을 교체할 수 있다. detach()는 해당 엔트리가 이후 생명주기 콜백을 받지 않게 한다.",
+   "mechanism": "onHotReloading 전에 프레임워크가 이전 코드를 동결(새 후크 등록 실패). 모듈은 스레드·네이티브 훅·JNI 전역참조·외부 콜백을 정리해야 함. setSavedInstanceState로 상태 전달(모듈 ClassLoader 객체 금지). onHotReloaded 기본 구현은 모든 이전 후크 unhook; replaceHook으로 원자 교체 가능. 패키지 콜백은 재생되지 않음. 엔트리가 정확히 1개인 모듈만 지원. detach()는 XposedInterfaceWrapper의 final 메서드(멱등).",
+   "alt_approaches": [
+    {
+     "approach": "other",
+     "how": "대상 앱 재시작",
+     "tradeoff": "간단하지만 상태 손실"
+    }
+   ],
+   "code": [
+    {
+     "path": "api/src/main/java/io/github/libxposed/api/XposedModuleInterface.java",
+     "lines": "114-299",
+     "symbols": [
+      "HotReloadingParam",
+      "HotReloadedParam",
+      "onHotReloading",
+      "onHotReloaded",
+      "getOldHookHandles"
+     ],
+     "role": "콜백"
+    },
+    {
+     "path": "api/src/main/java/io/github/libxposed/api/XposedInterfaceWrapper.java",
+     "lines": "27-86",
+     "symbols": [
+      "attachFramework",
+      "detach"
+     ],
+     "role": "attach/detach"
+    }
+   ],
+   "call_flow": "XposedService.hotReloadModule 또는 autoHotReload -> old.onHotReloading -> new instance -> new.onHotReloaded",
+   "android_apis": [],
+   "android_min": 26,
+   "android_notes": "targetApiVersion>=102 필요.",
+   "vendor_notes": "",
+   "example": "override fun onPackageReady(p: PackageReadyParam) {\n  if (p.packageName != TARGET) { detach(); return }\n  ...\n}\noverride fun onHotReloading(p: HotReloadingParam) = true.also { worker.shutdownNow() }",
+   "test_method": "example 앱 hot reload 버튼으로 동작 확인",
+   "failure_modes": "정리 누락 시 크래시/UB(모듈 책임)",
+   "recovery": "대상 앱 강제 종료",
+   "related": [
+    "vector:hot-reload",
+    "lxservice:hot-reload-trigger"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 — 자유롭게 사용 가능(compileOnly 의존성으로 사용, 모듈 APK에 API 클래스 포함 금지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_max": null,
+   "permissions": []
+  }
+ ]
+}

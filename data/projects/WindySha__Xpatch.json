@@ -1,0 +1,53 @@
+{
+  "slug": "WindySha/Xpatch",
+  "url": "https://github.com/WindySha/Xpatch",
+  "description": "This is a tool to repackage apk file, then the apk can load any xposed modules installed in the device. It is another way to hook an app without root device.",
+  "language": "Java",
+  "license": "Apache-2.0",
+  "license_class": "permissive",
+  "stars": 3072,
+  "forks": 429,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-01-04T21:04:50Z",
+  "latest_release": "v6.0",
+  "latest_release_at": "2024-11-04T04:08:13Z",
+  "topics": [
+    "xpatch",
+    "xposed",
+    "hook",
+    "whale",
+    "unroot"
+  ],
+  "maintenance": "maintained",
+  "categories": [
+    "app-management"
+  ],
+  "score": 14.18,
+  "tier": "curated",
+  "via": [
+    "search:topic:xposed"
+  ],
+  "xposed_package": null,
+  "fdroid_id": null,
+  "default_branch": "master",
+  "remote_head": "c86447ef5804bca6b364401185d868e7b9a88b95",
+  "aliases": [],
+  "android_versions": null,
+  "code_quality": null,
+  "root_requirement": null,
+  "security_risk": null,
+  "reuse_value": null,
+  "key_paths": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "analyzed_commit": null,
+  "permissions": null,
+  "buildability": null,
+  "notes": null,
+  "dependencies": null,
+  "analysis_status": null,
+  "refreshed_at": "2026-12-18T01:57:53Z"
+}

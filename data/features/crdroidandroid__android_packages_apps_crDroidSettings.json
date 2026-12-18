@@ -1,0 +1,704 @@
+{
+  "project": "crdroidandroid/android_packages_apps_crDroidSettings",
+  "commit": "838ec81fc28af820f868505a208eff75169bdce0",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:vendor-rom-domain",
+  "project_summary": {
+    "features_summary": "crDroid ROM 전용 설정 앱(Settings 내장 패키지): 상태바/QS/잠금화면/버튼/사운드 커스터마이즈 UI와 그 백킹 Settings.System/Secure 키, 그리고 센서 도즈 서비스 구현",
+    "android_versions": {
+      "min_api": 35,
+      "target_api": 35,
+      "notes": "clone 브랜치 15.0 (crDroid 11 / Android 15). 빌드 파일(Android.bp) 미포함 sparse 클론."
+    },
+    "devices_roms": "crDroid ROM (LineageOS 기반) 전용 — lineage-sdk(lineageos.providers.LineageSettings, lineageos.preference) 의존",
+    "root_requirement": "rom",
+    "permissions": [
+      "android.permission.WRITE_SECURE_SETTINGS",
+      "android.permission.DEVICE_POWER",
+      "android.permission.WAKE_LOCK"
+    ],
+    "dependencies": [
+      "com.android.settings (SettingsPreferenceFragment)",
+      "lineage-sdk",
+      "crDroid frameworks_base hidden Settings 상수"
+    ],
+    "buildability": "AOSP 트리 내 빌드 전제(hidden API); 단독 gradle 빌드 불가; not built here",
+    "code_quality": 3,
+    "security_risk": "Keybox 개인키를 Settings.Secure에 평문 저장; 그 외 설정 UI는 저위험",
+    "reuse_value": 3,
+    "alternatives": [
+      "LineageOS/android_packages_apps_LineageParts"
+    ],
+    "key_paths": {
+      "fragments": "src/com/crdroid/settings/fragments/",
+      "doze service": "src/com/crdroid/settings/fragments/ui/doze/",
+      "settings stores": "src/com/crdroid/settings/preferences/",
+      "preference xml": "res/xml/"
+    }
+  },
+  "features": [
+    {
+      "vendors": [
+        "crdroid"
+      ],
+      "approach": "framework-patch",
+      "root_requirement": "rom",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 — 고지 유지 시 복사 가능. 단 UI 코드는 hidden Settings 상수(crDroid frameworks_base 패치에 정의)와 SettingsPreferenceFragment에 의존해 일반 앱에서 그대로 빌드되지 않음.",
+      "license_note": "Apache-2.0 (소스 헤더)",
+      "permissions": [
+        "android.permission.WAKE_LOCK",
+        "android.permission.DEVICE_POWER (wakeUp, 시스템 앱)"
+      ],
+      "related": [
+        "crdroid:aod-schedule"
+      ],
+      "android_min": 35,
+      "android_max": 35,
+      "android_notes": "clone은 15.0 브랜치(crDroid 11, Android 15). 실제 동작 코드는 crDroid frameworks_base/SystemUI에 있고 이 저장소는 설정 UI+키만 제공.",
+      "id": "crdroid:doze-sensor-gestures",
+      "name_ko": "센서 기반 앰비언트 디스플레이 제스처 (들어올리기/손 흔들기/주머니/기울이기)",
+      "name_en": "Sensor-driven doze gestures: pick-up, hand-wave, pocket, tilt (DozeService)",
+      "synonyms": [
+        "들어서 깨우기",
+        "손 흔들어 화면 켜기",
+        "주머니에서 꺼내면 화면",
+        "raise to wake",
+        "handwave pulse",
+        "pocket mode pulse",
+        "ambient display gestures"
+      ],
+      "keywords": [
+        "DozeService",
+        "PickupSensor",
+        "ProximitySensor",
+        "TiltSensor",
+        "TYPE_PICK_UP_GESTURE",
+        "TYPE_PROXIMITY",
+        "com.android.systemui.doze.pulse",
+        "DOZE_HANDWAVE_GESTURE",
+        "DOZE_POCKET_GESTURE",
+        "RAISE_TO_WAKE_GESTURE",
+        "DOZE_GESTURE_VIBRATE"
+      ],
+      "category": "aod-widget",
+      "description": "화면이 꺼지면 Settings 앱 내 DozeService가 근접/픽업/기울기 센서를 등록해, 들어올리기·손 흔들기·주머니에서 꺼내기를 감지하면 SystemUI 도즈 펄스(브로드캐스트)를 띄우거나 raise-to-wake 설정 시 화면을 깨운다. 이 저장소 안에서 끝까지 구현된 crDroid 고유 기능.",
+      "mechanism": "DozeService가 ACTION_SCREEN_ON/OFF 수신기로 센서 enable/disable. PickupSensor: 기기 오버레이 문자열 pickup_sensor(커스텀 센서 stringType) -> TYPE_PICK_UP_GESTURE -> TYPE_ACCELEROMETER 순으로 선택, 가속도 크기 변화 0.1~1.5 또는 커스텀 값 일치 시 트리거. ProximitySensor: near->far 전환 시 near 지속시간이 HandWaveMaxDeltaNs 미만이면 handwave, PocketMinDeltaNs 이상이면 pocket. 트리거 시 Utils.launchDozePulse가 'com.android.systemui.doze.pulse' 브로드캐스트(sendBroadcastAsUser) 또는 PowerManager.wakeUp(WAKE_REASON_GESTURE). 키: Settings.Secure.DOZE_PICK_UP_GESTURE / DOZE_TILT_GESTURE / DOZE_HANDWAVE_GESTURE / DOZE_POCKET_GESTURE / RAISE_TO_WAKE_GESTURE / DOZE_GESTURE_VIBRATE.",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "일반 앱 포그라운드 서비스 + SensorManager(근접/가속도) + 화면 켜기는 WakeLock ACQUIRE_CAUSES_WAKEUP(deprecated)",
+          "tradeoff": "도즈 펄스(AOD 잠깐 표시) 호출 불가, 상시 서비스 배터리 비용"
+        },
+        {
+          "approach": "xposed",
+          "how": "SystemUI DozeTriggers에 센서 추가 또는 com.android.systemui.doze.pulse 브로드캐스트를 받는 리시버를 SystemUI에 등록(DozeService.requestPulse)",
+          "tradeoff": "AOSP에는 해당 브로드캐스트 수신부가 없어 SystemUI 훅 필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "src/com/crdroid/settings/fragments/ui/doze/DozeService.java",
+          "lines": "27-126",
+          "symbols": [
+            "DozeService.onCreate",
+            "DozeService.onDisplayOn",
+            "DozeService.onDisplayOff"
+          ],
+          "role": "화면 상태에 따라 센서 등록"
+        },
+        {
+          "path": "src/com/crdroid/settings/fragments/ui/doze/PickupSensor.java",
+          "lines": "30-191",
+          "symbols": [
+            "PickupSensor.onSensorChanged",
+            "PickupSensor.launchWakeOrPulse"
+          ],
+          "role": "들어올리기 감지"
+        },
+        {
+          "path": "src/com/crdroid/settings/fragments/ui/doze/ProximitySensor.java",
+          "lines": "90-120",
+          "symbols": [
+            "ProximitySensor.onSensorChanged",
+            "ProximitySensor.shouldPulse"
+          ],
+          "role": "손 흔들기/주머니 판정"
+        },
+        {
+          "path": "src/com/crdroid/settings/fragments/ui/doze/TiltSensor.java",
+          "lines": "1-145",
+          "symbols": [
+            "TiltSensor"
+          ],
+          "role": "기울기 감지"
+        },
+        {
+          "path": "src/com/crdroid/settings/fragments/ui/doze/Utils.java",
+          "lines": "27-143",
+          "symbols": [
+            "Utils.enableService",
+            "Utils.launchDozePulse",
+            "DOZE_INTENT"
+          ],
+          "role": "서비스 시작 조건 + 펄스 브로드캐스트"
+        },
+        {
+          "path": "src/com/crdroid/settings/fragments/ui/doze/DozeReceiver.java",
+          "lines": "24-36",
+          "symbols": [
+            "DozeReceiver.onReceive"
+          ],
+          "role": "BOOT_COMPLETED에서 서비스 시작"
+        }
+      ],
+      "call_flow": "DozeReceiver(BOOT_COMPLETED) -> Utils.enableService -> DozeService.onCreate -> SCREEN_OFF -> PickupSensor/ProximitySensor.enable -> onSensorChanged -> Utils.launchDozePulse(broadcast) | PowerManager.wakeUp",
+      "android_apis": [
+        "SensorManager.registerListener",
+        "Sensor.TYPE_PICK_UP_GESTURE (hidden)",
+        "Sensor.TYPE_PROXIMITY",
+        "PowerManager.wakeUp (hidden)",
+        "Context.sendBroadcastAsUser"
+      ],
+      "vendor_notes": "기기 트리가 pickup_sensor/pickup_sensor_value/config_dozePulse* 오버레이로 OEM 전용 센서를 지정(예: 샤오미 xiaomi.sensor.pickup).",
+      "example": "onSensorChanged(e): near = e.values[0] < maxRange\n if (sawNear && !near) { dt = ts - nearSince; if (dt < HANDWAVE && handwaveOn || dt >= POCKET && pocketOn) ctx.sendBroadcastAsUser(Intent(\"com.android.systemui.doze.pulse\"), CURRENT) }",
+      "test_method": "`adb shell settings put secure doze_handwave_gesture 1` 후 화면 끄고 근접센서 위로 손 흔들기 -> AOD 펄스",
+      "failure_modes": "AOD 상시 켜짐이면 서비스 중지(sensorsEnabled && !alwaysOn 조건); 일부 기기 근접센서 non-wakeup이면 화면 꺼짐 시 이벤트 없음",
+      "recovery": "`adb shell settings put secure doze_pick_up_gesture 0` 등 제스처 키 0으로; 서비스는 자동 중지",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "crdroid"
+      ],
+      "approach": "framework-patch",
+      "root_requirement": "rom",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 — 고지 유지 시 복사 가능. 단 UI 코드는 hidden Settings 상수(crDroid frameworks_base 패치에 정의)와 SettingsPreferenceFragment에 의존해 일반 앱에서 그대로 빌드되지 않음.",
+      "license_note": "Apache-2.0 (소스 헤더)",
+      "permissions": [
+        "android.permission.WRITE_SECURE_SETTINGS (시스템 앱)"
+      ],
+      "related": [
+        "crdroid:doze-sensor-gestures"
+      ],
+      "android_min": 35,
+      "android_max": 35,
+      "android_notes": "clone은 15.0 브랜치(crDroid 11, Android 15). 실제 동작 코드는 crDroid frameworks_base/SystemUI에 있고 이 저장소는 설정 UI+키만 제공.",
+      "id": "crdroid:aod-schedule",
+      "name_ko": "AOD(항상 켜짐 디스플레이) 시간 예약",
+      "name_en": "Always-on display schedule (time / sunset-sunrise)",
+      "synonyms": [
+        "AOD 예약",
+        "올웨이즈온 시간 설정",
+        "AOD schedule",
+        "always on display night",
+        "AOD 자동 켜기"
+      ],
+      "keywords": [
+        "doze_always_on_auto_mode",
+        "Settings.Secure.DOZE_ALWAYS_ON_AUTO_TIME",
+        "AODSchedule",
+        "TimePickerDialog"
+      ],
+      "category": "aod-widget",
+      "description": "AOD를 지정 시간 범위(기본 20:00~07:00) 또는 모드에 따라 자동으로 켜고 끄도록 Secure 키에 저장한다. 실제 토글은 crDroid SystemUI/프레임워크의 스케줄러가 수행(이 저장소에 없음).",
+      "mechanism": "AODSchedule fragment가 Settings.Secure 'doze_always_on_auto_mode'(int 모드)와 DOZE_ALWAYS_ON_AUTO_TIME('HH:mm,HH:mm' 문자열)을 putIntForUser/putStringForUser로 기록. 프레임워크 측이 이 값을 읽어 doze_always_on을 바꿈.",
+      "alt_approaches": [
+        {
+          "approach": "adb",
+          "how": "자동화 앱(Tasker 등)이 WRITE_SECURE_SETTINGS(adb pm grant)로 `settings put secure doze_always_on 1/0`을 시간대별 실행",
+          "tradeoff": "ROM 패치 없이도 가능 — 가장 간단한 대체"
+        },
+        {
+          "approach": "xposed",
+          "how": "SystemUI에 AlarmManager 기반 스케줄러를 주입해 doze_always_on 토글",
+          "tradeoff": "SystemUI scope 필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "src/com/crdroid/settings/fragments/ui/doze/AODSchedule.java",
+          "lines": "40-183",
+          "symbols": [
+            "AODSchedule.onCreate",
+            "AODSchedule.updateTimeSetting",
+            "MODE_KEY"
+          ],
+          "role": "스케줄 UI + Secure 키 기록"
+        }
+      ],
+      "call_flow": "AODSchedule.onPreferenceChange -> Settings.Secure.putIntForUser(doze_always_on_auto_mode) / updateTimeSetting -> putStringForUser(DOZE_ALWAYS_ON_AUTO_TIME)",
+      "android_apis": [
+        "Settings.Secure.putStringForUser (hidden)",
+        "TimePickerDialog"
+      ],
+      "example": "settings put secure doze_always_on_auto_mode 2\nsettings put secure doze_always_on_auto_time \"22:00,06:30\"",
+      "test_method": "`adb shell settings get secure doze_always_on_auto_time` 로 저장값 확인 후 시간대 진입 시 AOD 상태 변화 관찰",
+      "failure_modes": "모드 값 의미(0=off,1=time,2=sunset 등)는 프레임워크 구현에 따름 — 이 저장소만으로는 확정 불가",
+      "recovery": "`adb shell settings put secure doze_always_on_auto_mode 0`",
+      "confidence": "medium"
+    },
+    {
+      "vendors": [
+        "crdroid"
+      ],
+      "approach": "framework-patch",
+      "root_requirement": "rom",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 — 고지 유지 시 복사 가능. 단 UI 코드는 hidden Settings 상수(crDroid frameworks_base 패치에 정의)와 SettingsPreferenceFragment에 의존해 일반 앱에서 그대로 빌드되지 않음.",
+      "license_note": "Apache-2.0 (소스 헤더)",
+      "permissions": [
+        "android.permission.WRITE_SECURE_SETTINGS (시스템 앱)"
+      ],
+      "related": [],
+      "android_min": 35,
+      "android_max": 35,
+      "android_notes": "clone은 15.0 브랜치(crDroid 11, Android 15). 실제 동작 코드는 crDroid frameworks_base/SystemUI에 있고 이 저장소는 설정 UI+키만 제공.",
+      "id": "crdroid:sensor-block-per-app",
+      "name_ko": "앱별 센서(근접 등) 차단",
+      "name_en": "Per-app sensor block list",
+      "synonyms": [
+        "앱별 센서 차단",
+        "근접센서 차단 앱",
+        "sensor block",
+        "block proximity for app",
+        "센서 끄기 특정 앱"
+      ],
+      "keywords": [
+        "Settings.System.SENSOR_BLOCK",
+        "SENSOR_BLOCKED_APP",
+        "SENSOR_BLOCKED_APP_DUMMY",
+        "SensorBlock",
+        "pipe-separated package list"
+      ],
+      "category": "custom-rom",
+      "description": "선택한 앱이 포그라운드일 때 센서(주로 근접 센서) 이벤트를 막는다. 설정 UI는 패키지 목록을 '|'로 이어 System 키에 저장하고, 실제 차단은 crDroid 프레임워크(SensorManager/ SystemSensorManager 패치)가 수행.",
+      "mechanism": "SensorBlock fragment: Settings.System.SENSOR_BLOCK(on/off), SENSOR_BLOCKED_APP(차단 목록, 'pkg|pkg' 형식), SENSOR_BLOCKED_APP_DUMMY(UI 보조). parseAndAddToMap/savePackageList가 직렬화.",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "대상 앱 scope에서 SystemSensorManager.registerListenerImpl을 훅해 TYPE_PROXIMITY 등록을 무시",
+          "tradeoff": "앱별 scope 지정 필요, 프레임워크 패치 불필요"
+        },
+        {
+          "approach": "adb",
+          "how": "Android 10+ 개발자 옵션 '센서 사용 중지' 타일 / `cmd sensorservice` 앱별 제한",
+          "tradeoff": "전역 또는 디버그 용도"
+        }
+      ],
+      "code": [
+        {
+          "path": "src/com/crdroid/settings/fragments/misc/SensorBlock.java",
+          "lines": "149-321",
+          "symbols": [
+            "SensorBlock.reset",
+            "SensorBlock.parseAndAddToMap",
+            "SensorBlock.savePackageList"
+          ],
+          "role": "차단 목록 UI/직렬화"
+        },
+        {
+          "path": "res/xml/sensor_block_settings.xml",
+          "symbols": [
+            "sensor_block_applications"
+          ],
+          "role": "설정 화면"
+        }
+      ],
+      "call_flow": "SensorBlock(앱 선택) -> savePackageList -> Settings.System.putString(SENSOR_BLOCKED_APP, \"a|b\") -> (crDroid framework) SensorManager가 포그라운드 패키지와 비교",
+      "android_apis": [
+        "Settings.System.putString",
+        "PackageManager.getPackageInfo"
+      ],
+      "example": "adb shell settings put system sensor_block 1\nadb shell settings put system sensor_blocked_app \"com.whatsapp|org.telegram.messenger\"",
+      "test_method": "통화 앱 목록 추가 후 통화 중 근접센서로 화면이 꺼지지 않는지 확인",
+      "failure_modes": "키 이름 문자열은 crDroid Settings.System 상수 값에 의존(여기서는 상수명만 보임)",
+      "recovery": "해당 키 삭제/초기화: `adb shell settings delete system <key>` (또는 secure); 각 Fragment의 static reset(Context)가 기본값을 정의",
+      "confidence": "medium"
+    },
+    {
+      "vendors": [
+        "crdroid"
+      ],
+      "approach": "framework-patch",
+      "root_requirement": "rom",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 — 고지 유지 시 복사 가능. 단 UI 코드는 hidden Settings 상수(crDroid frameworks_base 패치에 정의)와 SettingsPreferenceFragment에 의존해 일반 앱에서 그대로 빌드되지 않음.",
+      "license_note": "Apache-2.0 (소스 헤더)",
+      "permissions": [
+        "android.permission.WRITE_SECURE_SETTINGS (시스템 앱)"
+      ],
+      "related": [],
+      "android_min": 35,
+      "android_max": 35,
+      "android_notes": "clone은 15.0 브랜치(crDroid 11, Android 15). 실제 동작 코드는 crDroid frameworks_base/SystemUI에 있고 이 저장소는 설정 UI+키만 제공.",
+      "id": "crdroid:smart-pixels",
+      "name_ko": "스마트 픽셀 (픽셀 일부 꺼서 OLED 절전)",
+      "name_en": "Smart Pixels (disable a pixel pattern to save OLED power)",
+      "synonyms": [
+        "스마트 픽셀",
+        "픽셀 끄기 절전",
+        "smart pixels",
+        "OLED 번인 방지 픽셀",
+        "pixel shift"
+      ],
+      "keywords": [
+        "Settings.System.SMART_PIXELS_ENABLE",
+        "SMART_PIXELS_PATTERN",
+        "SMART_PIXELS_ON_POWER_SAVE",
+        "SMART_PIXELS_SHIFT_TIMEOUT"
+      ],
+      "category": "display",
+      "description": "화면 픽셀의 일정 비율(패턴)을 검게 덮어 OLED 소비전력을 줄이고, 주기적으로 패턴 위치를 이동(shift)해 번인을 줄인다. 절전 모드 연동 옵션 포함. 오버레이 구현은 crDroid SystemUI(SmartPixelsService)에 있음.",
+      "mechanism": "SmartPixels fragment가 System 키 smart_pixels_enable, smart_pixels_pattern(기본 5), smart_pixels_on_power_save, smart_pixels_shift_timeout(기본 4)을 기록. SystemUI 서비스가 TYPE_SECURE_SYSTEM_OVERLAY 비트맵 패턴 뷰를 띄우는 구조(이 저장소 밖).",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "TYPE_APPLICATION_OVERLAY + FLAG_NOT_TOUCHABLE 반복 패턴 비트맵 (SYSTEM_ALERT_WINDOW)",
+          "tradeoff": "상태바/내비바 위는 덮지 못함, 접근성 오버레이(TYPE_ACCESSIBILITY_OVERLAY)로는 가능"
+        },
+        {
+          "approach": "xposed",
+          "how": "SystemUI에 TYPE_SECURE_SYSTEM_OVERLAY 뷰 추가",
+          "tradeoff": "SystemUI scope 필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "src/com/crdroid/settings/fragments/ui/SmartPixels.java",
+          "lines": "17-69",
+          "symbols": [
+            "SmartPixels.onCreate",
+            "SmartPixels.reset"
+          ],
+          "role": "키 정의/초기값"
+        },
+        {
+          "path": "res/xml/smart_pixels.xml",
+          "symbols": [
+            "smart_pixels_enable",
+            "smart_pixels_pattern",
+            "smart_pixels_shift_timeout"
+          ],
+          "role": "설정 화면"
+        },
+        {
+          "path": "src/com/crdroid/settings/preferences/SystemSettingsStore.java",
+          "symbols": [
+            "SystemSettingsStore.putInt"
+          ],
+          "role": "Preference -> Settings.System 저장소"
+        }
+      ],
+      "call_flow": "SystemSettingSwitchPreference(smart_pixels_enable) -> SystemSettingsStore.putInt -> Settings.System.putIntForUser -> (SystemUI) SmartPixels 오버레이",
+      "android_apis": [
+        "Settings.System.putIntForUser (hidden)"
+      ],
+      "example": "adb shell settings put system smart_pixels_enable 1\nadb shell settings put system smart_pixels_pattern 3",
+      "test_method": "키 설정 후 화면 확대 촬영으로 격자 패턴 확인",
+      "failure_modes": "LCD에서는 절전 효과 없음; 스크린샷에는 보이지 않음(오버레이 secure)",
+      "recovery": "`adb shell settings put system smart_pixels_enable 0`",
+      "confidence": "medium"
+    },
+    {
+      "vendors": [
+        "crdroid"
+      ],
+      "approach": "framework-patch",
+      "root_requirement": "rom",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 — 고지 유지 시 복사 가능. 단 UI 코드는 hidden Settings 상수(crDroid frameworks_base 패치에 정의)와 SettingsPreferenceFragment에 의존해 일반 앱에서 그대로 빌드되지 않음.",
+      "license_note": "Apache-2.0 (소스 헤더)",
+      "permissions": [
+        "android.permission.WRITE_SECURE_SETTINGS (시스템 앱)"
+      ],
+      "related": [],
+      "android_min": 35,
+      "android_max": 35,
+      "android_notes": "clone은 15.0 브랜치(crDroid 11, Android 15). 실제 동작 코드는 crDroid frameworks_base/SystemUI에 있고 이 저장소는 설정 UI+키만 제공.",
+      "id": "crdroid:adaptive-playback",
+      "name_ko": "적응형 재생 (볼륨 0으로 내리면 일시정지, 올리면 재개)",
+      "name_en": "Adaptive playback: pause on mute, resume when volume restored",
+      "synonyms": [
+        "볼륨 0 일시정지",
+        "적응형 재생",
+        "adaptive playback",
+        "mute pause music",
+        "볼륨 올리면 재생"
+      ],
+      "keywords": [
+        "Settings.System.ADAPTIVE_PLAYBACK_ENABLED",
+        "ADAPTIVE_PLAYBACK_TIMEOUT",
+        "adaptive_playback_timeout"
+      ],
+      "category": "audio-media",
+      "description": "미디어 볼륨을 0으로 내리면 재생을 일시정지하고, 타임아웃(기본 30초) 안에 볼륨을 다시 올리면 재개한다. 실제 로직은 crDroid AudioService/MediaSession 패치(이 저장소 밖).",
+      "mechanism": "AdaptivePlayback fragment가 MainSwitch로 Settings.System.ADAPTIVE_PLAYBACK_ENABLED(0/1)와 ADAPTIVE_PLAYBACK_TIMEOUT(초) 저장.",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "ContentObserver(Settings.System volume_music_*) 또는 VOLUME_CHANGED_ACTION 수신 + MediaSessionManager.getActiveSessions(NotificationListener 권한)로 transportControls.pause/play",
+          "tradeoff": "NotificationListener 권한 필요하지만 ROM/root 불필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "src/com/crdroid/settings/fragments/sound/AdaptivePlayback.java",
+          "lines": "41-87",
+          "symbols": [
+            "AdaptivePlayback.onCheckedChanged",
+            "AdaptivePlayback.reset"
+          ],
+          "role": "키 저장"
+        },
+        {
+          "path": "res/xml/adaptive_playback_settings.xml",
+          "symbols": [
+            "adaptive_playback_timeout"
+          ],
+          "role": "타임아웃 선택"
+        }
+      ],
+      "call_flow": "AdaptivePlayback.onCheckedChanged -> Settings.System.putIntForUser(ADAPTIVE_PLAYBACK_ENABLED) -> (framework) 볼륨 변화 감지 -> pause/resume",
+      "android_apis": [
+        "MediaSessionManager.getActiveSessions (대안)",
+        "AudioManager.VOLUME_CHANGED_ACTION (hidden broadcast)"
+      ],
+      "example": "adb shell settings put system adaptive_playback_enabled 1\nadb shell settings put system adaptive_playback_timeout 30",
+      "test_method": "음악 재생 중 볼륨 0 -> 정지, 30초 내 볼륨 업 -> 재개",
+      "failure_modes": "여러 미디어 세션 동시 재생 시 대상 모호",
+      "recovery": "`adb shell settings put system adaptive_playback_enabled 0`",
+      "confidence": "medium"
+    },
+    {
+      "vendors": [
+        "crdroid"
+      ],
+      "approach": "framework-patch",
+      "root_requirement": "rom",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 — 고지 유지 시 복사 가능. 단 UI 코드는 hidden Settings 상수(crDroid frameworks_base 패치에 정의)와 SettingsPreferenceFragment에 의존해 일반 앱에서 그대로 빌드되지 않음.",
+      "license_note": "Apache-2.0 (소스 헤더)",
+      "permissions": [
+        "android.permission.WRITE_SECURE_SETTINGS (시스템 앱)"
+      ],
+      "related": [
+        "lineagesdk:settings-keys-catalog"
+      ],
+      "android_min": 35,
+      "android_max": 35,
+      "android_notes": "clone은 15.0 브랜치(crDroid 11, Android 15). 실제 동작 코드는 crDroid frameworks_base/SystemUI에 있고 이 저장소는 설정 UI+키만 제공.",
+      "id": "crdroid:volume-steps",
+      "name_ko": "스트림별 볼륨 단계 수 변경 (음악/통화/알람)",
+      "name_en": "Per-stream volume steps (music / call / alarm)",
+      "synonyms": [
+        "볼륨 단계 늘리기",
+        "볼륨 세분화",
+        "volume steps",
+        "max music volume steps",
+        "ro.config.media_vol_steps"
+      ],
+      "keywords": [
+        "max_music_volume",
+        "max_call_volume",
+        "max_alarm_volume",
+        "default_max_music_volume",
+        "AudioService MAX_STREAM_VOLUME",
+        "ro.config.media_vol_steps"
+      ],
+      "category": "audio-media",
+      "description": "음악/통화/알람 스트림의 최대 볼륨 단계를 바꾼다(예: 15 -> 30). UI는 System 키 max_*_volume에 저장하고 crDroid AudioService 패치가 스트림 최대값으로 반영.",
+      "mechanism": "VolumeSteps가 PreferenceScreen의 CustomSeekBarPreference를 순회하며 Settings.System 'default_'+key 값을 기본값으로, key 값을 현재값으로 로드하고 변경 시 putIntForUser(key).",
+      "alt_approaches": [
+        {
+          "approach": "magisk-module",
+          "how": "system.prop에 ro.config.media_vol_steps=30 / ro.config.vc_call_vol_steps (AOSP AudioService가 부팅 시 읽음)",
+          "tradeoff": "재부팅 필요, 스트림 일부만 지원"
+        },
+        {
+          "approach": "xposed",
+          "how": "system_server AudioService의 MAX_STREAM_VOLUME 배열 수정",
+          "tradeoff": "AudioService 초기화 시점 맞춰야 함"
+        }
+      ],
+      "code": [
+        {
+          "path": "src/com/crdroid/settings/fragments/sound/VolumeSteps.java",
+          "lines": "40-75",
+          "symbols": [
+            "VolumeSteps.onCreate",
+            "VolumeSteps.onPreferenceChange"
+          ],
+          "role": "default_ 접두사 기본값 + 저장"
+        },
+        {
+          "path": "res/xml/volume_steps_settings.xml",
+          "symbols": [
+            "max_music_volume",
+            "max_call_volume",
+            "max_alarm_volume"
+          ],
+          "role": "키 목록"
+        }
+      ],
+      "call_flow": "VolumeSteps.onPreferenceChange -> Settings.System.putIntForUser(\"max_music_volume\", n) -> (framework AudioService) 스트림 max 재설정",
+      "android_apis": [
+        "Settings.System.putIntForUser (hidden)",
+        "AudioManager.getStreamMaxVolume"
+      ],
+      "example": "adb shell settings put system max_music_volume 30   # 이후 재부팅/오디오서비스 재적용",
+      "test_method": "`adb shell cmd media_session volume --stream 3 --get` 또는 AudioManager.getStreamMaxVolume(STREAM_MUSIC) 확인",
+      "failure_modes": "너무 큰 값은 저볼륨 구간 해상도 문제/블루투스 절대볼륨과 불일치",
+      "recovery": "`adb shell settings delete system max_music_volume` 후 재부팅",
+      "confidence": "medium"
+    },
+    {
+      "vendors": [
+        "crdroid"
+      ],
+      "approach": "framework-patch",
+      "root_requirement": "rom",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 — 고지 유지 시 복사 가능. 단 UI 코드는 hidden Settings 상수(crDroid frameworks_base 패치에 정의)와 SettingsPreferenceFragment에 의존해 일반 앱에서 그대로 빌드되지 않음.",
+      "license_note": "Apache-2.0 (소스 헤더)",
+      "permissions": [
+        "android.permission.WRITE_SECURE_SETTINGS (시스템 앱)"
+      ],
+      "related": [],
+      "android_min": 35,
+      "android_max": 35,
+      "android_notes": "clone은 15.0 브랜치(crDroid 11, Android 15). 실제 동작 코드는 crDroid frameworks_base/SystemUI에 있고 이 저장소는 설정 UI+키만 제공.",
+      "id": "crdroid:keybox-data-import",
+      "name_ko": "Keybox XML 가져오기 (키 증명 스푸핑용 Secure 키 저장)",
+      "name_en": "Import keybox XML into Settings.Secure.KEYBOX_DATA (attestation spoofing)",
+      "synonyms": [
+        "키박스 가져오기",
+        "keybox.xml",
+        "Play Integrity strong",
+        "키 증명 스푸핑",
+        "attestation keybox"
+      ],
+      "keywords": [
+        "Settings.Secure.KEYBOX_DATA",
+        "KeyboxDataPreference",
+        "XmlPullParser",
+        "NumberOfKeyboxes",
+        "algorithm ecdsa rsa",
+        "format pem",
+        "ACTION_OPEN_DOCUMENT"
+      ],
+      "category": "privacy-security",
+      "description": "사용자가 고른 keybox.xml(ECDSA/RSA 키·인증서 체인, PEM)을 검증한 뒤 전체 XML 문자열을 Settings.Secure.KEYBOX_DATA에 저장한다. crDroid 프레임워크의 키스토어 스푸핑 계층이 이 값을 읽어 하드웨어 키 증명을 대체(이 저장소 밖).",
+      "mechanism": "KeyboxDataPreference가 ActivityResultLauncher로 text/xml 문서를 열고 확장자/MIME 확인 후 내용을 읽어 validateXml: XmlPullParser로 NumberOfKeyboxes, Key algorithm(ecdsa/rsa), PrivateKey/Certificate format=pem 존재를 검사. 통과 시 Settings.Secure.putString(KEYBOX_DATA, xml), 삭제 버튼은 null 저장.",
+      "alt_approaches": [
+        {
+          "approach": "zygisk",
+          "how": "TrickyStore 등 Zygisk/KSU 모듈이 /data/adb/tricky_store/keybox.xml을 읽어 keystore2 응답 위조",
+          "tradeoff": "root 필요, ROM 불필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "src/com/crdroid/settings/preferences/KeyboxDataPreference.java",
+          "lines": "40-212",
+          "symbols": [
+            "KeyboxDataPreference.handleFileSelected",
+            "KeyboxDataPreference.validateXml",
+            "KEYBOX_DATA"
+          ],
+          "role": "파일 선택/검증/저장"
+        },
+        {
+          "path": "res/xml/crdroid_settings_misc.xml",
+          "lines": "43-46",
+          "symbols": [
+            "KeyboxDataPreference"
+          ],
+          "role": "기타 설정 화면 배치"
+        }
+      ],
+      "call_flow": "KeyboxDataPreference(click) -> ACTION_OPEN_DOCUMENT -> handleFileSelected -> validateXml -> Settings.Secure.putString(KEYBOX_DATA)",
+      "android_apis": [
+        "Intent.ACTION_OPEN_DOCUMENT",
+        "XmlPullParserFactory",
+        "Settings.Secure.putString"
+      ],
+      "example": "parser = XmlPullParserFactory.newInstance().newPullParser(); parser.setInput(StringReader(xml))\n// NumberOfKeyboxes >= 1, 각 <Key algorithm=ecdsa|rsa>에 <PrivateKey format=pem>, <Certificate format=pem>\nSettings.Secure.putString(cr, KEYBOX_DATA, xml)",
+      "test_method": "`adb shell settings get secure keybox_data | head` 로 저장 확인 (민감 정보이므로 로그 공유 금지)",
+      "failure_modes": "개인키가 Secure 설정 DB(평문)에 저장 — 보안 민감; 유출/폐기된 keybox는 Google에 의해 차단",
+      "recovery": "UI의 삭제 버튼 또는 `adb shell settings delete secure keybox_data`",
+      "confidence": "high"
+    },
+    {
+      "vendors": [
+        "crdroid"
+      ],
+      "approach": "framework-patch",
+      "root_requirement": "rom",
+      "reuse": "adapt",
+      "reuse_notes": "Apache-2.0 — 고지 유지 시 복사 가능. 단 UI 코드는 hidden Settings 상수(crDroid frameworks_base 패치에 정의)와 SettingsPreferenceFragment에 의존해 일반 앱에서 그대로 빌드되지 않음.",
+      "license_note": "Apache-2.0 (소스 헤더)",
+      "permissions": [
+        "android.permission.WRITE_SECURE_SETTINGS (시스템 앱)"
+      ],
+      "related": [],
+      "android_min": 35,
+      "android_max": 35,
+      "android_notes": "clone은 15.0 브랜치(crDroid 11, Android 15). 실제 동작 코드는 crDroid frameworks_base/SystemUI에 있고 이 저장소는 설정 UI+키만 제공.",
+      "id": "crdroid:cutout-force-fullscreen",
+      "name_ko": "앱별 디스플레이 컷아웃(노치) 영역 강제 전체화면",
+      "name_en": "Per-app force full screen into display cutout",
+      "synonyms": [
+        "노치 영역 전체화면",
+        "컷아웃 강제 확장",
+        "force fullscreen cutout",
+        "펀치홀 전체화면 앱별"
+      ],
+      "keywords": [
+        "CutoutFullscreenController",
+        "shouldForceCutoutFullscreen",
+        "addApp",
+        "removeApp",
+        "LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS"
+      ],
+      "category": "window-multitask",
+      "description": "앱 목록 UI에서 선택한 앱을 컷아웃 영역까지 강제로 그리게 한다. 목록 관리는 crDroid 프레임워크 내부 유틸 com.android.internal.util.crdroid.cutout.CutoutFullscreenController가 담당하고 WindowManager 측 패치가 적용.",
+      "mechanism": "DisplayCutoutForceFullscreenFragment가 설치 앱 목록을 표시하고 스위치 변경 시 CutoutFullscreenController.addApp/removeApp 호출, 상태는 shouldForceCutoutFullscreen(pkg)로 조회. 컨트롤러는 Settings 키에 패키지 목록을 저장하고 프레임워크(DisplayPolicy/WindowState)가 layoutInDisplayCutoutMode를 ALWAYS로 덮어씀(이 저장소 밖).",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "대상 앱에서 Window.setAttributes/PhoneWindow 생성 후 attributes.layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS(API 30+)",
+          "tradeoff": "앱별 scope 필요"
+        },
+        {
+          "approach": "adb",
+          "how": "개발자 옵션 디스플레이 컷아웃 시뮬레이션/ `cmd overlay` 컷아웃 숨김 오버레이",
+          "tradeoff": "앱별 아님"
+        }
+      ],
+      "code": [
+        {
+          "path": "src/com/crdroid/settings/fragments/ui/DisplayCutoutForceFullscreenFragment.java",
+          "lines": "54-260",
+          "symbols": [
+            "DisplayCutoutForceFullscreenFragment",
+            "shouldForceCutoutFullscreen",
+            "addApp",
+            "removeApp"
+          ],
+          "role": "앱 목록 UI + 컨트롤러 호출"
+        }
+      ],
+      "call_flow": "DisplayCutoutForceFullscreenFragment(switch) -> CutoutFullscreenController.addApp(pkg) -> (framework) 해당 앱 창 layoutInDisplayCutoutMode 강제",
+      "android_apis": [
+        "WindowManager.LayoutParams.layoutInDisplayCutoutMode"
+      ],
+      "example": "// Xposed 대체: hook Activity.onCreate after { window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS } }",
+      "test_method": "앱 선택 후 강제 종료/재실행 -> 상단 컷아웃 옆까지 콘텐츠 표시",
+      "failure_modes": "일부 앱 UI가 카메라 구멍에 가려짐",
+      "recovery": "목록에서 앱 해제 후 앱 재시작",
+      "confidence": "medium"
+    }
+  ]
+}

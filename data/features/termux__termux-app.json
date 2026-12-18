@@ -1,0 +1,666 @@
+{
+  "project": "termux/termux-app",
+  "commit": "e2b18af452cd4a67e349e85a2de74b226613717b",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:power-perf-net-domain",
+  "project_summary": {
+    "features_summary": "JNI PTY 서브프로세스, Apache-2.0 터미널 에뮬레이터/뷰 라이브러리, APK 내장 bootstrap 설치, RUN_COMMAND 외부 실행 API(allow-external-apps), 셸 환경·shebang 처리, wakelock 서비스 / Terminal emulator & Linux userland for Android",
+    "android_versions": {
+      "min_api": 21,
+      "target_api": 28,
+      "notes": "targetSdk 28 intentionally (Android 10+ W^X exec restriction from app data dir)."
+    },
+    "devices_roms": "Any; works without root; 'su' inside Termux for rooted devices",
+    "root_requirement": "none",
+    "permissions": [
+      "android.permission.INTERNET",
+      "android.permission.WAKE_LOCK",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+      "android.permission.MANAGE_EXTERNAL_STORAGE",
+      "android.permission.SYSTEM_ALERT_WINDOW",
+      "android.permission.RECEIVE_BOOT_COMPLETED",
+      "android.permission.READ_LOGS",
+      "android.permission.DUMP",
+      "android.permission.WRITE_SECURE_SETTINGS"
+    ],
+    "dependencies": [
+      "terminal-emulator (Apache-2.0)",
+      "terminal-view (Apache-2.0)",
+      "termux-shared",
+      "bootstrap zips from termux-packages releases (downloaded at build, SHA-256 pinned)"
+    ],
+    "buildability": "gradle + NDK; build downloads bootstrap zips from GitHub; not built here (unverified)",
+    "code_quality": 4,
+    "security_risk": "RUN_COMMAND lets permitted apps run arbitrary code in Termux context (guarded by dangerous permission + allow-external-apps). READ_LOGS/DUMP/WRITE_SECURE_SETTINGS declared for adb-grant use.",
+    "reuse_value": 5,
+    "alternatives": [
+      "jackpal Android-Terminal-Emulator (archived)",
+      "ConnectBot",
+      "UserLAnd",
+      "NeoTerm"
+    ],
+    "key_paths": {
+      "pty jni": "terminal-emulator/src/main/jni/termux.c",
+      "emulator": "terminal-emulator/src/main/java/com/termux/terminal",
+      "run command": "app/src/main/java/com/termux/app/RunCommandService.java",
+      "installer": "app/src/main/java/com/termux/app/TermuxInstaller.java",
+      "environment": "termux-shared/src/main/java/com/termux/shared/termux/shell/command/environment"
+    }
+  },
+  "features": [
+    {
+      "id": "termux:pty-subprocess-jni",
+      "name_ko": "JNI로 /dev/ptmx PTY 생성 후 fork/exec 셸 실행",
+      "name_en": "PTY subprocess creation via JNI (/dev/ptmx + fork/execvp)",
+      "synonyms": [
+        "안드로이드 PTY",
+        "의사 터미널 생성",
+        "앱 내 터미널 셸",
+        "pseudo terminal android",
+        "forkpty jni"
+      ],
+      "keywords": [
+        "/dev/ptmx",
+        "grantpt",
+        "unlockpt",
+        "ptsname_r",
+        "IUTF8",
+        "TIOCSWINSZ",
+        "setsid",
+        "dup2",
+        "/proc/self/fd",
+        "clearenv",
+        "execvp",
+        "JNI.createSubprocess",
+        "JNI.waitFor"
+      ],
+      "category": "terminal-shell",
+      "vendors": [
+        "all"
+      ],
+      "description": "네이티브 코드에서 /dev/ptmx를 열어 grantpt/unlockpt/ptsname_r로 슬레이브를 얻고 termios에 IUTF8·창 크기를 설정한 뒤 fork한다. 자식은 시그널 마스크 해제, setsid로 새 세션, 슬레이브를 0/1/2에 dup2, /proc/self/fd를 돌며 나머지 FD 닫기, clearenv 후 지정 환경 putenv, chdir, execvp. 부모는 master FD와 pid를 Java로 돌려준다.",
+      "mechanism": "TerminalSession.initializeEmulator → JNI.createSubprocess(shellPath,cwd,args,env,pid[],rows,cols,cellW,cellH) → termux.c create_subprocess → master fd를 FileDescriptor로 감싸 3개 스레드: InputReader(read → ByteQueue mProcessToTerminalIOQueue → MSG_NEW_INPUT로 메인 스레드 emulator.append), OutputWriter(mTerminalToProcessIOQueue → write), Waiter(JNI.waitFor → exit code). 리사이즈는 JNI.setPtyWindowSize(TIOCSWINSZ), 종료는 Os.kill(pid,SIGKILL).",
+      "approach": "native",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "ProcessBuilder/Runtime.exec (파이프, PTY 없음)",
+          "tradeoff": "isatty 실패: vim/top/컬러/잡컨트롤 불가"
+        },
+        {
+          "approach": "native",
+          "how": "bionic forkpty()/openpty() (API 23+)",
+          "tradeoff": "더 간단, 구형 API 미지원"
+        }
+      ],
+      "code": [
+        {
+          "path": "terminal-emulator/src/main/jni/termux.c",
+          "lines": "25-115",
+          "symbols": [
+            "create_subprocess",
+            "grantpt",
+            "execvp"
+          ],
+          "role": "PTY + fork/exec"
+        },
+        {
+          "path": "terminal-emulator/src/main/jni/termux.c",
+          "lines": "117-218",
+          "symbols": [
+            "Java_com_termux_terminal_JNI_createSubprocess",
+            "Java_com_termux_terminal_JNI_setPtyWindowSize",
+            "Java_com_termux_terminal_JNI_waitFor"
+          ],
+          "role": "JNI entry points"
+        },
+        {
+          "path": "terminal-emulator/src/main/java/com/termux/terminal/JNI.java",
+          "lines": "1-41",
+          "symbols": [
+            "createSubprocess",
+            "setPtyWindowSize",
+            "waitFor"
+          ],
+          "role": "Java natives"
+        },
+        {
+          "path": "terminal-emulator/src/main/java/com/termux/terminal/TerminalSession.java",
+          "lines": "100-260",
+          "symbols": [
+            "initializeEmulator",
+            "updateSize",
+            "finishIfRunning",
+            "mProcessToTerminalIOQueue"
+          ],
+          "role": "I/O threads and lifecycle"
+        }
+      ],
+      "call_flow": "TermuxService.createTermuxSession → TermuxSession.execute → new TerminalSession → TerminalView 크기 결정 → initializeEmulator → JNI.createSubprocess → reader/writer/waiter threads",
+      "android_apis": [
+        "JNI",
+        "android.system.Os.kill"
+      ],
+      "permissions": [],
+      "root_requirement": "none",
+      "android_min": 21,
+      "android_max": null,
+      "android_notes": "Android 10+ W^X: targetSdk>=29 앱은 앱 데이터 디렉터리의 바이너리를 execve 불가 → Termux는 targetSdk 28 유지(Play 배포 제약의 원인). 자식 프로세스는 앱 UID/SELinux untrusted_app 도메인으로 실행. Android 12+ phantom process killer(32개 초과 시 종료) 주의.",
+      "vendor_notes": "일부 OEM은 백그라운드 자식 프로세스를 공격적으로 종료.",
+      "reuse": "copy",
+      "reuse_notes": "terminal-emulator 모듈은 Apache-2.0(jackpal 유래) 예외 → 라이선스 고지 후 재사용 가능. 앱 모듈은 GPLv3.",
+      "license_note": "GPL-3.0-only (terminal-emulator/terminal-view: Apache-2.0)",
+      "example": "int ptm = open(\"/dev/ptmx\", O_RDWR|O_CLOEXEC); grantpt(ptm); unlockpt(ptm);\nchar name[64]; ptsname_r(ptm, name, sizeof name);\nstruct winsize ws = {rows, cols}; ioctl(ptm, TIOCSWINSZ, &ws);\npid_t pid = fork();\nif (pid == 0) { setsid(); int s = open(name, O_RDWR);\n  dup2(s,0); dup2(s,1); dup2(s,2); /* close other fds */\n  execvp(cmd, argv); _exit(127); }\nreturn ptm;  // Java reads/writes this fd",
+      "test_method": "터미널에서 'tty; stty size; echo $TERM' 및 vim/htop 실행 확인",
+      "failure_modes": "/dev/ptmx 접근 불가(SELinux 제약 ROM), 실행 파일 W^X 거부(EACCES), phantom process killer로 세션 종료.",
+      "recovery": "세션 종료(exit/kill), 앱 강제 종료; Android 12+ 'adb shell device_config put activity_manager max_phantom_processes 2147483647' 또는 개발자 옵션 'Disable child process restrictions'.",
+      "related": [
+        "termux:terminal-emulator-parser",
+        "termux:run-command-intent",
+        "termux:shell-environment"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "termux:terminal-emulator-parser",
+      "name_ko": "VT100/xterm 이스케이프 시퀀스 파서·화면 버퍼 (TerminalEmulator)",
+      "name_en": "VT100/xterm escape-sequence emulator and screen buffer",
+      "synonyms": [
+        "터미널 에뮬레이터 라이브러리",
+        "ANSI 이스케이프 파서",
+        "xterm 에뮬레이션",
+        "terminal view android",
+        "sixel 이미지"
+      ],
+      "keywords": [
+        "TerminalEmulator.append",
+        "processByte",
+        "processCodePoint",
+        "ESC_CSI",
+        "DECSET",
+        "doOsc",
+        "TerminalBuffer",
+        "TerminalRow",
+        "WcWidth",
+        "xterm-256color",
+        "TerminalSixel"
+      ],
+      "category": "terminal-shell",
+      "vendors": [
+        "all"
+      ],
+      "description": "PTY 출력 바이트를 UTF-8 디코딩하며 상태 머신(ESC, CSI, OSC, DCS 등)으로 처리해 커서 이동·스크롤 영역·DECSET 모드(대체 화면, 앱 커서키, 마우스 추적, bracketed paste)·256/트루컬러 스타일·OSC 52 클립보드·Sixel 이미지를 TerminalBuffer(원형 스크롤백)에 반영한다. TerminalView가 이를 Canvas로 렌더링하고 KeyHandler가 키를 이스케이프로 변환.",
+      "mechanism": "TerminalSession MainThreadHandler → TerminalEmulator.append(buffer,len) → processByte(UTF-8 조립) → processCodePoint → mEscapeState 분기: doEsc / doCsi(ESC_CSI_*) / doOsc(OSC 0/2 제목, 4/10/11 색, 52 클립보드) / DECSET 비트(DECSET_BIT_*) → TerminalBuffer/TerminalRow 셀·스타일(TextStyle 64bit encode) 갱신 → TerminalSessionClient.onTextChanged → TerminalView.invalidate. 키: KeyHandler.getCode(keyCode, mods, cursorApp, keypadApp).",
+      "approach": "public-api",
+      "alt_approaches": [
+        {
+          "approach": "other",
+          "how": "WebView + xterm.js",
+          "tradeoff": "구현 쉬움, 메모리·지연 증가"
+        }
+      ],
+      "code": [
+        {
+          "path": "terminal-emulator/src/main/java/com/termux/terminal/TerminalEmulator.java",
+          "lines": "60-200",
+          "symbols": [
+            "ESC_CSI",
+            "DECSET_BIT_APPLICATION_CURSOR_KEYS"
+          ],
+          "role": "state/mode constants"
+        },
+        {
+          "path": "terminal-emulator/src/main/java/com/termux/terminal/TerminalEmulator.java",
+          "lines": "688-720",
+          "symbols": [
+            "append",
+            "processByte"
+          ],
+          "role": "byte input"
+        },
+        {
+          "path": "terminal-emulator/src/main/java/com/termux/terminal/TerminalEmulator.java",
+          "lines": "2009-2100",
+          "symbols": [
+            "doEsc"
+          ],
+          "role": "ESC handling"
+        },
+        {
+          "path": "terminal-emulator/src/main/java/com/termux/terminal/TerminalEmulator.java",
+          "lines": "2754-2850",
+          "symbols": [
+            "doOsc"
+          ],
+          "role": "OSC handling"
+        },
+        {
+          "path": "terminal-emulator/src/main/java/com/termux/terminal/KeyHandler.java",
+          "lines": "1-100",
+          "symbols": [
+            "KeyHandler"
+          ],
+          "role": "key → escape codes"
+        }
+      ],
+      "call_flow": "PTY read thread → ByteQueue → MainThreadHandler → TerminalEmulator.append → TerminalBuffer → TerminalView.onDraw",
+      "android_apis": [
+        "android.graphics.Canvas",
+        "Handler"
+      ],
+      "permissions": [],
+      "root_requirement": "none",
+      "android_min": 21,
+      "android_max": null,
+      "android_notes": "",
+      "vendor_notes": "",
+      "reuse": "copy",
+      "reuse_notes": "terminal-emulator/terminal-view 라이브러리는 Apache-2.0, JitPack으로 배포되어 다른 앱(예: 루트 셸 앱)에 그대로 임베드 가능.",
+      "license_note": "GPL-3.0-only (terminal-emulator/terminal-view: Apache-2.0)",
+      "example": "// gradle: implementation 'com.github.termux.termux-app:terminal-view:<ver>'\nval session = TerminalSession(\"/system/bin/sh\", filesDir.path, arrayOf(), arrayOf(\"TERM=xterm-256color\"), 2000, client)\nterminalView.setTerminalViewClient(viewClient)\nterminalView.attachSession(session)",
+      "test_method": "터미널에서 'printf \"\\e[31mred\\e[0m\"', vim/tmux/htop 렌더링, 'tput colors' 확인",
+      "failure_modes": "미지원 시퀀스 무시로 TUI 깨짐, 매우 큰 출력 시 UI 스레드 부하.",
+      "recovery": "'reset' 명령 또는 세션 재시작.",
+      "related": [
+        "termux:pty-subprocess-jni"
+      ],
+      "confidence": "medium"
+    },
+    {
+      "id": "termux:run-command-intent",
+      "name_ko": "RUN_COMMAND Intent로 외부 앱에서 Termux 명령 실행 (allow-external-apps 정책)",
+      "name_en": "RUN_COMMAND intent API for external apps",
+      "synonyms": [
+        "Tasker로 Termux 실행",
+        "외부 앱 쉘 명령 실행",
+        "termux run command",
+        "intent shell execution",
+        "자동화 스크립트 실행"
+      ],
+      "keywords": [
+        "com.termux.RUN_COMMAND",
+        "com.termux.permission.RUN_COMMAND",
+        "RUN_COMMAND_PATH",
+        "RUN_COMMAND_ARGUMENTS",
+        "RUN_COMMAND_BACKGROUND",
+        "RUN_COMMAND_PENDING_INTENT",
+        "allow-external-apps",
+        "~/.termux/termux.properties",
+        "ACTION_SERVICE_EXECUTE"
+      ],
+      "category": "automation",
+      "vendors": [
+        "all"
+      ],
+      "description": "exported RunCommandService가 dangerous 보호수준의 RUN_COMMAND 권한을 가진 앱의 Intent를 받아 실행 파일 경로·인자·stdin·작업 디렉터리·러너(터미널 세션/백그라운드 AppShell)·결과 PendingIntent를 ExecutionCommand로 만들고, termux.properties의 allow-external-apps=true일 때만 TermuxService(ACTION_SERVICE_EXECUTE)로 넘긴다. 위반 시 강제 알림으로 사용자에게 경고.",
+      "mechanism": "RunCommandService.onStartCommand: action 검사 → EXTRA_COMMAND_PATH/ARGUMENTS(콤마 대체 문자 옵션)/STDIN/WORKDIR/RUNNER(or BACKGROUND)/SESSION_ACTION/PENDING_INTENT 파싱 → TermuxPluginUtils.checkIfAllowExternalAppsPolicyIsViolated → getExpandedTermuxPath('~/' '$PREFIX/' 확장) → 실행 파일 존재/권한 검사 → Intent(ACTION_SERVICE_EXECUTE, executableUri)로 TermuxService 시작 → actionServiceExecute → executeTermuxTaskCommand(AppShell: Runtime.exec, 결과를 PendingIntent로 반환) 또는 executeTermuxSessionCommand(새 터미널 세션).",
+      "approach": "public-api",
+      "alt_approaches": [
+        {
+          "approach": "other",
+          "how": "Termux:Tasker 플러그인(~/.termux/tasker 스크립트)",
+          "tradeoff": "Tasker 전용"
+        },
+        {
+          "approach": "adb",
+          "how": "adb shell run-as com.termux (debuggable 빌드만)",
+          "tradeoff": "일반 빌드 불가"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/com/termux/app/RunCommandService.java",
+          "lines": "58-300",
+          "symbols": [
+            "onStartCommand",
+            "checkIfAllowExternalAppsPolicyIsViolated",
+            "getExpandedTermuxPath",
+            "ACTION_SERVICE_EXECUTE"
+          ],
+          "role": "intent parsing + policy"
+        },
+        {
+          "path": "app/src/main/AndroidManifest.xml",
+          "lines": "15-21",
+          "symbols": [
+            "permission.RUN_COMMAND",
+            "dangerous"
+          ],
+          "role": "custom permission"
+        },
+        {
+          "path": "app/src/main/AndroidManifest.xml",
+          "lines": "200-207",
+          "symbols": [
+            "RunCommandService"
+          ],
+          "role": "exported service"
+        },
+        {
+          "path": "app/src/main/java/com/termux/app/TermuxService.java",
+          "lines": "150-560",
+          "symbols": [
+            "actionServiceExecute",
+            "executeTermuxTaskCommand",
+            "executeTermuxSessionCommand"
+          ],
+          "role": "execution dispatch"
+        },
+        {
+          "path": "termux-shared/src/main/java/com/termux/shared/termux/plugins/TermuxPluginUtils.java",
+          "lines": "457-480",
+          "symbols": [
+            "checkIfAllowExternalAppsPolicyIsViolated"
+          ],
+          "role": "policy check"
+        }
+      ],
+      "call_flow": "External app (holds RUN_COMMAND perm) startService(RUN_COMMAND) → RunCommandService → TermuxService.actionServiceExecute → AppShell / TermuxSession → PendingIntent result",
+      "android_apis": [
+        "Service",
+        "PendingIntent",
+        "Context.startForegroundService"
+      ],
+      "permissions": [
+        "com.termux.permission.RUN_COMMAND"
+      ],
+      "root_requirement": "none",
+      "android_min": 21,
+      "android_max": null,
+      "android_notes": "Android 8+ 백그라운드 서비스 제한 → 호출 앱은 startForegroundService 필요. 권한은 dangerous라 호출 앱이 런타임 요청해야 함.",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPLv3. '사용자 opt-in 속성 + 커스텀 dangerous 권한 + 위반 알림' 다층 보호 패턴 참고.",
+      "license_note": "GPL-3.0-only (terminal-emulator/terminal-view: Apache-2.0)",
+      "example": "val i = Intent(\"com.termux.RUN_COMMAND\").setClassName(\"com.termux\", \"com.termux.app.RunCommandService\")\n  .putExtra(\"com.termux.RUN_COMMAND_PATH\", \"/data/data/com.termux/files/usr/bin/bash\")\n  .putExtra(\"com.termux.RUN_COMMAND_ARGUMENTS\", arrayOf(\"-c\", \"uptime\"))\n  .putExtra(\"com.termux.RUN_COMMAND_BACKGROUND\", true)\nstartForegroundService(i)  // requires allow-external-apps=true in ~/.termux/termux.properties",
+      "test_method": "echo 'allow-external-apps=true' >> ~/.termux/termux.properties; termux-reload-settings; adb shell am startservice(권한 보유 셸 아님 → 실패 확인) 또는 Tasker 테스트",
+      "failure_modes": "권한 미승인 SecurityException, 정책 미설정 시 강제 알림 후 거부, 콤마 포함 인자 분리 문제.",
+      "recovery": "termux.properties에서 allow-external-apps 제거 후 termux-reload-settings; 설정 > 앱 권한에서 RUN_COMMAND 회수.",
+      "related": [
+        "termux:pty-subprocess-jni",
+        "termux:shell-environment",
+        "pcapdroid:capture-ctrl-intent"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "termux:bootstrap-install",
+      "name_ko": "APK 내장 bootstrap zip을 $PREFIX로 설치 (스테이징·심볼릭링크·실행권한)",
+      "name_en": "Bootstrap installation from APK-embedded zip into $PREFIX",
+      "synonyms": [
+        "termux 부트스트랩",
+        "리눅스 사용자공간 설치",
+        "prefix 설치",
+        "bootstrap zip extract",
+        "앱 내 리눅스 환경"
+      ],
+      "keywords": [
+        "libtermux-bootstrap.so",
+        ".incbin bootstrap-aarch64.zip",
+        "getZip",
+        "SYMLINKS.txt",
+        "TERMUX_STAGING_PREFIX_DIR",
+        "/data/data/com.termux/files/usr",
+        "Os.chmod 0700",
+        "Os.symlink",
+        "renameTo",
+        "termux-setup-storage"
+      ],
+      "category": "terminal-shell",
+      "vendors": [
+        "all"
+      ],
+      "description": "빌드 시 아키텍처별 bootstrap zip(체크섬 검증)을 어셈블리 .incbin으로 libtermux-bootstrap.so에 내장하고, 첫 실행 시 JNI getZip()으로 바이트를 받아 스테이징 디렉터리에 풀고 bin/·libexec 등 실행 파일에 0700을 주며 SYMLINKS.txt의 링크를 Os.symlink로 만든 뒤 스테이징을 $PREFIX로 원자적 rename한다. 외부 저장소 설치·잘못된 파일 경로를 거부. 저장소 접근은 ~/storage 심볼릭링크로 제공.",
+      "mechanism": "TermuxInstaller.setupBootstrapIfNeeded: PREFIX 존재/비어있음 검사 → isAppInstalledOnExternalStorage 거부 → 스테이징·PREFIX 삭제 → loadZipBytes(System.loadLibrary('termux-bootstrap'); getZip()) → ZipInputStream 순회: SYMLINKS.txt('타깃←링크' 파싱) / 그 외 파일 쓰기, bin/ libexec lib/apt/apt-helper lib/apt/methods면 Os.chmod 0700 → 모든 symlink 생성 → STAGING.renameTo(PREFIX) → whenDone. setupStorageSymlinks: ~/storage/{shared,downloads,dcim,...}. app/build.gradle downloadBootstrap: GitHub release URL + SHA-256 검증 후 src/main/cpp에 배치.",
+      "approach": "build-system",
+      "alt_approaches": [
+        {
+          "approach": "other",
+          "how": "첫 실행 시 네트워크로 rootfs 다운로드(UserLAnd, Andronix)",
+          "tradeoff": "APK 작음, 네트워크 의존"
+        },
+        {
+          "approach": "magisk-module",
+          "how": "Magisk 모듈로 /system/xbin에 busybox/바이너리 배치",
+          "tradeoff": "루트 필요, 앱 독립"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/com/termux/app/TermuxInstaller.java",
+          "lines": "44-230",
+          "symbols": [
+            "setupBootstrapIfNeeded",
+            "SYMLINKS.txt",
+            "TERMUX_STAGING_PREFIX_DIR_PATH"
+          ],
+          "role": "extract + symlink + rename"
+        },
+        {
+          "path": "app/src/main/java/com/termux/app/TermuxInstaller.java",
+          "lines": "290-386",
+          "symbols": [
+            "loadZipBytes",
+            "getZip"
+          ],
+          "role": "storage symlinks + JNI zip"
+        },
+        {
+          "path": "app/src/main/cpp/termux-bootstrap-zip.S",
+          "lines": "1-14",
+          "symbols": [
+            "incbin"
+          ],
+          "role": "embed zip in .so"
+        },
+        {
+          "path": "app/build.gradle",
+          "lines": "160-241",
+          "symbols": [
+            "downloadBootstrap",
+            "downloadBootstraps"
+          ],
+          "role": "build-time download + checksum"
+        }
+      ],
+      "call_flow": "TermuxActivity.onCreate → TermuxInstaller.setupBootstrapIfNeeded → loadZipBytes (JNI) → extract → rename → TermuxService session start",
+      "android_apis": [
+        "java.util.zip.ZipInputStream",
+        "android.system.Os.symlink/chmod",
+        "System.loadLibrary"
+      ],
+      "permissions": [],
+      "root_requirement": "none",
+      "android_min": 21,
+      "android_max": null,
+      "android_notes": "$PREFIX 경로가 /data/data/com.termux/files/usr로 고정(패키지명 변경 시 패키지 전체 재빌드 필요). targetSdk 28 이유는 W^X(Android 10+) 회피. 보조 사용자/워크 프로필에서는 /data/user/N 경로 문제.",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPLv3 앱 코드. '.incbin으로 zip을 lib*.so에 넣어 nativeLibraryDir로 추출' 기법은 범용.",
+      "license_note": "GPL-3.0-only (terminal-emulator/terminal-view: Apache-2.0)",
+      "example": "// asm: .section .rodata; .global blob; blob: .incbin \"bootstrap.zip\"; blob_end:\n// C: JNIEXPORT jbyteArray JNICALL ..._getZip(...) -> copy blob..blob_end into byte[]\nZipInputStream(ByteArrayInputStream(getZip())).use { z -> generateSequence { z.nextEntry }.forEach { e ->\n  val f = File(staging, e.name); f.parentFile.mkdirs(); f.outputStream().use { z.copyTo(it) }\n  if (e.name.startsWith(\"bin/\")) Os.chmod(f.path, 0b111000000) } }\nstaging.renameTo(prefix)",
+      "test_method": "앱 데이터 삭제 후 첫 실행 → 'ls $PREFIX/bin | wc -l; pkg update'",
+      "failure_modes": "저장 공간 부족, 외부 저장소 설치 시 거부, SYMLINKS.txt 누락 RuntimeException, 부분 추출 시 스테이징 남음(다음 실행에서 정리).",
+      "recovery": "앱 데이터 삭제 후 재실행(재설치); 실패 다이얼로그의 'Retry'.",
+      "related": [
+        "termux:shell-environment",
+        "termux:pty-subprocess-jni"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "termux:shell-environment",
+      "name_ko": "셸 환경변수 구성과 shebang/ELF 판별 실행 (termux-exec 대체 경로)",
+      "name_en": "Shell environment setup and shebang/ELF-aware command launching",
+      "synonyms": [
+        "PREFIX PATH 설정",
+        "shebang 처리",
+        "/bin/sh 경로 문제",
+        "termux-exec",
+        "LD_LIBRARY_PATH 안드로이드"
+      ],
+      "keywords": [
+        "TermuxShellEnvironment",
+        "AndroidShellEnvironment",
+        "PREFIX",
+        "PATH=$PREFIX/bin",
+        "LD_LIBRARY_PATH",
+        "DT_RUNPATH",
+        "TMPDIR",
+        "BOOTCLASSPATH",
+        "setupShellCommandArguments",
+        "0x7F ELF",
+        "termux.env"
+      ],
+      "category": "terminal-shell",
+      "vendors": [
+        "all"
+      ],
+      "description": "세션/작업마다 HOME·PREFIX·PATH·TMPDIR·LANG·TERM=xterm-256color와 ANDROID_ROOT/BOOTCLASSPATH 등 시스템 변수를 복사한 환경을 만들고, 실행 파일 첫 바이트를 읽어 ELF면 직접, shebang이면 '/bin/foo'·'/usr/bin/foo'를 $PREFIX/bin/foo로 바꿔 인터프리터로, 둘 다 아니면 $PREFIX/bin/sh로 실행한다. Android 7+ 바이너리는 DT_RUNPATH를 쓰므로 LD_LIBRARY_PATH를 제거(failsafe 모드는 시스템 PATH 유지). (/bin/sh 경로 재작성을 프로세스 전역에서 하는 termux-exec LD_PRELOAD 라이브러리는 별도 패키지로, 이 저장소에는 없음.)",
+      "mechanism": "TermuxShellEnvironment.getEnvironment(ctx,isFailSafe): AndroidShellEnvironment 기본값(HOME=/, LANG, PATH=System.getenv, TMPDIR=/data/local/tmp, COLORTERM/TERM, ANDROID_*, *CLASSPATH) 위에 HOME=$TERMUX_HOME, PREFIX, (비 failsafe) TMPDIR=$PREFIX/tmp, PATH=$PREFIX/bin, LD_LIBRARY_PATH 제거 + termux.env 파일로 덤프. TermuxShellUtils.setupShellCommandArguments: 4바이트 읽어 0x7F'ELF' 검사 → '#!' 파싱 → interpreter 경로 매핑 → [interpreter, (arg), executable, args...].",
+      "approach": "public-api",
+      "alt_approaches": [
+        {
+          "approach": "native",
+          "how": "termux-exec LD_PRELOAD로 execve 훅(경로 재작성)",
+          "tradeoff": "모든 자식 프로세스에 적용, 별도 라이브러리"
+        }
+      ],
+      "code": [
+        {
+          "path": "termux-shared/src/main/java/com/termux/shared/termux/shell/command/environment/TermuxShellEnvironment.java",
+          "lines": "28-117",
+          "symbols": [
+            "ENV_PREFIX",
+            "getEnvironment",
+            "setupShellCommandArguments"
+          ],
+          "role": "Termux env"
+        },
+        {
+          "path": "termux-shared/src/main/java/com/termux/shared/shell/command/environment/AndroidShellEnvironment.java",
+          "lines": "32-100",
+          "symbols": [
+            "getEnvironment",
+            "BOOTCLASSPATH"
+          ],
+          "role": "base Android env"
+        },
+        {
+          "path": "termux-shared/src/main/java/com/termux/shared/termux/shell/TermuxShellUtils.java",
+          "lines": "31-90",
+          "symbols": [
+            "setupShellCommandArguments",
+            "interpreter"
+          ],
+          "role": "ELF/shebang resolution"
+        },
+        {
+          "path": "termux-shared/src/main/java/com/termux/shared/shell/command/runner/app/AppShell.java",
+          "lines": "78-140",
+          "symbols": [
+            "execute",
+            "getRuntime"
+          ],
+          "role": "background (non-PTY) runner"
+        }
+      ],
+      "call_flow": "TermuxService.createTermuxSession / AppShell.execute → TermuxShellEnvironment.getEnvironment → setupShellCommandArguments → JNI.createSubprocess | Runtime.exec",
+      "android_apis": [
+        "Runtime.exec",
+        "System.getenv"
+      ],
+      "permissions": [],
+      "root_requirement": "none",
+      "android_min": 21,
+      "android_max": null,
+      "android_notes": "Android 7+ 링커 네임스페이스 → DT_RUNPATH 사용. 시스템 /system/bin/sh에 LD_LIBRARY_PATH가 남으면 크래시 가능(그래서 제거). 'su'로 루트 셸 진입 시 환경 보존은 su 구현 의존(Magisk: su -p/--preserve-environment).",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "termux-shared는 MIT, 단 com/termux/shared/termux/* 하위(TermuxShellEnvironment, TermuxShellUtils)는 GPLv3-only. AndroidShellEnvironment/AppShell(MIT)은 재사용 용이.",
+      "license_note": "MIT (termux-shared) / GPL-3.0-only (termux-shared/termux/*)",
+      "example": "fun argv(exe: File, args: List<String>): List<String> {\n  val h = exe.inputStream().use { it.readNBytes(256) }\n  if (h.size >= 4 && h[0] == 0x7F.toByte() && String(h, 1, 3) == \"ELF\") return listOf(exe.path) + args\n  if (h.size > 2 && h[0] == '#'.code.toByte() && h[1] == '!'.code.toByte()) {\n    val interp = String(h).substring(2).lineSequence().first().trim().split(' ')[0]\n    return listOf(\"$PREFIX/bin/\" + File(interp).name, exe.path) + args }\n  return listOf(\"$PREFIX/bin/sh\", exe.path) + args }",
+      "test_method": "'#!/usr/bin/env python' 스크립트를 RUN_COMMAND로 실행; 'env | grep -E \"PREFIX|PATH|LD_\"'",
+      "failure_modes": "하드코딩 /bin/sh 사용 프로그램은 termux-exec 없으면 실패, failsafe 세션에선 Termux 바이너리 미사용.",
+      "recovery": "failsafe 세션(런처 길게 눌러) 진입 후 수정.",
+      "related": [
+        "termux:bootstrap-install",
+        "termux:run-command-intent"
+      ],
+      "confidence": "medium"
+    },
+    {
+      "id": "termux:service-wakelock",
+      "name_ko": "포그라운드 서비스 + PARTIAL_WAKE_LOCK/WifiLock으로 백그라운드 세션 유지",
+      "name_en": "Keep sessions alive with foreground service, wake lock and Wi-Fi lock",
+      "synonyms": [
+        "termux-wake-lock",
+        "백그라운드 실행 유지",
+        "도즈 회피",
+        "wakelock 서비스",
+        "keep alive terminal"
+      ],
+      "keywords": [
+        "PARTIAL_WAKE_LOCK",
+        "WIFI_MODE_FULL_HIGH_PERF",
+        "acquireWakeLock",
+        "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+        "startForeground",
+        "TermuxService"
+      ],
+      "category": "battery-charging",
+      "vendors": [
+        "all"
+      ],
+      "description": "TermuxService가 세션 동안 포그라운드 알림으로 실행되고, 사용자가 알림의 'Acquire wakelock'(또는 termux-wake-lock 명령)을 누르면 PARTIAL_WAKE_LOCK과 고성능 WifiLock을 잡고 배터리 최적화 제외를 요청해 화면 꺼짐/Doze 중에도 SSH 서버·다운로드 등이 계속 돌게 한다.",
+      "mechanism": "TermuxService.actionAcquireWakeLock: PowerManager.newWakeLock(PARTIAL_WAKE_LOCK, 'termux:service-wakelock').acquire(); WifiManager.createWifiLock(WIFI_MODE_FULL_HIGH_PERF).acquire(); 배터리 최적화 미제외 시 PermissionUtils로 ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS 요청 → 알림 갱신. release 시 둘 다 해제.",
+      "approach": "public-api",
+      "alt_approaches": [
+        {
+          "approach": "adb",
+          "how": "dumpsys deviceidle whitelist +com.termux",
+          "tradeoff": "사용자 1회 adb 필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/com/termux/app/TermuxService.java",
+          "lines": "300-355",
+          "symbols": [
+            "PARTIAL_WAKE_LOCK",
+            "mWifiLock"
+          ],
+          "role": "acquire/release locks"
+        }
+      ],
+      "call_flow": "Notification action / termux-wake-lock (am startservice ACTION_WAKE_LOCK) → TermuxService.actionAcquireWakeLock",
+      "android_apis": [
+        "PowerManager.newWakeLock",
+        "WifiManager.createWifiLock",
+        "Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+      ],
+      "permissions": [
+        "android.permission.WAKE_LOCK",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+      ],
+      "root_requirement": "none",
+      "android_min": 21,
+      "android_max": null,
+      "android_notes": "WIFI_MODE_FULL_HIGH_PERF는 API 29+에서 deprecated(LOW_LATENCY 권장). Android 12+ phantom process killer는 wakelock과 무관하게 자식 프로세스 종료 가능.",
+      "vendor_notes": "Xiaomi/Huawei/Samsung 등은 자체 배터리 관리(자동 시작·백그라운드 제한) 별도 해제 필요.",
+      "reuse": "adapt",
+      "reuse_notes": "GPLv3; 공개 API라 재구현 용이.",
+      "license_note": "GPL-3.0-only (terminal-emulator/terminal-view: Apache-2.0)",
+      "example": "val wl = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, \"app:bg\")\nwl.acquire()\nval wifi = getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, \"app\")\nwifi.acquire()\n// release both in onDestroy()",
+      "test_method": "'termux-wake-lock' 후 'adb shell dumpsys power | grep -i termux'",
+      "failure_modes": "wakelock 해제 잊으면 배터리 소모.",
+      "recovery": "알림에서 'Release wakelock' 또는 termux-wake-unlock; 앱 종료.",
+      "related": [
+        "termux:pty-subprocess-jni"
+      ],
+      "confidence": "medium"
+    }
+  ]
+}

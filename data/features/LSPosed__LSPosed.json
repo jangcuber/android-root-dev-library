@@ -1,0 +1,36 @@
+{
+ "project": "LSPosed/LSPosed",
+ "commit": "4813fc2ce9221214fdf0c4f94f717156abbde962",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:xposed-domain",
+ "project_summary": {
+  "features_summary": "스텁: 이 클론(docs 브랜치)은 README/CHANGELOG/module.yaml/NOTICE만 있음. LSPosed v2.x 코어는 비공개 저장소에서 개발되어 서명된 prebuilt로만 배포되며, 소스 분석은 오픈소스 후속인 JingMatrix/Vector와 libxposed/*, LSPosed/LSPlant 레코드를 참조할 것.",
+  "android_versions": {
+   "min_api": 28,
+   "target_api": 38,
+   "notes": "README 표기: Android 9 – 18 Beta 1 (API 28–38), 레거시 Xposed API + libxposed API 102 지원. v1.9.2 오픈소스 트리는 archive/master 브랜치(GPLv3)에 보관."
+  },
+  "devices_roms": "Magisk/KernelSU/APatch + Zygisk; arm64/armv7/x86_64/riscv64",
+  "root_requirement": "root",
+  "permissions": [],
+  "dependencies": [
+   "LSPlant",
+   "libxposed api/service"
+  ],
+  "buildability": "소스 없음(prebuilt zip만 배포). 분석 불가.",
+  "code_quality": 1,
+  "security_risk": "README: 설치 시 1회 텔레메트리(SDK/ABI) 전송, /data/adb/lspd/skip_telemetry로 opt-out. lspctl CLI는 UID 0 + 개발자 모드 필요, 안정 API 아님.",
+  "reuse_value": 1,
+  "alternatives": [
+   "JingMatrix/Vector",
+   "libxposed/api",
+   "libxposed/service",
+   "LSPosed/LSPlant"
+  ],
+  "key_paths": {
+   "readme": "README.md",
+   "changelog": "CHANGELOG.md"
+  }
+ },
+ "features": []
+}

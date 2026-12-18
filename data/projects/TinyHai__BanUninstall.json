@@ -1,0 +1,52 @@
+{
+  "slug": "TinyHai/BanUninstall",
+  "url": "https://github.com/TinyHai/BanUninstall",
+  "description": "A Xposed Module that prevents apps be uninstalled or apps' data be cleared.",
+  "language": "Kotlin",
+  "license": "Apache-2.0",
+  "license_class": "permissive",
+  "stars": 62,
+  "forks": 10,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-07-19T16:30:16Z",
+  "latest_release": "13-1.5.1-48050c7",
+  "latest_release_at": "2026-07-19T16:30:17Z",
+  "topics": [
+    "kotlin",
+    "lsposed",
+    "xposed-module"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "xposed-framework"
+  ],
+  "score": 13.5,
+  "tier": "curated",
+  "via": [
+    "awesome:docs/apps-and-modules/system.md",
+    "search:topic:xposed-module"
+  ],
+  "xposed_package": null,
+  "fdroid_id": null,
+  "default_branch": "main",
+  "remote_head": "48050c78cd2a5e2fd2b47fd3bf2fab11886ee3dc",
+  "aliases": [],
+  "android_versions": null,
+  "code_quality": null,
+  "root_requirement": null,
+  "security_risk": null,
+  "reuse_value": null,
+  "key_paths": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "analyzed_commit": null,
+  "permissions": null,
+  "buildability": null,
+  "notes": null,
+  "dependencies": null,
+  "analysis_status": null,
+  "refreshed_at": "2026-12-18T01:57:53Z"
+}

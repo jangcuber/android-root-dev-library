@@ -1,0 +1,857 @@
+{
+ "project": "xjunz/AutoTask",
+ "commit": "50efc671a84425bf1f9f38d42b3238b3a055467c",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:input-domain",
+ "project_summary": {
+  "features_summary": "Shizuku(UiAutomation) 또는 접근성 두 모드로 동작하는 이벤트 기반 자동화 앱: 애플릿 플로우 엔진, UI 요소 매칭, 입력 주입 / Event-driven automation with Shizuku UiAutomation or a11y",
+  "android_versions": {
+   "min_api": 24,
+   "target_api": 34,
+   "notes": "compileSdk 34; executeShellCommandRwe 는 API 31+"
+  },
+  "devices_roms": "any",
+  "root_requirement": "shizuku",
+  "permissions": [
+   "android.permission.BIND_ACCESSIBILITY_SERVICE",
+   "android.permission.SYSTEM_ALERT_WINDOW",
+   "android.permission.WAKE_LOCK",
+   "android.permission.RECEIVE_BOOT_COMPLETED",
+   "android.permission.ACCESS_WIFI_STATE"
+  ],
+  "dependencies": [
+   "Shizuku-API 13.1.5",
+   "hidden-apis stub module",
+   "kotlinx.coroutines",
+   "AOSP UiAutomator (ported)"
+  ],
+  "buildability": "gradle(groovy), 서명 설정 local.properties 필요; not built here (unverified)",
+  "code_quality": 4,
+  "security_risk": "shell 권한 프로세스에서 사용자 정의 셸 명령/입력 주입 실행; premium 체크 실패 시 exitProcess",
+  "reuse_value": 4,
+  "alternatives": [
+   "keymapperorg/KeyMapper",
+   "KieronQuinn/TapTap"
+  ],
+  "key_paths": {
+   "shizuku service": "app/src/main/java/top/xjunz/tasker/service/ShizukuAutomatorService.kt",
+   "a11y service": "app/src/main/java/top/xjunz/tasker/service/A11yAutomatorService.kt",
+   "engine": "tasker-engine/src/main/java/top/xjunz/tasker/engine",
+   "ui automator port": "coroutine-ui-automator/src/main/java/top/xjunz/tasker/uiautomator",
+   "events": "app/src/main/java/top/xjunz/tasker/task/event"
+  }
+ },
+ "features": [
+  {
+   "id": "autotask:shizuku-uiautomation",
+   "name_ko": "Shizuku 프로세스에서 UiAutomation 연결 (접근성 서비스 없이 화면 노드 읽기/입력 주입)",
+   "name_en": "UiAutomation inside a Shizuku user-service process (a11y tree + input injection without an AccessibilityService)",
+   "synonyms": [
+    "접근성 없이 화면 읽기",
+    "Shizuku UiAutomation",
+    "UiAutomationConnection connect",
+    "uiautomator shell 권한",
+    "a11y 서비스 대체"
+   ],
+   "keywords": [
+    "UiAutomationHidden",
+    "UiAutomationConnection",
+    "FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES",
+    "Shizuku.UserServiceArgs",
+    "processNameSuffix"
+   ],
+   "category": "shizuku-binder",
+   "description": "Shizuku.bindUserService 로 앱 클래스(ShizukuAutomatorService)를 shell uid 독립 프로세스에서 띄우고, 그 안에서 hidden UiAutomation(Looper, new UiAutomationConnection()).connect(FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES) 를 호출한다. 이렇게 얻은 UiAutomation 은 rootInActiveWindow, AccessibilityEvent 스트림, injectInputEvent, executeShellCommand 를 모두 제공하므로 접근성 서비스 활성화 없이 자동화가 가능하다.",
+   "mechanism": "ShizukuAutomatorServiceController.userServiceStandaloneProcessArgs(processNameSuffix='service') -> ShizukuServiceController 에서 Shizuku.bindUserService. 원격 생성자(@Privileged)가 HandlerThread 시작, connect() 가 UiAutomationHidden 연결 후 serviceInfo(eventTypes=ALL, FLAG_REPORT_VIEW_IDS|RETRIEVE_INTERACTIVE_WINDOWS) 설정, prepareWorkerMode 로 스케줄러/이벤트 디스패처 시작. destroy 시 disconnect + exitProcess.",
+   "approach": "shizuku",
+   "alt_approaches": [
+    {
+     "approach": "accessibility",
+     "how": "AccessibilityService 로 같은 API (A11yAutomatorService)",
+     "tradeoff": "루트/Shizuku 불필요하지만 사용자가 a11y 를 켜야 하고 OEM 이 끄기 쉬움"
+    },
+    {
+     "approach": "adb",
+     "how": "adb shell uiautomator dump / app_process 로 UiAutomation 직접 연결",
+     "tradeoff": "PC 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/service/ShizukuAutomatorService.kt",
+     "lines": "41-128",
+     "symbols": [
+      "ShizukuAutomatorService",
+      "ensurePrivilegedProcess",
+      "uiAutomatorBridge"
+     ],
+     "role": "remote service class"
+    },
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/service/ShizukuAutomatorService.kt",
+     "lines": "201-256",
+     "symbols": [
+      "ShizukuAutomatorService.connect",
+      "UiAutomationConnection",
+      "ShizukuAutomatorService.destroy"
+     ],
+     "role": "UiAutomation connect"
+    },
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/service/controller/ShizukuAutomatorServiceController.kt",
+     "lines": "30-60",
+     "symbols": [
+      "userServiceStandaloneProcessArgs",
+      "onServiceConnected"
+     ],
+     "role": "bind args"
+    },
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/service/controller/ShizukuServiceController.kt",
+     "lines": "30-110",
+     "symbols": [
+      "bindUserService"
+     ],
+     "role": "Shizuku bind/unbind"
+    }
+   ],
+   "call_flow": "ShizukuAutomatorServiceController.bindService -> Shizuku.bindUserService -> ShizukuAutomatorService() (shell uid) -> IRemoteAutomatorService.connect -> UiAutomationHidden.connect -> prepareWorkerMode",
+   "android_apis": [
+    "android.app.UiAutomation (hidden ctor)",
+    "android.app.UiAutomationConnection (hidden)",
+    "Shizuku.bindUserService"
+   ],
+   "permissions": [
+    "Shizuku (shell uid 2000)"
+   ],
+   "root_requirement": "shizuku",
+   "android_min": 24,
+   "android_max": null,
+   "android_notes": "시스템 전체에 UiAutomation 은 하나만 등록 가능 — Thanox/자동화 테스트와 충돌(README 명시). UiAutomation 생성자 시그니처는 API 별 상이(hidden-apis 모듈 스텁).",
+   "vendor_notes": "",
+   "example": "// Shizuku UserService 프로세스 안\nval ua = UiAutomationHidden(looper, UiAutomationConnection()); ua.connect(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)\nval u = ua as UiAutomation\nu.serviceInfo = u.serviceInfo.apply{ eventTypes = TYPES_ALL_MASK; flags = FLAG_REPORT_VIEW_IDS }\nu.setOnAccessibilityEventListener{ ... }; u.rootInActiveWindow",
+   "test_method": "adb shell ps -A | grep tasker:service (uid shell 확인); adb shell dumpsys accessibility | grep -i UiAutomation",
+   "failure_modes": "다른 UiAutomation 보유 프로세스가 있으면 connect 실패('UiAutomation already registered'); Shizuku 재시작 시 서비스 종료",
+   "recovery": "앱에서 서비스 중지 또는 adb shell am force-stop top.xjunz.tasker; Shizuku 중지",
+   "related": [
+    "autotask:a11y-uiautomation-adapter",
+    "autotask:privileged-input-injection",
+    "autotask:shell-cmd-uiautomation"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 (LICENSE) — 단 소스 헤더에 'All rights reserved' 표기가 섞여 있어 재사용 전 확인 필요. coroutine-ui-automator 는 AOSP UiAutomator(Apache-2.0) 파생",
+   "license_note": "Apache-2.0 (file headers say 'All rights reserved')"
+  },
+  {
+   "id": "autotask:a11y-uiautomation-adapter",
+   "name_ko": "접근성 서비스를 UiAutomation 연결로 위장해 두 모드 공통 API 사용",
+   "name_en": "AccessibilityService exposed as IUiAutomationConnection so both modes share UiAutomation API",
+   "synonyms": [
+    "접근성/Shizuku 이중 모드",
+    "UiAutomation 어댑터",
+    "IAccessibilityServiceClient 재사용"
+   ],
+   "keywords": [
+    "IUiAutomationConnection",
+    "IAccessibilityServiceClient",
+    "mConnectionId",
+    "mWindowToken",
+    "requireFieldFromSuperClass"
+   ],
+   "category": "automation",
+   "description": "A11yAutomatorService 가 AccessibilityService 이면서 IUiAutomationConnection 을 구현한다. onServiceConnected 에서 UiAutomationHidden(mainLooper, this).connect() 를 호출하면 connect(client, flags) 가 자기 자신의 mConnectionId/mWindowToken 을 리플렉션으로 꺼내 UiAutomation 의 콜백에 init 해 준다. 결과적으로 상위 로직은 UiAutomation 하나만 다루고, a11y 모드에서는 injectInputEvent/executeShellCommand 만 unsupported.",
+   "mechanism": "A11yAutomatorService.onServiceConnected -> uiAutomationHidden.connect() -> A11yAutomatorService.connect(client, flags): windowToken = requireFieldFromSuperClass('mWindowToken'), callbacks = client.mCallback; callbacks.init(connectionId, windowToken).",
+   "approach": "accessibility",
+   "alt_approaches": [
+    {
+     "approach": "shizuku",
+     "how": "실제 UiAutomationConnection (ShizukuAutomatorService)",
+     "tradeoff": "입력 주입/셸 가능"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/service/A11yAutomatorService.kt",
+     "lines": "57-80",
+     "symbols": [
+      "A11yAutomatorService",
+      "IUiAutomationConnection"
+     ],
+     "role": "dual role class"
+    },
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/service/A11yAutomatorService.kt",
+     "lines": "150-175",
+     "symbols": [
+      "A11yAutomatorService.onServiceConnected"
+     ],
+     "role": "connect UiAutomation to self"
+    },
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/service/A11yAutomatorService.kt",
+     "lines": "276-325",
+     "symbols": [
+      "A11yAutomatorService.connect",
+      "injectInputEvent",
+      "executeShellCommand"
+     ],
+     "role": "fake connection"
+    }
+   ],
+   "call_flow": "AccessibilityManagerService binds A11yAutomatorService -> onServiceConnected -> UiAutomationHidden.connect -> A11yAutomatorService.connect -> IAccessibilityServiceClient callback init",
+   "android_apis": [
+    "AccessibilityService",
+    "android.app.IUiAutomationConnection (hidden)",
+    "android.accessibilityservice.IAccessibilityServiceClient (hidden)"
+   ],
+   "permissions": [
+    "android.permission.BIND_ACCESSIBILITY_SERVICE"
+   ],
+   "root_requirement": "none",
+   "android_min": 24,
+   "android_max": null,
+   "android_notes": "리플렉션으로 AccessibilityService 내부 필드 접근 — 비SDK 인터페이스 제한(greylist) 및 버전 변화에 취약.",
+   "vendor_notes": "",
+   "example": "class Svc: AccessibilityService(), IUiAutomationConnection {\n override fun onServiceConnected(){ ua = UiAutomationHidden(mainLooper, this); ua.connect() }\n override fun connect(c: IAccessibilityServiceClient, f:Int){ c.field(\"mCallback\").init(field(\"mConnectionId\"), field(\"mWindowToken\")) } }",
+   "test_method": "adb shell settings put secure enabled_accessibility_services top.xjunz.tasker/top.xjunz.tasker.service.A11yAutomatorService; adb shell dumpsys accessibility",
+   "failure_modes": "hidden API 제한 우회 실패 시 connect 예외 -> LAUNCH_ERROR",
+   "recovery": "adb shell settings put secure enabled_accessibility_services ''",
+   "related": [
+    "autotask:shizuku-uiautomation"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 (LICENSE) — 단 소스 헤더에 'All rights reserved' 표기가 섞여 있어 재사용 전 확인 필요. coroutine-ui-automator 는 AOSP UiAutomator(Apache-2.0) 파생",
+   "license_note": "Apache-2.0 (file headers say 'All rights reserved')"
+  },
+  {
+   "id": "autotask:applet-flow-engine",
+   "name_ko": "애플릿(Applet) 트리 기반 태스크/플로우 엔진 (When/If/Then/Else/Loop)",
+   "name_en": "Applet-tree task/flow engine (When/If/Then/Else/Loop, AND/OR relations)",
+   "synonyms": [
+    "자동화 엔진 구조",
+    "태스크 플로우",
+    "조건 액션 트리",
+    "Tasker 같은 엔진",
+    "rule engine"
+   ],
+   "keywords": [
+    "XTask",
+    "Applet",
+    "Flow.applyFlow",
+    "RootFlow",
+    "When",
+    "If",
+    "isAnd",
+    "isAnyway",
+    "TaskRuntime"
+   ],
+   "category": "automation",
+   "description": "태스크(XTask)는 RootFlow 아래 When(이벤트)/If(조건)/Then·Do(액션)/Else/ElseIf/Loop/WaitUntil/WaitFor 등 Applet 트리다. Flow.applyFlow 는 자식을 순서대로 실행하며 각 applet 의 isAnd/isAnyway 관계와 직전 결과(runtime.isSuccessful)로 skip 여부를 결정한다. 코루틴 기반이라 대기/반복이 CPU 를 막지 않는다. DTO 로 직렬화·체크섬 관리.",
+   "mechanism": "XTask.launch -> requireFlow().apply(runtime) -> Flow.apply -> applyFlow 루프(onPreApply, shouldBeSkipped, onPrepareApply, apply, registerResult, onPostApply). 결과는 AppletResult, 스냅샷 로그는 SnapshotObserver 가 기록. ResidentTaskScheduler 는 과열(isOverheat: 동일 인자 반복) 방지.",
+   "approach": "other",
+   "alt_approaches": [],
+   "code": [
+    {
+     "path": "tasker-engine/src/main/java/top/xjunz/tasker/engine/applet/base/Flow.kt",
+     "lines": "17-120",
+     "symbols": [
+      "Flow.applyFlow",
+      "isRepetitive"
+     ],
+     "role": "flow interpreter"
+    },
+    {
+     "path": "tasker-engine/src/main/java/top/xjunz/tasker/engine/applet/base/Applet.kt",
+     "lines": "18-312",
+     "symbols": [
+      "Applet.apply",
+      "shouldBeSkipped",
+      "toggleRelation"
+     ],
+     "role": "applet base"
+    },
+    {
+     "path": "tasker-engine/src/main/java/top/xjunz/tasker/engine/task/XTask.kt",
+     "lines": "34-264",
+     "symbols": [
+      "XTask.launch",
+      "isOverheat"
+     ],
+     "role": "task lifecycle"
+    },
+    {
+     "path": "tasker-engine/src/main/java/top/xjunz/tasker/engine/applet/base/When.kt",
+     "lines": "12-30",
+     "symbols": [
+      "When"
+     ],
+     "role": "event gate"
+    }
+   ],
+   "call_flow": "ResidentTaskScheduler.onEvents -> scheduleTasks -> XTask.launch -> RootFlow.apply -> Flow.applyFlow -> When/If/Do applets",
+   "android_apis": [
+    "kotlinx.coroutines"
+   ],
+   "permissions": [],
+   "root_requirement": "none",
+   "android_min": 24,
+   "android_max": null,
+   "android_notes": "",
+   "vendor_notes": "",
+   "example": "for((i,a) in children.withIndex()){ if(i!=0 && !a.isAnyway && a.isAnd != rt.ok) continue; rt.ok = a.apply(rt).ok }",
+   "test_method": "앱에서 태스크 실행 후 스냅샷 로그 확인; adb logcat | grep -i tasker",
+   "failure_modes": "무한 Loop; 과열 보호로 이벤트 무시",
+   "recovery": "태스크 비활성화",
+   "related": [
+    "autotask:a11y-event-triggers"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 (LICENSE) — 단 소스 헤더에 'All rights reserved' 표기가 섞여 있어 재사용 전 확인 필요. coroutine-ui-automator 는 AOSP UiAutomator(Apache-2.0) 파생",
+   "license_note": "Apache-2.0 (file headers say 'All rights reserved')"
+  },
+  {
+   "id": "autotask:a11y-event-triggers",
+   "name_ko": "접근성 이벤트 → 태스크 트리거 (앱 진입/이탈, 새 창, 알림, 토스트, 콘텐츠 변경)",
+   "name_en": "AccessibilityEvent-derived triggers (package enter/exit, new window, notification, toast, content change)",
+   "synonyms": [
+    "앱 실행되면 자동 실행",
+    "특정 액티비티 열리면",
+    "알림 오면 트리거",
+    "토스트 감지",
+    "foreground app trigger"
+   ],
+   "keywords": [
+    "A11yEventDispatcher",
+    "EVENT_ON_PACKAGE_ENTERED",
+    "TYPE_WINDOW_STATE_CHANGED",
+    "TYPE_NOTIFICATION_STATE_CHANGED",
+    "MetaEventDispatcher"
+   ],
+   "category": "automation",
+   "description": "UiAutomation/a11y 이벤트에서 TYPE_WINDOW_STATE_CHANGED 를 패키지/액티비티 변화로 해석해 EVENT_ON_PACKAGE_ENTERED/EXITED/NEW_WINDOW 를, TYPE_NOTIFICATION_STATE_CHANGED 를 Toast 여부에 따라 TOAST/NOTIFICATION 이벤트로, CONTENT_CHANGED 를 콘텐츠 변경으로 변환한다. 클립보드·네트워크·파일·시간(tick) 디스패처와 MetaEventDispatcher 로 합쳐 ResidentTaskScheduler 에 전달.",
+   "mechanism": "A11yEventDispatcher.processAccessibilityEvent -> dispatchEventsFromAccessibilityEvent -> EventDispatcher.dispatchEvents -> Callback.onEvents(ResidentTaskScheduler). isActivity 로 실제 액티비티인지 PackageManager 확인.",
+   "approach": "accessibility",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "UsageStatsManager MOVE_TO_FOREGROUND 폴링 / NotificationListenerService",
+     "tradeoff": "권한 다름, 지연"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/task/event/A11yEventDispatcher.kt",
+     "lines": "39-180",
+     "symbols": [
+      "A11yEventDispatcher.dispatchEventsFromAccessibilityEvent",
+      "isActivity",
+      "activate"
+     ],
+     "role": "a11y -> Event"
+    },
+    {
+     "path": "tasker-engine/src/main/java/top/xjunz/tasker/engine/runtime/Event.kt",
+     "lines": "35-100",
+     "symbols": [
+      "EVENT_ON_PACKAGE_ENTERED",
+      "EVENT_ON_TOAST_RECEIVED"
+     ],
+     "role": "event types"
+    },
+    {
+     "path": "tasker-engine/src/main/java/top/xjunz/tasker/engine/task/EventDispatcher.kt",
+     "lines": "14-40",
+     "symbols": [
+      "EventDispatcher.dispatchEvents"
+     ],
+     "role": "dispatch base"
+    },
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/task/runtime/ResidentTaskScheduler.kt",
+     "lines": "27-82",
+     "symbols": [
+      "ResidentTaskScheduler.scheduleTasks",
+      "ResidentTaskScheduler.onEvents"
+     ],
+     "role": "schedule resident tasks"
+    }
+   ],
+   "call_flow": "UiAutomation.OnAccessibilityEventListener -> A11yEventDispatcher.processAccessibilityEvent -> dispatchEvents -> MetaEventDispatcher -> ResidentTaskScheduler.onEvents -> XTask.launch",
+   "android_apis": [
+    "AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED",
+    "AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED"
+   ],
+   "permissions": [
+    "BIND_ACCESSIBILITY_SERVICE 또는 Shizuku"
+   ],
+   "root_requirement": "none",
+   "android_min": 24,
+   "android_max": null,
+   "android_notes": "Android 11+ 에서 백그라운드 앱 토스트(custom view)는 a11y 이벤트 텍스트가 제한될 수 있음.",
+   "vendor_notes": "",
+   "example": "when(e.eventType){ TYPE_WINDOW_STATE_CHANGED -> if(pkg!=last){ emit(EXITED,last); emit(ENTERED,pkg) }\n TYPE_NOTIFICATION_STATE_CHANGED -> emit(if(e.parcelableData is Notification) NOTIF else TOAST, pkg) }",
+   "test_method": "adb shell am start -n com.android.settings/.Settings 로 패키지 진입 이벤트 유발; adb shell cmd notification post -t title tag text",
+   "failure_modes": "CONTENT_CHANGED 폭주로 배터리 소모; 일부 런처 전환은 WINDOW_STATE_CHANGED 미발생",
+   "recovery": "태스크 비활성화",
+   "related": [
+    "autotask:applet-flow-engine",
+    "autotask:clipboard-network-events"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 (LICENSE) — 단 소스 헤더에 'All rights reserved' 표기가 섞여 있어 재사용 전 확인 필요. coroutine-ui-automator 는 AOSP UiAutomator(Apache-2.0) 파생",
+   "license_note": "Apache-2.0 (file headers say 'All rights reserved')"
+  },
+  {
+   "id": "autotask:ui-object-matching",
+   "name_ko": "UI 요소(접근성 노드) 조건 매칭 후 클릭/입력",
+   "name_en": "UI element (AccessibilityNodeInfo) criterion matching and actions",
+   "synonyms": [
+    "화면에 특정 버튼 있으면 클릭",
+    "텍스트로 버튼 찾기",
+    "resource-id 로 노드 찾기",
+    "자동 클릭 광고 건너뛰기",
+    "ui automator find object"
+   ],
+   "keywords": [
+    "ContainsUiObject",
+    "UiObjectCriterionRegistry",
+    "findFirst",
+    "viewIdResourceName",
+    "className",
+    "BoundsCriterion",
+    "CoroutineUiObject"
+   ],
+   "category": "automation",
+   "description": "ContainsUiObject 는 검색 루트(rootInActiveWindow 또는 참조 노드)에서 findFirst DFS 로 각 노드를 UiObjectTarget.source 에 넣고 자식 criterion applet(타입=className, 텍스트 일치/포함/정규식, id, 클릭가능 등 속성, 화면/부모 기준 위치·크기 BoundsCriterion)을 실행해 첫 매칭 노드를 찾는다. PerformActionIfUiObjectExistsInCurrentWindow 파생 클래스가 찾은 노드를 CoroutineUiObject 로 감싸 클릭/텍스트 입력/스크롤한다.",
+   "mechanism": "ContainsUiObject.applyFlow: root.ensureRefresh -> root.findFirst{ ctx.source=it; matchUiObject(it) } -> UiObjectReferent 결과. criterion 은 UiObjectCriterionRegistry.nodeEqualCriterion/nodeTextCriterion/nodePropertyCriterion/uiObjectBoundsCriterion DSL.",
+   "approach": "accessibility",
+   "alt_approaches": [
+    {
+     "approach": "shizuku",
+     "how": "같은 코드가 Shizuku UiAutomation.rootInActiveWindow 로 동작",
+     "tradeoff": "a11y 켜지 않아도 됨"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/task/applet/flow/ContainsUiObject.kt",
+     "lines": "18-60",
+     "symbols": [
+      "ContainsUiObject.applyFlow",
+      "matchUiObject",
+      "getUiObjectSearchRoot"
+     ],
+     "role": "DFS search"
+    },
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/task/applet/option/registry/UiObjectCriterionRegistry.kt",
+     "lines": "30-160",
+     "symbols": [
+      "nodeEqualCriterion",
+      "nodeTextCriterion",
+      "uiObjectBoundsCriterion",
+      "isType"
+     ],
+     "role": "criteria DSL"
+    },
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/task/applet/flow/PerformActionIfUiObjectExistsInCurrentWindow.kt",
+     "lines": "1-60",
+     "symbols": [
+      "PerformActionIfUiObjectExistsInCurrentWindow",
+      "performActionIfFound"
+     ],
+     "role": "find-then-act"
+    },
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/task/applet/flow/UiObjectMatches.kt",
+     "lines": "16-28",
+     "symbols": [
+      "UiObjectMatches.applyFlow"
+     ],
+     "role": "match referenced node"
+    }
+   ],
+   "call_flow": "Flow.applyFlow -> ContainsUiObject.applyFlow -> findFirst -> criteria applets -> PerformActionIfUiObjectExistsInCurrentWindow.performActionIfFound -> CoroutineUiObject.click",
+   "android_apis": [
+    "AccessibilityNodeInfo",
+    "UiAutomation.getRootInActiveWindow",
+    "AccessibilityNodeInfo.performAction"
+   ],
+   "permissions": [
+    "BIND_ACCESSIBILITY_SERVICE 또는 Shizuku"
+   ],
+   "root_requirement": "none",
+   "android_min": 24,
+   "android_max": null,
+   "android_notes": "FLAG_REPORT_VIEW_IDS 없으면 viewIdResourceName null.",
+   "vendor_notes": "",
+   "example": "fun AccessibilityNodeInfo.findFirst(p:(AccessibilityNodeInfo)->Boolean):AccessibilityNodeInfo?{ if(p(this)) return this; for(i in 0 until childCount) getChild(i)?.findFirst(p)?.let{return it}; return null }\nroot.findFirst{ it.className==\"android.widget.Button\" && it.text?.contains(\"건너뛰기\")==true }?.performAction(ACTION_CLICK)",
+   "test_method": "adb shell uiautomator dump /sdcard/w.xml && adb pull /sdcard/w.xml 로 노드 속성 확인 후 조건 작성",
+   "failure_modes": "WebView/Compose 의 빈 노드; 보안 화면(FLAG_SECURE)은 노드 접근 가능하나 스크린샷 불가",
+   "recovery": "태스크 비활성화",
+   "related": [
+    "autotask:privileged-input-injection",
+    "autotask:floating-inspector"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 (LICENSE) — 단 소스 헤더에 'All rights reserved' 표기가 섞여 있어 재사용 전 확인 필요. coroutine-ui-automator 는 AOSP UiAutomator(Apache-2.0) 파생",
+   "license_note": "Apache-2.0 (file headers say 'All rights reserved')"
+  },
+  {
+   "id": "autotask:privileged-input-injection",
+   "name_ko": "UiAutomation.injectInputEvent 로 터치/제스처/키 주입 (Shizuku 모드)",
+   "name_en": "Touch, multi-pointer gesture and key injection via UiAutomation.injectInputEvent",
+   "synonyms": [
+    "shizuku 로 화면 터치",
+    "멀티터치 제스처 주입",
+    "input tap 대체",
+    "injectInputEvent MotionEvent"
+   ],
+   "keywords": [
+    "UiAutomation.injectInputEvent",
+    "PointerGesture",
+    "MotionEvent.obtain",
+    "SOURCE_TOUCHSCREEN",
+    "PrivilegedGestureController"
+   ],
+   "category": "automation",
+   "description": "Shizuku 모드에서는 AOSP UiAutomator 의 InteractionController/GestureController 를 코루틴으로 포팅한 클래스가 MotionEvent(ACTION_DOWN/MOVE/UP, POINTER_DOWN/UP)를 직접 만들어 UiAutomation.injectInputEvent(event, sync=true) 로 주입한다. 여러 PointerGesture 를 시작/종료 시각 우선순위 큐로 정렬해 멀티포인터 제스처를 재생한다. a11y 모드는 A11yGestureController(dispatchGesture) 사용.",
+   "mechanism": "PrivilegedInteractionController.touchDown/touchMove/touchUp -> injectEventSync -> bridge.uiAutomation.injectInputEvent. PrivilegedGestureController.performGesture(vararg PointerGesture) 는 pending/active PriorityQueue 로 포인터 추적 후 MotionEvent 주입.",
+   "approach": "shizuku",
+   "alt_approaches": [
+    {
+     "approach": "accessibility",
+     "how": "AccessibilityService.dispatchGesture (A11yGestureController)",
+     "tradeoff": "루트 불필요, 보안 창·일부 게임에서 무시"
+    },
+    {
+     "approach": "adb",
+     "how": "input tap/swipe 명령",
+     "tradeoff": "프로세스 spawn 지연"
+    }
+   ],
+   "code": [
+    {
+     "path": "coroutine-ui-automator/src/main/java/top/xjunz/tasker/uiautomator/PrivilegedInteractionController.kt",
+     "lines": "30-80",
+     "symbols": [
+      "injectEventSync",
+      "touchDown",
+      "touchUp"
+     ],
+     "role": "single pointer inject"
+    },
+    {
+     "path": "coroutine-ui-automator/src/main/java/top/xjunz/tasker/uiautomator/PrivilegedGestureController.kt",
+     "lines": "15-190",
+     "symbols": [
+      "PrivilegedGestureController.performGesture",
+      "performSinglePointerGesture"
+     ],
+     "role": "multi-pointer gesture"
+    },
+    {
+     "path": "coroutine-ui-automator/src/main/java/top/xjunz/tasker/uiautomator/CoroutineUiAutomatorBridge.kt",
+     "lines": "190-200",
+     "symbols": [
+      "injectInputEvent"
+     ],
+     "role": "bridge"
+    },
+    {
+     "path": "coroutine-ui-automator/src/main/java/top/xjunz/tasker/uiautomator/A11yGestureController.kt",
+     "lines": "1-80",
+     "symbols": [
+      "A11yGestureController"
+     ],
+     "role": "a11y fallback"
+    }
+   ],
+   "call_flow": "GestureAction.doAction -> CoroutineGestureController.performSinglePointerGesture -> PrivilegedGestureController.performGesture -> UiAutomation.injectInputEvent",
+   "android_apis": [
+    "UiAutomation.injectInputEvent",
+    "MotionEvent.obtain",
+    "AccessibilityService.dispatchGesture"
+   ],
+   "permissions": [
+    "INJECT_EVENTS (shell via Shizuku)"
+   ],
+   "root_requirement": "shizuku",
+   "android_min": 24,
+   "android_max": null,
+   "android_notes": "",
+   "vendor_notes": "Xiaomi: shell INJECT_EVENTS 는 'USB 디버깅(보안 설정)' 필요.",
+   "example": "val down = MotionEvent.obtain(t, t, ACTION_DOWN, x, y, 0).apply{ source = SOURCE_TOUCHSCREEN }\nuiAutomation.injectInputEvent(down, true); ... ACTION_UP",
+   "test_method": "adb shell input tap 500 800 과 비교; adb shell settings put system pointer_location 1",
+   "failure_modes": "좌표 회전/디스플레이 cutout 오프셋",
+   "recovery": "adb shell settings put system pointer_location 0",
+   "related": [
+    "autotask:shizuku-uiautomation",
+    "autotask:ui-object-matching"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 (LICENSE) — 단 소스 헤더에 'All rights reserved' 표기가 섞여 있어 재사용 전 확인 필요. coroutine-ui-automator 는 AOSP UiAutomator(Apache-2.0) 파생",
+   "license_note": "Apache-2.0 (file headers say 'All rights reserved')"
+  },
+  {
+   "id": "autotask:shell-cmd-uiautomation",
+   "name_ko": "UiAutomation.executeShellCommandRwe 로 셸 명령 실행 (Shizuku 전용)",
+   "name_en": "Shell command action via UiAutomation.executeShellCommandRwe (Shizuku only)",
+   "synonyms": [
+    "shell 명령 액션",
+    "stderr 읽기 셸",
+    "UiAutomation 셸 실행",
+    "shizuku shell action"
+   ],
+   "keywords": [
+    "executeShellCommandRwe",
+    "ShellCmdAction",
+    "shizukuOnly",
+    "ParcelFileDescriptor.AutoCloseInputStream"
+   ],
+   "category": "terminal-shell",
+   "description": "ShellCmdAction 은 UiAutomation 의 hidden executeShellCommandRwe(cmd) 로 stdin/stdout/stderr 파이프를 얻어 stderr 가 비어 있으면 성공으로 처리한다. 파일 모드는 'sh <path>'. 레지스트리에서 shizukuOnly()+premiumOnly() 로 a11y 모드에선 숨김.",
+   "mechanism": "ShellCmdAction.doAction -> uiAutomation.casted<UiAutomationHidden>().executeShellCommandRwe -> AutoCloseInputStream(stdErr).readText.",
+   "approach": "shizuku",
+   "alt_approaches": [
+    {
+     "approach": "root-shell",
+     "how": "su -c",
+     "tradeoff": "루트 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/task/applet/action/ShellCmdAction.kt",
+     "lines": "1-40",
+     "symbols": [
+      "ShellCmdAction.doAction",
+      "executeShellCommandRwe"
+     ],
+     "role": "exec"
+    },
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/task/applet/option/registry/ShellCmdActionRegistry.kt",
+     "lines": "15-35",
+     "symbols": [
+      "shizukuOnly"
+     ],
+     "role": "mode gating"
+    }
+   ],
+   "call_flow": "Flow.applyFlow -> ShellCmdAction.doAction -> UiAutomation.executeShellCommandRwe",
+   "android_apis": [
+    "UiAutomation.executeShellCommandRwe (API 31 hidden/@TestApi)",
+    "UiAutomation.executeShellCommand"
+   ],
+   "permissions": [
+    "shell via Shizuku"
+   ],
+   "root_requirement": "shizuku",
+   "android_min": 31,
+   "android_max": null,
+   "android_notes": "executeShellCommandRwe 는 Android 12(API 31)+; 이전엔 executeShellCommand(stdout only).",
+   "vendor_notes": "",
+   "example": "val (inFd,outFd,errFd) = (ua as UiAutomationHidden).executeShellCommandRwe(cmd)\nval err = AutoCloseInputStream(errFd).bufferedReader().readText()",
+   "test_method": "태스크에 'echo hi >&2' 넣어 실패 처리 확인",
+   "failure_modes": "stdout 무시(결과 변수 미지원)",
+   "recovery": "태스크 비활성화",
+   "related": [
+    "autotask:shizuku-uiautomation"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 (LICENSE) — 단 소스 헤더에 'All rights reserved' 표기가 섞여 있어 재사용 전 확인 필요. coroutine-ui-automator 는 AOSP UiAutomator(Apache-2.0) 파생",
+   "license_note": "Apache-2.0 (file headers say 'All rights reserved')"
+  },
+  {
+   "id": "autotask:clipboard-network-events",
+   "name_ko": "특권 프로세스에서 백그라운드 클립보드·네트워크 변화 이벤트 수신",
+   "name_en": "Background clipboard and network change events from the privileged process",
+   "synonyms": [
+    "백그라운드 클립보드 읽기",
+    "클립보드 변경 트리거",
+    "Wi-Fi 연결 시 자동화",
+    "SSID 변경 감지"
+   ],
+   "keywords": [
+    "OnPrimaryClipChangedListener",
+    "EVENT_ON_PRIMARY_CLIP_CHANGED",
+    "NetworkCallback",
+    "registerDefaultNetworkCallback",
+    "EVENT_ON_WIFI_CONNECTED"
+   ],
+   "category": "automation",
+   "description": "Android 10+ 는 포그라운드/IME 가 아닌 앱의 클립보드 읽기를 막지만, Shizuku(shell) 프로세스의 ContextBridge 컨텍스트로 ClipboardManager 리스너를 등록해 변경 텍스트를 이벤트로 낸다. 네트워크는 registerDefaultNetworkCallback 과 SSID 비교로 Wi-Fi 연결/해제/네트워크 가용 이벤트.",
+   "mechanism": "ClipboardEventDispatcher.onPrimaryClipChanged -> dispatchEvents(EVENT_ON_PRIMARY_CLIP_CHANGED, text). NetworkEventDispatcher.networkCallback.onCapabilitiesChanged -> ConnectivityManagerBridge.getCurrentConnectedWifiSSID.",
+   "approach": "shizuku",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "앱 포그라운드/기본 IME 일 때만 ClipboardManager 읽기",
+     "tradeoff": "백그라운드 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/task/event/ClipboardEventDispatcher.kt",
+     "lines": "16-60",
+     "symbols": [
+      "ClipboardEventDispatcher.onPrimaryClipChanged"
+     ],
+     "role": "clipboard"
+    },
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/task/event/NetworkEventDispatcher.kt",
+     "lines": "21-90",
+     "symbols": [
+      "NetworkEventDispatcher",
+      "networkCallback",
+      "onRegistered"
+     ],
+     "role": "network"
+    }
+   ],
+   "call_flow": "ClipboardManager -> ClipboardEventDispatcher.onPrimaryClipChanged -> MetaEventDispatcher -> ResidentTaskScheduler.onEvents",
+   "android_apis": [
+    "ClipboardManager.addPrimaryClipChangedListener",
+    "ConnectivityManager.registerDefaultNetworkCallback"
+   ],
+   "permissions": [
+    "shell via Shizuku (READ_CLIPBOARD_IN_BACKGROUND 는 shell 이 보유)"
+   ],
+   "root_requirement": "shizuku",
+   "android_min": 24,
+   "android_max": null,
+   "android_notes": "Android 10+ 백그라운드 클립보드 제한; Android 12+ 클립보드 접근 토스트는 shell 에도 표시될 수 있음.",
+   "vendor_notes": "",
+   "example": "cm.addPrimaryClipChangedListener{ val t = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx); if(t!=prev) emit(t) }",
+   "test_method": "adb shell cmd clipboard set-primary-clip 'hello' (Android 13+), 또는 다른 앱에서 복사 후 태스크 실행 확인",
+   "failure_modes": "a11y 모드에서는 백그라운드 클립보드 실패",
+   "recovery": "태스크 비활성화",
+   "related": [
+    "autotask:a11y-event-triggers"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 (LICENSE) — 단 소스 헤더에 'All rights reserved' 표기가 섞여 있어 재사용 전 확인 필요. coroutine-ui-automator 는 AOSP UiAutomator(Apache-2.0) 파생",
+   "license_note": "Apache-2.0 (file headers say 'All rights reserved')"
+  },
+  {
+   "id": "autotask:floating-inspector",
+   "name_ko": "플로팅 레이아웃 인스펙터 (노드 트리 탐색·제스처 녹화 오버레이)",
+   "name_en": "Floating layout inspector overlay (node tree, bounds, gesture recording)",
+   "synonyms": [
+    "화면 요소 검사 오버레이",
+    "레이아웃 검사기",
+    "제스처 녹화",
+    "uiautomatorviewer 온디바이스"
+   ],
+   "keywords": [
+    "FloatingInspector",
+    "NodeTreeOverlay",
+    "BoundsDetectorOverlay",
+    "GestureRecorder",
+    "InspectorViewModel"
+   ],
+   "category": "automation",
+   "description": "a11y 서비스의 인스펙터 모드에서 TYPE_ACCESSIBILITY_OVERLAY 류 오버레이를 띄워 현재 창의 노드 트리/경계/속성을 보여주고 선택한 노드로 조건을 만든다. GestureRecorder 는 오버레이 터치 이벤트를 PointerGesture 로 녹화하고, 인스펙터 중 볼륨/백/홈 키 이벤트도 기록한다.",
+   "mechanism": "A11yAutomatorService.showFloatingInspector -> FloatingInspector.show(여러 Overlay). GestureRecorder.onTouchEvent(ACTION_DOWN/MOVE/UP) -> Callback.onGestureEnded(PointerGesture). A11yAutomatorService.onKeyEvent 가 인스펙터 표시 중 키 기록.",
+   "approach": "accessibility",
+   "alt_approaches": [
+    {
+     "approach": "adb",
+     "how": "uiautomator dump + PC 뷰어",
+     "tradeoff": "PC 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/task/inspector/FloatingInspector.kt",
+     "lines": "23-100",
+     "symbols": [
+      "FloatingInspector.show",
+      "FloatingInspector.dismiss"
+     ],
+     "role": "overlay host"
+    },
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/task/gesture/GestureRecorder.kt",
+     "lines": "22-190",
+     "symbols": [
+      "GestureRecorder.onTouchEvent",
+      "onGestureEnded"
+     ],
+     "role": "gesture recording"
+    },
+    {
+     "path": "app/src/main/java/top/xjunz/tasker/service/A11yAutomatorService.kt",
+     "lines": "187-238",
+     "symbols": [
+      "showFloatingInspector",
+      "A11yAutomatorService.onKeyEvent"
+     ],
+     "role": "entry + key recording"
+    }
+   ],
+   "call_flow": "A11yAutomatorService.showFloatingInspector -> FloatingInspector.show -> overlays -> InspectorViewModel",
+   "android_apis": [
+    "WindowManager.addView",
+    "AccessibilityService.onKeyEvent"
+   ],
+   "permissions": [
+    "BIND_ACCESSIBILITY_SERVICE"
+   ],
+   "root_requirement": "none",
+   "android_min": 24,
+   "android_max": null,
+   "android_notes": "",
+   "vendor_notes": "",
+   "example": "wm.addView(overlayView, LayoutParams(MATCH, MATCH, TYPE_ACCESSIBILITY_OVERLAY, FLAG_NOT_FOCUSABLE, TRANSLUCENT))",
+   "test_method": "앱에서 인스펙터 실행 후 adb shell dumpsys window windows | grep -i tasker",
+   "failure_modes": "오버레이가 대상 앱 터치 가로챔",
+   "recovery": "a11y 서비스 끄기",
+   "related": [
+    "autotask:ui-object-matching"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 (LICENSE) — 단 소스 헤더에 'All rights reserved' 표기가 섞여 있어 재사용 전 확인 필요. coroutine-ui-automator 는 AOSP UiAutomator(Apache-2.0) 파생",
+   "license_note": "Apache-2.0 (file headers say 'All rights reserved')"
+  }
+ ]
+}

@@ -1,0 +1,620 @@
+{
+ "project": "Mahmud0808/ColorBlendr",
+ "commit": "7bdc7dc603c250c6616694ea7e86f8e361c22c69",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:systemui-domain",
+ "project_summary": {
+  "features_summary": "Material You(Monet) 색상 오버라이드 앱: 루트 모드는 RootService에서 FabricatedOverlay 트랜잭션으로 shade 단위 색 덮기, Shizuku/무선ADB 모드는 Settings.Secure theme_customization_overlay_packages JSON 쓰기, Samsung One UI 팔레트 전용 경로 포함.",
+  "android_versions": {
+   "min_api": 31,
+   "target_api": 36,
+   "notes": "SDK_INT <= S_V2에서 accent_color 키 추가, A14+(UPSIDE_DOWN_CAKE)에서 FabricatedOverlay configuration 오버로드 사용."
+  },
+  "devices_roms": "AOSP/Pixel 계열 + Samsung One UI 전용 분기",
+  "root_requirement": "shizuku",
+  "permissions": [
+   "root(선택)",
+   "Shizuku(선택)",
+   "무선 디버깅(선택)",
+   "POST_NOTIFICATIONS",
+   "FOREGROUND_SERVICE",
+   "READ_MEDIA_IMAGES"
+  ],
+  "dependencies": [
+   "libsu core/service",
+   "Shizuku-API + provider",
+   "LSPosed AndroidHiddenApiBypass",
+   "libadb-android (모듈)",
+   "material-color-utilities",
+   "systemstubs (compileOnly)",
+   "Room",
+   "Compose"
+  ],
+  "buildability": "Gradle Kotlin DSL, 서브모듈(libadb, systemstubs 등) 필요; 빌드하지 않음(unverified)",
+  "code_quality": 4,
+  "security_risk": "중간: 루트 서비스가 임의 명령 runCommand 노출(AIDL은 앱 내부 바인딩), app_process+setuid(1000)로 system uid 코드 실행.",
+  "reuse_value": 4,
+  "alternatives": [
+   "Mahmud0808/Iconify",
+   "RikkaApps/Shizuku"
+  ],
+  "key_paths": {
+   "root service": "app/src/main/java/com/drdisagree/colorblendr/service/RootConnection.kt",
+   "shizuku service": "app/src/main/java/com/drdisagree/colorblendr/service/ShizukuConnection.kt",
+   "settings json": "app/src/main/java/com/drdisagree/colorblendr/extension/ThemeOverlayPackage.kt",
+   "backends": "app/src/main/java/com/drdisagree/colorblendr/utils/manager/backend/",
+   "palette writers": "app/src/main/java/com/drdisagree/colorblendr/theme/overlay/writer/"
+  }
+ },
+ "features": [
+  {
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 31,
+   "android_max": null,
+   "recovery": "앱에서 테마 비활성화(removeFabricatedColors) 또는 adb shell settings delete secure theme_customization_overlay_packages (원래 값이 있었다면 settings put으로 복원) 후 배경화면 재설정; fabricated는 adb shell cmd overlay list | grep colorblendr 후 cmd overlay disable.",
+   "permissions": [
+    "moe.shizuku.manager.permission.API_V23 (Shizuku)",
+    "shell uid의 WRITE_SECURE_SETTINGS"
+   ],
+   "confidence": "high",
+   "category": "theming",
+   "id": "colorblendr:theme-customization-settings-json",
+   "name_ko": "Monet 시드 색상 강제 (Settings.Secure theme_customization_overlay_packages JSON) — Shizuku/무선ADB",
+   "name_en": "Force Material You seed colour via Settings.Secure theme_customization_overlay_packages (Shizuku / wireless ADB)",
+   "synonyms": [
+    "머티리얼 유 색상 바꾸기",
+    "모네 색상 강제",
+    "시스템 강조색 변경 루트 없이",
+    "material you seed color",
+    "theme_customization_overlay_packages",
+    "배경화면 색 대신 지정 색",
+    "monet override shizuku"
+   ],
+   "keywords": [
+    "theme_customization_overlay_packages",
+    "android.theme.customization.system_palette",
+    "android.theme.customization.theme_style",
+    "android.theme.customization.color_source",
+    "preset",
+    "_applied_timestamp",
+    "settings put secure",
+    "Shizuku UserService"
+   ],
+   "description": "SystemUI ThemeOverlayController가 감시하는 Settings.Secure theme_customization_overlay_packages JSON에 color_source=preset, system_palette=<hex 시드>, theme_style=<TONAL_SPOT 등>, _applied_timestamp를 병합해 써서 시스템 Monet 팔레트를 임의 시드로 재생성하게 한다. shell 권한(WRITE_SECURE_SETTINGS)만 있으면 되므로 Shizuku UserService 또는 앱 내장 무선 ADB로 동작. 해제 시 color_source=home_wallpaper로 되돌림.",
+   "mechanism": "ThemeOverlayPackage.themeCustomizationOverlayPackages가 JSON 생성(SDK_INT <= S_V2(Android 12/12L)면 accent_color도 같이 넣음) → mergeIntoSettings가 기존 값(문자열로 이중 인코딩된 경우도 JSONTokener로 해석)과 병합 → ShizukuOverlayBackend.apply가 IShizukuConnection(Shizuku.bindUserService로 shell uid 프로세스에 띄운 ShizukuConnection)의 applyFabricatedColors 호출 → `settings put secure theme_customization_overlay_packages '<json>'`(shellQuoted). _applied_timestamp를 매번 바꿔 SystemUI가 변경을 감지하게 함. getOriginalSettings는 theme_style/color_source/system_palette 제거 후 color_both=0, color_source=home_wallpaper. OverlayManager가 isShizukuMode/isWirelessAdbMode/root에 따라 백엔드 선택.",
+   "approach": "shizuku",
+   "root_requirement": "shizuku",
+   "alt_approaches": [
+    {
+     "approach": "adb",
+     "how": "adb shell settings put secure theme_customization_overlay_packages '{\"android.theme.customization.color_source\":\"preset\",\"android.theme.customization.system_palette\":\"FF3366\",\"android.theme.customization.theme_style\":\"TONAL_SPOT\"}'",
+     "tradeoff": "PC 필요, 동일 효과"
+    },
+    {
+     "approach": "root-shell",
+     "how": "fabricated overlay로 system_accent*/neutral* 색 직접 덮기 (colorblendr:fabricated-overlay-transaction)",
+     "tradeoff": "개별 shade까지 제어 가능하지만 루트 필요"
+    },
+    {
+     "approach": "public-api",
+     "how": "WallpaperManager로 단색 배경화면 설정 → Monet이 그 색 추출",
+     "tradeoff": "무권한이지만 배경화면이 바뀜"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/extension/ThemeOverlayPackage.kt",
+     "lines": "13-100",
+     "symbols": [
+      "ThemeOverlayPackage.themeCustomizationOverlayPackages",
+      "ThemeOverlayPackage.mergeIntoSettings",
+      "ThemeOverlayPackage.getOriginalSettings",
+      "shellQuoted"
+     ],
+     "role": "JSON 키 구성·병합·원복"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/service/ShizukuConnection.kt",
+     "lines": "13-128",
+     "symbols": [
+      "ShizukuConnection.applyFabricatedColors",
+      "ShizukuConnection.getCurrentSettings",
+      "ShizukuConnection.removeFabricatedColors"
+     ],
+     "role": "shell uid UserService에서 settings put/get"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/utils/manager/backend/ShizukuOverlayBackend.kt",
+     "lines": "10-73",
+     "symbols": [
+      "ShizukuOverlayBackend.apply",
+      "ShizukuOverlayBackend.remove",
+      "ShizukuOverlayBackend.putSettings"
+     ],
+     "role": "Shizuku 백엔드"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/utils/shizuku/ShizukuUtil.kt",
+     "lines": "62-81",
+     "symbols": [
+      "ShizukuUtil.getUserServiceArgs",
+      "ShizukuUtil.bindUserService"
+     ],
+     "role": "UserService 바인딩"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/utils/manager/OverlayManager.kt",
+     "lines": "22-46",
+     "symbols": [
+      "OverlayManager.applyFabricatedColors",
+      "OverlayManager.removeFabricatedColors"
+     ],
+     "role": "모드별 백엔드 선택"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/data/common/Constant.kt",
+     "lines": "44-48",
+     "symbols": [
+      "THEME_CUSTOMIZATION_OVERLAY_PACKAGES"
+     ],
+     "role": "설정 키"
+    }
+   ],
+   "call_flow": "UI/BroadcastListener(WALLPAPER_CHANGED 등) → OverlayManager.applyFabricatedColors → ShizukuOverlayBackend.apply → IShizukuConnection.applyFabricatedColors → settings put secure ...",
+   "android_apis": [
+    "Settings.Secure (THEME_CUSTOMIZATION_OVERLAY_PACKAGES, hidden key)",
+    "Shizuku.bindUserService"
+   ],
+   "android_notes": "Android 12(API 31)+. Android 12/12L(SDK_INT <= 32)은 accent_color 키도 필요. 일부 키(theme_style 값 목록)는 버전별로 추가됨(EXPRESSIVE 등 A13+).",
+   "vendor_notes": "Samsung One UI는 이 값을 SemWT_G_MonetPalette 오버레이 상태 변화 시 ~1초 뒤 지움 → SamsungMonetPalette.reassert로 재기록. 일부 OEM은 키를 무시.",
+   "example": "val json = JSONObject().apply {\n  put(\"android.theme.customization.color_source\", \"preset\")\n  put(\"android.theme.customization.system_palette\", \"FF3366\")\n  put(\"android.theme.customization.theme_style\", \"TONAL_SPOT\")\n  put(\"_applied_timestamp\", System.currentTimeMillis())\n}\nshell(\"settings put secure theme_customization_overlay_packages '${json}'\")",
+   "test_method": "adb shell settings get secure theme_customization_overlay_packages; 설정 앱/QS 색 변화 확인; adb shell dumpsys activity service com.android.systemui | grep -i theme",
+   "failure_modes": "JSON 따옴표 이스케이프 실패, SystemUI가 동일 값이면 무시(타임스탬프 필요), OEM 무시",
+   "related": [
+    "colorblendr:fabricated-overlay-transaction",
+    "colorblendr:wireless-adb-self-shell"
+   ]
+  },
+  {
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 31,
+   "android_max": null,
+   "recovery": "앱에서 테마 비활성화(removeFabricatedColors) 또는 adb shell settings delete secure theme_customization_overlay_packages (원래 값이 있었다면 settings put으로 복원) 후 배경화면 재설정; fabricated는 adb shell cmd overlay list | grep colorblendr 후 cmd overlay disable.",
+   "permissions": [
+    "root (libsu RootService)"
+   ],
+   "confidence": "high",
+   "category": "theming",
+   "id": "colorblendr:fabricated-overlay-transaction",
+   "name_ko": "루트 RootService에서 FabricatedOverlay + OverlayManagerTransaction으로 시스템 팔레트 덮기",
+   "name_en": "System palette override via FabricatedOverlay + OverlayManagerTransaction in a libsu RootService",
+   "synonyms": [
+    "fabricated overlay 등록",
+    "IOverlayManager commit",
+    "system_accent1 색 덮어쓰기",
+    "모네 shade 개별 변경",
+    "루트로 머티리얼 색 변경",
+    "OverlayManagerTransaction"
+   ],
+   "keywords": [
+    "android.content.om.FabricatedOverlay$Builder",
+    "setResourceValue",
+    "OverlayManagerTransaction$Builder",
+    "registerFabricatedOverlay",
+    "unregisterFabricatedOverlay",
+    "IOverlayManager.commit",
+    "SystemServiceHelper.getSystemService(\"overlay\")",
+    "system_accent1_500",
+    "flag_monet",
+    "IUserManager.getProfiles"
+   ],
+   "description": "libsu RootService(uid 0 프로세스)에서 hidden API IOverlayManager를 직접 얻어, FabricatedOverlay.Builder로 android/SystemUI/개별 앱 대상 색 리소스(system_accent1..3, neutral1..2 각 shade, _light/_dark 변형, Material 토큰 등)를 채운 Fabricated RRO를 한 트랜잭션에서 등록+활성화(현재 사용자와 프로필 사용자 모두)한다. SystemUI 대상 오버레이에는 bool flag_monet=false도 넣어 SystemUI 자체 Monet 재적용을 막음.",
+   "mechanism": "RootConnectionImpl.registerAndEnableInOneTransaction: fobConstructor(sourcePackage=android, overlayName, targetPackage) → 엔트리마다 setResourceValue(name, type, value) 또는 A14+(UPSIDE_DOWN_CAKE)에서 configuration 문자열을 받는 4-인자 오버로드(night 등 qualifier) → build() → OverlayManagerTransaction.Builder.registerFabricatedOverlay(fo) → generateOverlayIdentifier → IUserManager.getProfiles(currentUser)로 프로필 포함 setEnabled(identifier, true, userId) → build → mOverlayManager.commit(tx). 실패 시 1회 재시도 후 overlayEnabledInternal로 검증. 모든 클래스/메서드는 리플렉션(lazy)으로 획득, 서비스는 rikka SystemServiceHelper.getSystemService(\"overlay\"/\"user\"/\"activity\"). 색 값은 ThemeOverlays.framework/systemUi/perApp가 Writer 체인(SystemPaletteWriter: PaletteRole×ShadeScale → system_accent1_500, _light, _dark …)으로 생성.",
+   "approach": "root-shell",
+   "root_requirement": "root",
+   "alt_approaches": [
+    {
+     "approach": "root-shell",
+     "how": "cmd overlay fabricate --target android --name X android:color/system_accent1_500 0x1c 0xFF...",
+     "tradeoff": "엔트리 1개씩 셸 호출, config qualifier 지정 불가(구버전)"
+    },
+    {
+     "approach": "shizuku",
+     "how": "Shizuku(shell uid)로 IOverlayManager.commit 호출",
+     "tradeoff": "shell은 fabricated 등록 가능하나 소유자가 com.android.shell; ColorBlendr는 Shizuku 모드에서 settings JSON 방식만 사용"
+    },
+    {
+     "approach": "overlay-rro",
+     "how": "정적 color RRO APK",
+     "tradeoff": "색 변경마다 빌드/설치 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/service/RootConnection.kt",
+     "lines": "363-453",
+     "symbols": [
+      "RootConnectionImpl.registerFabricatedOverlay",
+      "RootConnectionImpl.registerAndEnableInOneTransaction"
+     ],
+     "role": "Fabricated 등록+활성화 트랜잭션"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/service/RootConnection.kt",
+     "lines": "472-486",
+     "symbols": [
+      "RootConnectionImpl.unregisterFabricatedOverlay"
+     ],
+     "role": "해제"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/service/RootConnection.kt",
+     "lines": "799-935",
+     "symbols": [
+      "commit",
+      "mOverlayManager",
+      "fobSetResourceValueWithConfigMethod",
+      "omtbRegisterFabricatedMethod"
+     ],
+     "role": "hidden API 리플렉션·서비스 바인더"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/utils/manager/backend/RootOverlayBackend.kt",
+     "lines": "23-80",
+     "symbols": [
+      "RootOverlayBackend.apply",
+      "RootOverlayBackend.remove",
+      "RootOverlayBackend.unregister"
+     ],
+     "role": "framework/SystemUI/앱별 오버레이 등록"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/theme/overlay/ThemeOverlays.kt",
+     "lines": "22-57",
+     "symbols": [
+      "ThemeOverlays.framework",
+      "ThemeOverlays.systemUi",
+      "ThemeOverlays.perApp",
+      "flag_monet"
+     ],
+     "role": "대상별 리소스 세트"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/theme/overlay/writer/SystemPaletteWriter.kt",
+     "lines": "10-23",
+     "symbols": [
+      "SystemPaletteWriter.write"
+     ],
+     "role": "system_accent/neutral shade 이름 생성"
+    }
+   ],
+   "call_flow": "OverlayManager.applyFabricatedColors → RootOverlayBackend.apply → ThemeOverlays.framework/systemUi → IRootConnection.registerFabricatedOverlay(AIDL, RootService) → registerAndEnableInOneTransaction → IOverlayManager.commit",
+   "android_apis": [
+    "android.content.om.FabricatedOverlay (hidden A12, public A14)",
+    "OverlayManagerTransaction",
+    "IOverlayManager",
+    "IUserManager",
+    "libsu RootService"
+   ],
+   "android_notes": "Android 12(S)+: FabricatedOverlay 존재. A14(UPSIDE_DOWN_CAKE)+에서 setResourceValue(name,type,value,configuration) 오버로드 사용; 미만에서는 configuration 있는 엔트리 스킵(FabricatedOverlayResource).",
+   "vendor_notes": "Samsung은 별도 One UI 팔레트 경로(colorblendr:samsung-oneui-palette) 병행.",
+   "example": "val b = FabricatedOverlay.Builder(\"android\", \"my_theme\", \"android\")\nb.setResourceValue(\"android:color/system_accent1_500\", TypedValue.TYPE_INT_COLOR_ARGB8, 0xFF3366FF.toInt())\nval fo = b.build()\nval tx = OverlayManagerTransaction.Builder().registerFabricatedOverlay(fo)\n  .setEnabled(fo.identifier, true, userId).build()\nIOverlayManager.Stub.asInterface(ServiceManager.getService(\"overlay\")).commit(tx)  // root/system 필요",
+   "test_method": "adb shell cmd overlay list android | grep colorblendr; adb shell cmd overlay dump android:com.drdisagree.colorblendr_dynamic_theme",
+   "failure_modes": "hidden API 시그니처 변경(리플렉션 NoSuchMethod), 다중 사용자 프로필 누락 시 업무 프로필 색 불일치, SystemUI 재시작 시 비활성",
+   "related": [
+    "colorblendr:systemui-restart-reapply",
+    "iconify:fabricated-overlay-cmd"
+   ]
+  },
+  {
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 31,
+   "android_max": null,
+   "recovery": "앱 강제 종료(am force-stop com.drdisagree.colorblendr)로 옵저버 해제",
+   "permissions": [
+    "root (android.permission.SET_ACTIVITY_WATCHER 상당)"
+   ],
+   "confidence": "high",
+   "category": "systemui",
+   "id": "colorblendr:systemui-restart-reapply",
+   "name_ko": "SystemUI 재시작 감지(IProcessObserver) 후 오버레이 재활성화",
+   "name_en": "Detect SystemUI process death via IProcessObserver and re-enable overlay",
+   "synonyms": [
+    "systemui 재시작 감지",
+    "프로세스 죽음 감지",
+    "IProcessObserver",
+    "systemui crash listener",
+    "오버레이 자동 재적용"
+   ],
+   "keywords": [
+    "IActivityManager.registerProcessObserver",
+    "IProcessObserver.Stub",
+    "onProcessDied",
+    "SystemUI_UID",
+    "getPackageUid com.android.systemui"
+   ],
+   "description": "루트 서비스 프로세스에서 IActivityManager.registerProcessObserver로 프로세스 종료 이벤트를 받아, 죽은 uid가 SystemUI uid이면 3초 뒤 시스템 fabricated 오버레이를 다시 enable한다(SystemUI 재시작 시 Monet 재적용으로 덮이는 문제 대응).",
+   "mechanism": "RootConnectionImpl.processListener(IProcessObserver.Stub).onProcessDied(pid, uid)에서 uid == SystemUI_UID(lazy, PackageManager로 com.android.systemui uid 조회)이면 Handler.postDelayed(3000) → enableOverlayWithIdentifier(FABRICATED_OVERLAY_NAME_SYSTEM). setSystemUIRestartListener()가 mActivityManager(SystemServiceHelper.getSystemService(\"activity\"))에 등록. 별도로 restartSystemUI()는 `killall com.android.systemui`.",
+   "approach": "root-shell",
+   "root_requirement": "root",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "ActivityManager.getRunningAppProcesses 폴링",
+     "tradeoff": "A5+부터 타 앱 프로세스 보이지 않음 — 불가"
+    },
+    {
+     "approach": "xposed",
+     "how": "SystemUI 내 Application.onCreate 훅에서 직접 재적용",
+     "tradeoff": "LSPosed 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/service/RootConnection.kt",
+     "lines": "47-84",
+     "symbols": [
+      "processListener",
+      "onProcessDied"
+     ],
+     "role": "프로세스 옵저버"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/service/RootConnection.kt",
+     "lines": "108-111",
+     "symbols": [
+      "RootConnectionImpl.setSystemUIRestartListener",
+      "registerProcessObserver"
+     ],
+     "role": "등록"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/service/RootConnection.kt",
+     "lines": "780-797",
+     "symbols": [
+      "RootConnectionImpl.restartSystemUI",
+      "RootConnectionImpl.runCommand"
+     ],
+     "role": "SystemUI 재시작/명령"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/service/RootConnection.kt",
+     "lines": "813-818",
+     "symbols": [
+      "SystemUI_UID"
+     ],
+     "role": "SystemUI uid 조회"
+    }
+   ],
+   "call_flow": "RootConnectionProvider 연결 → IRootConnection.setSystemUIRestartListener → (SystemUI 사망) onProcessDied → enableOverlayWithIdentifier",
+   "android_apis": [
+    "IActivityManager.registerProcessObserver (hidden, SET_ACTIVITY_WATCHER)",
+    "IProcessObserver"
+   ],
+   "android_notes": "IProcessObserver.onForegroundServicesChanged 시그니처가 버전마다 다름(3-인자 버전 구현) — 컴파일 스텁(systemstubs) 버전에 맞춰야 함.",
+   "example": "val am = IActivityManager.Stub.asInterface(ServiceManager.getService(\"activity\"))\nam.registerProcessObserver(object : IProcessObserver.Stub() {\n  override fun onProcessDied(pid: Int, uid: Int) { if (uid == sysuiUid) handler.postDelayed({ reapply() }, 3000) }\n  /* 나머지 no-op */\n})",
+   "test_method": "adb shell killall com.android.systemui 후 3~5초 뒤 cmd overlay list android | grep colorblendr 가 [x]인지 확인",
+   "failure_modes": "RootService 프로세스가 종료되면 옵저버 소실, AIDL 스텁 시그니처 불일치 시 AbstractMethodError",
+   "related": [
+    "colorblendr:fabricated-overlay-transaction"
+   ]
+  },
+  {
+   "vendors": [
+    "samsung"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 31,
+   "android_max": null,
+   "recovery": "앱에서 테마 해제(restore) 또는 One UI 설정에서 색상 팔레트 재선택; adb shell settings delete secure theme_customization_overlay_packages",
+   "permissions": [
+    "root (su)"
+   ],
+   "confidence": "high",
+   "category": "vendor-samsung",
+   "id": "colorblendr:samsung-oneui-palette",
+   "name_ko": "Samsung One UI 색상 팔레트 적용 (app_process + setuid(1000)로 IOverlayManager.applyWallpaperColor 호출)",
+   "name_en": "Samsung One UI colour palette via app_process as system uid calling IOverlayManager.applyWallpaperColor",
+   "synonyms": [
+    "삼성 색상 팔레트 변경",
+    "원UI 모네",
+    "One UI color palette root",
+    "SemWT_G_MonetPalette",
+    "wallpapertheme_color",
+    "삼성 테마 색 강제"
+   ],
+   "keywords": [
+    "applyWallpaperColor",
+    "app_process",
+    "CLASSPATH",
+    "Os.setuid(1000)",
+    "wallpapertheme_state",
+    "wallpapertheme_color",
+    "wallpapertheme_color_for_g",
+    "wallpapertheme_color_isgray",
+    "android:SemWT_G_MonetPalette"
+   ],
+   "description": "One UI는 AOSP theme_customization 대신 자체 팔레트를 쓰므로, 루트 셸에서 `CLASSPATH=<앱 APK> app_process /system/bin OneUiPaletteCaller apply <csv> <csv> <isGray>`로 앱 클래스를 직접 실행해 setgid/setuid(1000)로 system uid가 된 뒤 Samsung 확장 IOverlayManager.applyWallpaperColor(List,List,boolean)를 호출한다. 적용 여부는 Settings.System wallpapertheme_* 값으로 검증하고 원래 값을 백업해 복원. Shizuku/ADB 모드에서는 SemWT_G_MonetPalette 오버레이를 disable/enable 토글하고, One UI가 theme_customization 값을 지우면 3초간 폴링해 재기록.",
+   "mechanism": "OneUiColorPalette.isSupported = IOverlayManager::class.java.getMethod(\"applyWallpaperColor\", List, List, boolean) 존재 여부. apply: ROLES×ShadeScale 색 리스트를 csv로 → call()이 루트 셸로 app_process 실행 → OneUiPaletteCaller.main: Os.setgid/setuid(SYSTEM_UID) → SystemServiceHelper.getSystemService(\"overlay\") → 리플렉션 invoke(apply: colors, googleColors, isGray / clear: null,null,false) → stdout에 RESULT_OK. isApplied는 settings get system wallpapertheme_state/color/isgray 비교. restore는 백업(OneUiPaletteBackup) 기반 재적용 또는 clear 후 theme_customization 복원. SamsungMonetPalette.refresh/restore/reassert는 cmd overlay enable/disable android:SemWT_G_MonetPalette + settings 재기록 루프.",
+   "approach": "root-shell",
+   "root_requirement": "root",
+   "alt_approaches": [
+    {
+     "approach": "shizuku",
+     "how": "SamsungMonetPalette 토글 + theme_customization JSON (ColorBlendr Shizuku/ADB 모드)",
+     "tradeoff": "루트 불필요하나 One UI 팔레트 shade 정밀 제어 불가"
+    },
+    {
+     "approach": "public-api",
+     "how": "One UI 설정 > 배경화면 및 스타일 > 색상 팔레트",
+     "tradeoff": "사전 정의 팔레트만"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/utils/manager/backend/OneUiColorPalette.kt",
+     "lines": "16-115",
+     "symbols": [
+      "OneUiColorPalette.isSupported",
+      "OneUiColorPalette.apply",
+      "OneUiColorPalette.restore",
+      "OneUiColorPalette.call"
+     ],
+     "role": "app_process 실행·검증·백업"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/service/OneUiPaletteCaller.kt",
+     "lines": "8-54",
+     "symbols": [
+      "OneUiPaletteCaller.main",
+      "OneUiPaletteCaller.call",
+      "applyWallpaperColor"
+     ],
+     "role": "system uid로 Samsung OMS 메서드 호출"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/utils/manager/backend/SamsungMonetPalette.kt",
+     "lines": "7-49",
+     "symbols": [
+      "SamsungMonetPalette.refresh",
+      "SamsungMonetPalette.restore",
+      "SamsungMonetPalette.reassert"
+     ],
+     "role": "SemWT_G_MonetPalette 토글·값 재기록"
+    }
+   ],
+   "call_flow": "RootOverlayBackend.apply → OneUiColorPalette.apply(scheme, isGray, shell) → su: CLASSPATH=apk app_process /system/bin OneUiPaletteCaller apply ... → IOverlayManager.applyWallpaperColor",
+   "android_apis": [
+    "app_process",
+    "android.system.Os.setuid",
+    "Samsung IOverlayManager.applyWallpaperColor (OEM 확장)"
+   ],
+   "android_notes": "One UI 4+(A12+) 추정; 메서드 존재 여부로만 판별(SDK 분기 없음).",
+   "vendor_notes": "Samsung 전용. setuid(1000)로 system uid 검사를 통과하는 패턴은 다른 OEM system-only 바인더 호출에도 응용 가능.",
+   "example": "# 루트 셸에서 앱 코드를 system uid로 실행하는 패턴\nAPK=$(pm path com.example.app | cut -d: -f2)\nCLASSPATH=$APK app_process /system/bin com.example.SysCaller apply 0xff..,0xff.. 0xff..,.. false\n// SysCaller.main: Os.setgid(1000); Os.setuid(1000); IOverlayManager 리플렉션 호출",
+   "test_method": "adb shell settings get system wallpapertheme_color; adb shell cmd overlay list | grep SemWT",
+   "failure_modes": "Samsung이 메서드 시그니처 변경 시 isSupported=false로 조용히 스킵; SELinux가 app_process 실행 도메인 제한 시 실패",
+   "related": [
+    "colorblendr:theme-customization-settings-json"
+   ]
+  },
+  {
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 30,
+   "android_max": null,
+   "recovery": "개발자 옵션 > 무선 디버깅 끄기 / 페어링된 기기 목록에서 제거",
+   "permissions": [
+    "INTERNET",
+    "개발자 옵션 > 무선 디버깅 활성(사용자)"
+   ],
+   "confidence": "high",
+   "category": "shizuku-binder",
+   "id": "colorblendr:wireless-adb-self-shell",
+   "name_ko": "무선 디버깅 자가 연결로 shell 권한 획득 (루트·Shizuku 없이, libadb-android)",
+   "name_en": "Self-connect to wireless debugging for shell-uid commands without root or Shizuku (libadb-android)",
+   "synonyms": [
+    "무선 디버깅 자기 자신 연결",
+    "루트 없이 adb 권한",
+    "앱에서 adb shell 실행",
+    "wireless adb pairing in app",
+    "self adb",
+    "mdns adb pairing"
+   ],
+   "keywords": [
+    "AbsAdbConnectionManager",
+    "AdbMdns.SERVICE_TYPE_TLS_PAIRING",
+    "manager.pair",
+    "manager.connect",
+    "openStream(\"shell:\")",
+    "LocalServices.SHELL",
+    "AdbPairingRequiredException",
+    "AndroidUtils.getHostIpAddress"
+   ],
+   "description": "Android 11+ 무선 디버깅을 앱이 직접 사용: mDNS로 페어링 포트를 찾고 사용자가 입력(알림 RemoteInput)한 페어링 코드로 pair, 이후 TLS 연결 포트에 connect해 `shell:` 스트림으로 명령을 실행한다. ColorBlendr는 이것으로 settings put secure theme_customization_overlay_packages를 실행(WirelessAdbOverlayBackend).",
+   "mechanism": "AdbConnectionManager(io.github.muntashirakon.adb.AbsAdbConnectionManager 구현)가 RSA 키/자체 서명 인증서를 생성·파일 저장. WifiAdbShell.getPairingAddress가 AdbMdns(SERVICE_TYPE_TLS_PAIRING)로 포트 탐지 → pair(code) → autoConnectInternal/connect(ip, port)(5555 시도 포함) → exec(command)가 매 호출마다 manager.openStream(\"shell:{ cmd; } 2>&1; echo \\\"<EXIT_MARKER>$?\\\"\")로 출력+종료코드 수집. WirelessAdbOverlayBackend.withSettings가 ensureConnected 후 settings get/put 실행. AdbPairingNotificationWorker가 페어링 코드 입력 알림 제공.",
+   "approach": "adb",
+   "root_requirement": "adb",
+   "alt_approaches": [
+    {
+     "approach": "shizuku",
+     "how": "Shizuku 앱이 동일한 무선 디버깅 부트스트랩 후 바인더 제공",
+     "tradeoff": "별도 앱 설치 필요하지만 여러 앱이 공유, 재부팅 후 재시작 필요"
+    },
+    {
+     "approach": "root-shell",
+     "how": "su",
+     "tradeoff": "루트 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/utils/wifiadb/WifiAdbShell.kt",
+     "lines": "44-320",
+     "symbols": [
+      "WifiAdbShell.ensureConnected",
+      "WifiAdbShell.connect",
+      "WifiAdbShell.getPairingAddress",
+      "WifiAdbShell.pair",
+      "WifiAdbShell.exec"
+     ],
+     "role": "페어링·연결·shell 실행"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/utils/wifiadb/AdbConnectionManager.kt",
+     "lines": "50-170",
+     "symbols": [
+      "AdbConnectionManager.getPrivateKey",
+      "AdbConnectionManager.getCertificate",
+      "AdbConnectionManager.getInstance"
+     ],
+     "role": "키/인증서 관리"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/colorblendr/utils/manager/backend/WirelessAdbOverlayBackend.kt",
+     "lines": "10-67",
+     "symbols": [
+      "WirelessAdbOverlayBackend.apply",
+      "WirelessAdbOverlayBackend.withSettings",
+      "WirelessAdbOverlayBackend.writeSettings"
+     ],
+     "role": "무선 ADB로 settings 쓰기"
+    }
+   ],
+   "call_flow": "설정 화면 페어링 → WifiAdbShell.getPairingAddress → pair → connect; 적용 시 OverlayManager → WirelessAdbOverlayBackend.apply → WifiAdbShell.exec(settings put ...)",
+   "android_apis": [
+    "Wireless debugging (Android 11+, API 30)",
+    "NsdManager/mDNS"
+   ],
+   "android_notes": "Android 11+ 무선 디버깅 필요(앱 minSdk 31). Wi-Fi 연결 끊기거나 재부팅 시 무선 디버깅 꺼져 재연결 필요.",
+   "vendor_notes": "일부 OEM(MIUI)은 무선 디버깅 사용 시 추가 보안 설정 요구.",
+   "example": "val m = MyAdbManager.getInstance(ctx)  // AbsAdbConnectionManager\nm.pair(host, pairingPort, code)\nm.connect(host, tlsPort)\nm.openStream(\"shell:settings put secure foo bar; echo EXIT$?\").use { s -> s.openInputStream().readBytes() }",
+   "test_method": "개발자 옵션에서 무선 디버깅 켜고 앱에서 페어링 → adb shell settings get secure theme_customization_overlay_packages로 변경 확인",
+   "failure_modes": "네트워크 변경 시 포트 변경, 페어링 키 폐기(개발자 옵션 '승인 취소'), 동시 스트림 과다",
+   "related": [
+    "colorblendr:theme-customization-settings-json"
+   ]
+  }
+ ]
+}

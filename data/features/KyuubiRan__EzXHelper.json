@@ -1,0 +1,371 @@
+{
+ "project": "KyuubiRan/EzXHelper",
+ "commit": "37d329a1e7420d5980ec25db6dd56bf757090c9a",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:xposed-domain",
+ "project_summary": {
+  "features_summary": "경량 Kotlin Xposed 헬퍼: JVM 리플렉션 Finder DSL(core), 레거시 API 82 / libxposed API 101 후킹 DSL, 모듈 리소스 주입, Android 유틸",
+  "android_versions": {
+   "min_api": 24,
+   "target_api": 36,
+   "notes": "xposed-api-82/android-utils minSdk 24, xposed-api-101 minSdk 26; core는 JVM"
+  },
+  "devices_roms": "Xposed 프레임워크 필요",
+  "root_requirement": "xposed",
+  "permissions": [],
+  "dependencies": [
+   "de.robv xposed api 82 또는 libxposed api (compileOnly)"
+  ],
+  "buildability": "Gradle; not built here",
+  "code_quality": 4,
+  "security_risk": "낮음",
+  "reuse_value": 4,
+  "alternatives": [
+   "HighCapable/YukiHookAPI",
+   "XposedHelpers"
+  ],
+  "key_paths": {
+   "finder": "core/src/main/java/io/github/kyuubiran/ezxhelper/core/finder/",
+   "api82": "xposed-api-82/src/main/java/io/github/kyuubiran/ezxhelper/xposed/",
+   "api101": "xposed-api-101/src/main/java/io/github/kyuubiran/ezxhelper/xposed/"
+  }
+ },
+ "features": [
+  {
+   "id": "ezx:member-finder-dsl",
+   "name_ko": "EzXHelper MethodFinder/ClassFinder 체이닝 리플렉션 검색 DSL",
+   "name_en": "EzXHelper MethodFinder chained reflection finder",
+   "synonyms": [
+    "메서드 찾기 DSL",
+    "MethodFinder",
+    "filterByName",
+    "조건으로 메서드 찾기",
+    "리플렉션 헬퍼"
+   ],
+   "keywords": [
+    "MethodFinder.fromClass",
+    "filterByName",
+    "filterByReturnType",
+    "filterStatic",
+    "first",
+    "firstOrNull",
+    "toList",
+    "EzXReflection.init"
+   ],
+   "description": "순수 JVM core 모듈의 MethodFinder/FieldFinder/ConstructorFinder/ClassFinder로 클래스 멤버를 필터 체인(filterByName, filterByParamTypes, filterByReturnType, filterStatic 등)으로 찾고 first/firstOrNull/toList로 결과를 얻는다. 난독화되지 않은 대상이나 시그니처 조건 검색에 적합.",
+   "mechanism": "MethodFinder.fromClass(cls)가 declaredMethods 시퀀스를 들고 각 filter가 Sequence.filter를 누적, findSuper로 상위 클래스 포함 가능. ClassLoaderProvider/EzXReflection.init으로 문자열 클래스 로딩용 ClassLoader 지정.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "DexKit findMethod(usingStrings 등)",
+     "tradeoff": "난독화 대응(문자열/호출 관계), 네이티브 라이브러리 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "core/src/main/java/io/github/kyuubiran/ezxhelper/core/finder/MethodFinder.kt",
+     "lines": "15-190",
+     "symbols": [
+      "MethodFinder",
+      "fromClass",
+      "filterByName",
+      "filterByReturnType",
+      "filterStatic"
+     ],
+     "role": "메서드 검색"
+    },
+    {
+     "path": "core/src/main/java/io/github/kyuubiran/ezxhelper/core/finder/base/BaseFinder.kt",
+     "lines": "20-320",
+     "symbols": [
+      "firstOrNull",
+      "first",
+      "toList"
+     ],
+     "role": "결과 연산"
+    },
+    {
+     "path": "core/src/main/java/io/github/kyuubiran/ezxhelper/core/EzXReflection.kt",
+     "lines": "1-60",
+     "symbols": [
+      "EzXReflection"
+     ],
+     "role": "ClassLoader 설정"
+    }
+   ],
+   "call_flow": "MethodFinder.fromClass(cls).filterByName(\"x\").filterByParamCount(1).first() → Method",
+   "android_apis": [
+    "java.lang.reflect.Method"
+   ],
+   "android_notes": "core는 JVM 라이브러리(Android 무관).",
+   "example": "val m = MethodFinder.fromClass(\"com.target.Foo\".toClass())\n  .filterByName(\"isVip\").filterByReturnType(Boolean::class.javaPrimitiveType!!)\n  .first()",
+   "test_method": "first() 결과 로그",
+   "failure_modes": "미발견 시 first()가 NoSuchElementException 계열 예외",
+   "recovery": "firstOrNull 사용",
+   "related": [
+    "xposedbridge:xposed-helpers-reflection",
+    "dexkit:find-method-matchers"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "MIT",
+   "reuse": "copy",
+   "reuse_notes": "MIT — 자유롭게 복사/수정 가능(저작권 고지 유지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 24,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "ezx:hook-dsl-api82",
+   "name_ko": "EzXHelper 레거시 API 82 후킹 DSL (createHook { before/after/replace })",
+   "name_en": "EzXHelper hook DSL for legacy API 82",
+   "synonyms": [
+    "createHook",
+    "createBeforeHook",
+    "returnConstant",
+    "EzXposed.initHandleLoadPackage",
+    "EzXHelper 레거시"
+   ],
+   "keywords": [
+    "EzXposed.initHandleLoadPackage",
+    "initZygote",
+    "HookFactory",
+    "createHook",
+    "createBeforeHook",
+    "createAfterHook",
+    "returnConstant",
+    "interrupt"
+   ],
+   "description": "xposed-api-82 모듈: handleLoadPackage에서 EzXposed.initHandleLoadPackage(lpparam)로 ClassLoader/패키지 정보를 초기화하고, Method.createHook { before {}; after {}; replace {}; returnConstant(v) }로 XposedBridge.hookMethod를 감싼 후크를 만든다.",
+   "mechanism": "HookFactory가 before/after/replace/interrupt 콜백을 모아 create()에서 XC_MethodHook 서브클래스를 생성해 XposedBridge.hookMethod 호출, XC_MethodHook.Unhook 반환. initZygote는 modulePath 저장 + XModuleResources.createInstance.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "xposed-api-101 모듈(모던 API)",
+     "tradeoff": "libxposed 프레임워크 전용"
+    }
+   ],
+   "code": [
+    {
+     "path": "xposed-api-82/src/main/java/io/github/kyuubiran/ezxhelper/xposed/EzXposed.kt",
+     "lines": "55-100",
+     "symbols": [
+      "initHandleLoadPackage",
+      "initZygote",
+      "initAppContext"
+     ],
+     "role": "초기화"
+    },
+    {
+     "path": "xposed-api-82/src/main/java/io/github/kyuubiran/ezxhelper/xposed/dsl/HookFactory.kt",
+     "lines": "25-130",
+     "symbols": [
+      "HookFactory",
+      "before",
+      "after",
+      "replace",
+      "returnConstant",
+      "createHook",
+      "createBeforeHook",
+      "createAfterHook"
+     ],
+     "role": "후크 DSL"
+    }
+   ],
+   "call_flow": "handleLoadPackage → EzXposed.initHandleLoadPackage → MethodFinder...first().createHook { after {} } → XposedBridge.hookMethod",
+   "android_apis": [],
+   "android_notes": "xposed-api-82 minSdk 24.",
+   "example": "EzXposed.initHandleLoadPackage(lp)\nMethodFinder.fromClass(\"com.target.Foo\").filterByName(\"isVip\").first()\n  .createHook { returnConstant(true) }",
+   "test_method": "후크 결과 확인",
+   "failure_modes": "initHandleLoadPackage 누락 시 classLoader 미초기화 예외",
+   "recovery": "Unhook.unhook()",
+   "related": [
+    "xposedbridge:method-hook-xc-methodhook",
+    "ezx:hook-dsl-api101"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "MIT",
+   "reuse": "copy",
+   "reuse_notes": "MIT — 자유롭게 복사/수정 가능(저작권 고지 유지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 24,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "ezx:hook-dsl-api101",
+   "name_ko": "EzXHelper 모던 libxposed 후킹 DSL (EzXposed.initOnPackageReady, createHook/hook)",
+   "name_en": "EzXHelper hook DSL for libxposed API 101+",
+   "synonyms": [
+    "EzXHelper libxposed",
+    "모던 API 후킹 DSL",
+    "exceptionMode DSL",
+    "initOnPackageReady"
+   ],
+   "keywords": [
+    "EzXposed.initOnModuleLoaded",
+    "initOnPackageLoaded",
+    "initOnPackageReady",
+    "initOnSystemServerStarting",
+    "HookFactory",
+    "exceptionMode",
+    "createHook",
+    "internalCreateHook"
+   ],
+   "description": "xposed-api-101 모듈: XposedModule 콜백에서 EzXposed.initOnModuleLoaded/initOnPackageReady 등으로 초기화하고, 같은 before/after/replace/returnConstant DSL을 XposedInterface.hook(target).setPriority().setExceptionMode().intercept(chain)으로 변환한다.",
+   "mechanism": "HookFactory.create가 EzXposed.base.hook(target)에 priority/exceptionMode를 설정하고 intercept 람다에서 before 콜백→ (returnEarly 아니면) chain.proceed(args) → after 콜백 순으로 실행(레거시 before/after 의미를 체인 위에 재현). HookParam/HookChain이 args·result·throwable 래핑.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "libxposed hook().intercept 직접 사용",
+     "tradeoff": "의존성 없음, 체인 모델 그대로"
+    }
+   ],
+   "code": [
+    {
+     "path": "xposed-api-101/src/main/java/io/github/kyuubiran/ezxhelper/xposed/EzXposed.kt",
+     "lines": "50-110",
+     "symbols": [
+      "initOnModuleLoaded",
+      "initOnPackageLoaded",
+      "initOnPackageReady",
+      "initOnSystemServerStarting"
+     ],
+     "role": "초기화"
+    },
+    {
+     "path": "xposed-api-101/src/main/java/io/github/kyuubiran/ezxhelper/xposed/dsl/HookFactory.kt",
+     "lines": "15-150",
+     "symbols": [
+      "HookFactory",
+      "exceptionMode",
+      "create",
+      "internalCreateHook",
+      "createHook"
+     ],
+     "role": "후크 DSL"
+    },
+    {
+     "path": "xposed-api-101/src/main/java/io/github/kyuubiran/ezxhelper/xposed/common/HookParam.kt",
+     "lines": "1-60",
+     "symbols": [
+      "HookParam"
+     ],
+     "role": "파라미터 래퍼"
+    }
+   ],
+   "call_flow": "XposedModule.onPackageReady → EzXposed.initOnPackageReady(param) → method.createHook { after {} } → XposedInterface.hook().intercept",
+   "android_apis": [],
+   "android_min": 26,
+   "android_notes": "xposed-api-101 minSdk 26. onPackageLoaded는 API 29+.",
+   "example": "class Main : XposedModule() {\n  override fun onPackageReady(p: PackageReadyParam) {\n    EzXposed.initOnPackageReady(p)\n    MethodFinder.fromClass(\"com.target.Foo\").filterByName(\"isVip\").first()\n      .createHook { returnConstant(true) }\n  }\n}",
+   "test_method": "후크 결과 확인",
+   "failure_modes": "EzXposed.base 미초기화 예외; API 102 체인 의미와 before/after 혼용 시 혼란",
+   "recovery": "반환된 HookHandle.unhook()",
+   "related": [
+    "lxapi:hook-interceptor-chain",
+    "ezx:hook-dsl-api82"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "MIT",
+   "reuse": "copy",
+   "reuse_notes": "MIT — 자유롭게 복사/수정 가능(저작권 고지 유지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "ezx:module-resources-injection",
+   "name_ko": "모듈 리소스를 호스트 Context에 주입 (addModuleAssetPath, package-id 0x64)",
+   "name_en": "Injecting module resources into host context",
+   "synonyms": [
+    "모듈 리소스 사용",
+    "addModuleAssetPath",
+    "호스트에서 모듈 레이아웃",
+    "package-id 0x64",
+    "initModuleResources"
+   ],
+   "keywords": [
+    "addModuleAssetPath",
+    "AssetManager.addAssetPath",
+    "initZygote",
+    "initModuleResources",
+    "XModuleResources",
+    "--package-id"
+   ],
+   "description": "후킹 코드에서 모듈 APK의 리소스(R.string, 레이아웃)를 쓰도록 호스트 Context/Resources의 AssetManager에 모듈 경로를 추가한다. 리소스 ID 충돌을 막기 위해 모듈을 aapt --package-id 0x64로 빌드하라고 안내한다.",
+   "mechanism": "addModuleAssetPath(context|resources): 리플렉션으로 AssetManager.addAssetPath(modulePath) 호출(api82는 initZygote의 modulePath, api101은 moduleApplicationInfo.sourceDir). api82 initZygote는 XModuleResources.createInstance로 모듈 리소스 객체도 생성.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "YukiHook injectModuleAppResources",
+     "tradeoff": "Activity 등록 기능 포함"
+    }
+   ],
+   "code": [
+    {
+     "path": "xposed-api-82/src/main/java/io/github/kyuubiran/ezxhelper/xposed/EzXposed.kt",
+     "lines": "160-195",
+     "symbols": [
+      "addModuleAssetPath"
+     ],
+     "role": "api82 구현"
+    },
+    {
+     "path": "xposed-api-101/src/main/java/io/github/kyuubiran/ezxhelper/xposed/EzXposed.kt",
+     "lines": "95-180",
+     "symbols": [
+      "initModuleResources",
+      "addModuleAssetPath"
+     ],
+     "role": "api101 구현"
+    }
+   ],
+   "call_flow": "EzXposed.initAppContext(ctx, addPath=true) → addModuleAssetPath(ctx) → ctx.getString(R.string.x)",
+   "android_apis": [
+    "android.content.res.AssetManager"
+   ],
+   "android_notes": "",
+   "example": "// build.gradle.kts\nandroid { androidResources.additionalParameters += listOf(\"--package-id\", \"0x64\", \"--allow-reserved-package-id\") }\n// hook 내부\nEzXposed.addModuleAssetPath(context); context.getString(R.string.module_title)",
+   "test_method": "호스트 컨텍스트에서 모듈 리소스 조회",
+   "failure_modes": "package-id 미설정 시 호스트 리소스와 ID 충돌",
+   "recovery": "해당 없음",
+   "related": [
+    "yuki:host-resource-activity-injection",
+    "xposedbridge:resources-hook"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "MIT",
+   "reuse": "copy",
+   "reuse_notes": "MIT — 자유롭게 복사/수정 가능(저작권 고지 유지).",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 24,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  }
+ ]
+}

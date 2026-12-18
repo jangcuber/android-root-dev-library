@@ -1,0 +1,2173 @@
+{
+ "project": "keymapperorg/KeyMapper",
+ "commit": "996a945a7ef4020c2d8b2d08f9b9808fb1a01b41",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:input-domain",
+ "project_summary": {
+  "features_summary": "하드웨어 키/지문/플로팅버튼 트리거 → 액션 리매핑 앱. 접근성 서비스 기본, ADB/Shizuku/root 로 띄우는 자체 System Bridge(app_process)+Rust evdev grab 으로 화면꺼짐 키 감지·키 주입 / Key remapper with a11y + privileged evdev bridge",
+  "android_versions": {
+   "min_api": 26,
+   "target_api": 37,
+   "notes": "compileSdk 37. evdev 모듈 minSdk 29, 무선디버깅 자동시작 API 30+, a11y 텍스트 입력 API 33+, Android 17 설정 redaction 대응 코드 있음"
+  },
+  "devices_roms": "any; Xiaomi 최적화 화면, Samsung Auto Blocker 안내 포함",
+  "root_requirement": "none",
+  "permissions": [
+   "android.permission.BIND_ACCESSIBILITY_SERVICE",
+   "android.permission.WRITE_SECURE_SETTINGS (optional)",
+   "android.permission.CAMERA",
+   "android.permission.BLUETOOTH_CONNECT",
+   "android.permission.READ_PHONE_STATE",
+   "android.permission.CALL_PHONE",
+   "android.permission.ACCESS_NOTIFICATION_POLICY",
+   "android.permission.WRITE_SETTINGS",
+   "android.permission.READ_LOGS",
+   "android.permission.USE_FINGERPRINT"
+  ],
+  "dependencies": [
+   "Shizuku-API 13.1.5",
+   "libsu 6.0.0",
+   "Rust evdev crate + libevdev (C)",
+   "Hilt",
+   "Jetpack Compose",
+   "Room"
+  ],
+  "buildability": "gradle(kts) + Rust(cargo-ndk) + CMake; JDK17. not built here (unverified)",
+  "code_quality": 5,
+  "security_risk": "특권 프로세스가 shell 권한으로 임의 명령·입력 주입·evdev grab 수행. 바인더는 ContentProvider 로 자기 패키지에만 전달하지만 앱 탈취 시 shell 권한 노출. grab 버그 시 입력 마비 → 전원키 10초 긴급종료 장치 있음",
+  "reuse_value": 5,
+  "alternatives": [
+   "KieronQuinn/TapTap",
+   "xjunz/AutoTask",
+   "RikkaApps/Shizuku",
+   "GravityBox/GravityBox"
+  ],
+  "key_paths": {
+   "accessibility service": "base/src/main/java/io/github/sds100/keymapper/base/system/accessibility/BaseAccessibilityService.kt",
+   "trigger state machine": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapAlgorithm.kt",
+   "input hub": "base/src/main/java/io/github/sds100/keymapper/base/input/InputEventHub.kt",
+   "privileged bridge": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/service/SystemBridge.kt",
+   "evdev grab (Rust)": "evdev/src/main/rust/evdev_manager/core/src/grabbed_device.rs",
+   "actions": "base/src/main/java/io/github/sds100/keymapper/base/actions/PerformActionsUseCase.kt",
+   "constraints": "base/src/main/java/io/github/sds100/keymapper/base/constraints/ConstraintSnapshot.kt"
+  }
+ },
+ "features": [
+  {
+   "id": "keymapper:a11y-key-event-capture",
+   "name_ko": "접근성 서비스로 하드웨어 키 이벤트 가로채기",
+   "name_en": "Hardware key capture via AccessibilityService.onKeyEvent",
+   "synonyms": [
+    "볼륨키 가로채기",
+    "물리 버튼 리매핑",
+    "키 이벤트 후킹 루트없이",
+    "accessibility key filter",
+    "remap volume button",
+    "onKeyEvent intercept"
+   ],
+   "keywords": [
+    "onKeyEvent",
+    "canRequestFilterKeyEvents",
+    "FLAG_REQUEST_FILTER_KEY_EVENTS",
+    "KMKeyEvent",
+    "InputEventHub"
+   ],
+   "category": "input-keys",
+   "description": "접근성 서비스 설정 XML 에 canRequestFilterKeyEvents=true 를 선언하고 onKeyEvent 에서 KeyEvent 를 KMKeyEvent 로 변환해 InputEventHub 로 보낸다. 반환값 true 면 키가 소비되어 앱/시스템으로 가지 않는다.",
+   "mechanism": "BaseAccessibilityService.onKeyEvent -> BaseAccessibilityServiceController.onKeyEvent -> InputEventHubImpl.onInputEvent 가 등록된 client(KeyMapDetectionController, RecordTriggerController 등)에 순차 전달하고 OR 로 consume 여부 결정. feedbackType 은 FEEDBACK_HAPTIC (FEEDBACK_GENERIC 이 Android TV DPAD_CENTER 를 깨뜨림, issue #2210).",
+   "approach": "accessibility",
+   "alt_approaches": [
+    {
+     "approach": "accessibility",
+     "how": "AccessibilityService.onKeyEvent + FLAG_REQUEST_FILTER_KEY_EVENTS (KeyMapper 기본 경로)",
+     "tradeoff": "루트 불필요. 화면 꺼짐/잠금 일부 상태·전원키·통화 중 볼륨키는 전달되지 않음"
+    },
+    {
+     "approach": "shizuku",
+     "how": "ADB/Shizuku/root 로 app_process 특권 프로세스(KeyMapper System Bridge) 기동 후 /dev/input/event* 를 EVIOCGRAB + uinput 재주입 (또는 단순 `getevent -lt` 파싱)",
+     "tradeoff": "화면 꺼짐에서도 동작, 재부팅 시 재시작 필요(ADB 방식). grab 버그 시 해당 입력장치 먹통 위험"
+    },
+    {
+     "approach": "xposed",
+     "how": "system_server 의 PhoneWindowManager.interceptKeyBeforeQueueing 훅 (GravityBox/PixelXpert 방식)",
+     "tradeoff": "시스템 전역·화면꺼짐·전원키까지 가능하나 LSPosed 필요, 롬/버전별 시그니처 차이"
+    }
+   ],
+   "code": [
+    {
+     "path": "base/src/main/res/xml/config_accessibility_service.xml",
+     "lines": "1-8",
+     "symbols": [
+      "canRequestFilterKeyEvents"
+     ],
+     "role": "a11y service capability declaration"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/system/accessibility/BaseAccessibilityService.kt",
+     "lines": "277-286",
+     "symbols": [
+      "BaseAccessibilityService.onKeyEvent"
+     ],
+     "role": "entry point"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/system/accessibility/BaseAccessibilityServiceController.kt",
+     "lines": "376-382",
+     "symbols": [
+      "BaseAccessibilityServiceController.onKeyEvent"
+     ],
+     "role": "forward to hub"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/input/InputEventHub.kt",
+     "lines": "122-160",
+     "symbols": [
+      "InputEventHubImpl.onInputEvent"
+     ],
+     "role": "fan-out to clients / consume decision"
+    }
+   ],
+   "call_flow": "MyAccessibilityService.onKeyEvent -> BaseAccessibilityServiceController.onKeyEvent -> InputEventHubImpl.onInputEvent -> KeyMapDetectionController.onInputEvent -> KeyMapAlgorithm.onInputEvent",
+   "android_apis": [
+    "AccessibilityService.onKeyEvent",
+    "AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS"
+   ],
+   "permissions": [
+    "android.permission.BIND_ACCESSIBILITY_SERVICE"
+   ],
+   "root_requirement": "none",
+   "android_min": 26,
+   "android_max": null,
+   "android_notes": "화면이 꺼진 상태(대부분 기기)·전원키·통화 중 볼륨키는 a11y 로 오지 않음. 그래서 v4부터 evdev(System Bridge) 경로가 추가됨.",
+   "vendor_notes": "Samsung: 측면키 길게=Bixby/전원메뉴(설정>고급기능>측면버튼)로 OS가 먼저 소비, Auto Blocker 가 ADB 차단. Xiaomi/HyperOS: 'USB 디버깅(보안 설정)' 꺼져 있으면 shell 의 INJECT_EVENTS/권한부여 실패, MIUI 배터리 최적화가 a11y 서비스 종료.",
+   "example": "class Svc: AccessibilityService(){\n override fun onKeyEvent(e: KeyEvent): Boolean {\n  if (e.keyCode==KEYCODE_VOLUME_UP) { handle(e.action, e.eventTime); return true }\n  return false }}\n// xml: android:canRequestFilterKeyEvents=\"true\"; serviceInfo.flags |= FLAG_REQUEST_FILTER_KEY_EVENTS",
+   "test_method": "adb shell input keyevent KEYCODE_VOLUME_UP; adb shell input keyevent --longpress KEYCODE_VOLUME_UP; adb logcat | grep -i 'Key down'  (KeyMapper 설정에서 로그 켜기)",
+   "failure_modes": "다른 a11y 서비스가 먼저 소비; 서비스가 OEM 배터리 최적화로 kill; 앱 업데이트 후 a11y 자동 해제",
+   "recovery": "adb shell settings put secure enabled_accessibility_services '' ; 또는 adb shell am force-stop io.github.sds100.keymapper",
+   "related": [
+    "keymapper:evdev-grab-screen-off",
+    "keymapper:trigger-state-machine",
+    "keymapper:ime-key-relay"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:evdev-grab-screen-off",
+   "name_ko": "evdev 장치 grab 으로 화면 꺼짐 상태 키 감지 (System Bridge)",
+   "name_en": "Screen-off key capture by grabbing /dev/input evdev devices",
+   "synonyms": [
+    "화면 꺼진 상태 볼륨키",
+    "screen off volume button",
+    "getevent 키 감지",
+    "EVIOCGRAB",
+    "evdev 가로채기",
+    "uinput 재주입"
+   ],
+   "keywords": [
+    "EVIOCGRAB",
+    "uinput",
+    "GrabbedDevice",
+    "evdev",
+    "/dev/input",
+    "setGrabTargets",
+    "IEvdevCallback"
+   ],
+   "category": "input-keys",
+   "description": "ADB/Shizuku/root 로 띄운 특권 프로세스(System Bridge)가 Rust evdev_manager 로 대상 /dev/input/eventX 를 EVIOCGRAB 하고, 같은 capability 의 uinput 복제 장치를 만든다. KeyMapper 가 소비하지 않은 이벤트는 uinput 으로 그대로 재주입되어 OS 가 정상 처리한다. 화면이 꺼져 있어도 커널 입력은 계속 들어오므로 screen-off 트리거가 가능하다.",
+   "mechanism": "KeyMapDetectionController.getEvdevGrabRequests 가 EvdevTriggerKey 의 장치(name/bus/vendor/product)를 GrabTargetKeyCode 로 만들고 InputEventHubImpl.setGrabTargets -> ISystemBridge.setGrabTargets(JNI setGrabTargetsNative) -> EvdevGrabController.set_grab_targets. GrabbedDevice::new 가 libevdev grab(GrabMode::Grab) + UInputDevice::create_from_device. EventLoopManager.process_event 는 EV_KEY 만 JNI(SystemBridge.onEvdevEvent)->binder IEvdevCallback.onEvdevEvent 로 앱에 보내고, false(미소비) 면 uinput.write_event 로 passthrough. /dev/input 은 inotify 로 감시해 핫플러그 처리.",
+   "approach": "shizuku",
+   "alt_approaches": [
+    {
+     "approach": "accessibility",
+     "how": "AccessibilityService.onKeyEvent + FLAG_REQUEST_FILTER_KEY_EVENTS (KeyMapper 기본 경로)",
+     "tradeoff": "루트 불필요. 화면 꺼짐/잠금 일부 상태·전원키·통화 중 볼륨키는 전달되지 않음"
+    },
+    {
+     "approach": "shizuku",
+     "how": "ADB/Shizuku/root 로 app_process 특권 프로세스(KeyMapper System Bridge) 기동 후 /dev/input/event* 를 EVIOCGRAB + uinput 재주입 (또는 단순 `getevent -lt` 파싱)",
+     "tradeoff": "화면 꺼짐에서도 동작, 재부팅 시 재시작 필요(ADB 방식). grab 버그 시 해당 입력장치 먹통 위험"
+    },
+    {
+     "approach": "xposed",
+     "how": "system_server 의 PhoneWindowManager.interceptKeyBeforeQueueing 훅 (GravityBox/PixelXpert 방식)",
+     "tradeoff": "시스템 전역·화면꺼짐·전원키까지 가능하나 LSPosed 필요, 롬/버전별 시그니처 차이"
+    },
+    {
+     "approach": "root-shell",
+     "how": "su -c 'getevent -lq /dev/input/eventN' 출력 파싱",
+     "tradeoff": "grab 이 없어 원래 동작(볼륨 변경)을 막을 수 없음, 지연 큼"
+    }
+   ],
+   "code": [
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapDetectionController.kt",
+     "lines": "61-113",
+     "symbols": [
+      "KeyMapDetectionController.getEvdevGrabRequests"
+     ],
+     "role": "decide which devices to grab"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/input/InputEventHub.kt",
+     "lines": "106-120",
+     "symbols": [
+      "InputEventHubImpl.onEvdevEvent",
+      "InputEventHubImpl.setGrabTargets"
+     ],
+     "role": "app-side binder callback"
+    },
+    {
+     "path": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/service/SystemBridge.kt",
+     "lines": "100-124",
+     "symbols": [
+      "SystemBridge.onEvdevEvent",
+      "SystemBridge.setGrabTargetsNative"
+     ],
+     "role": "privileged JNI bridge"
+    },
+    {
+     "path": "evdev/src/main/rust/evdev_manager/core/src/grabbed_device.rs",
+     "lines": "20-75",
+     "symbols": [
+      "GrabbedDevice::new",
+      "create_from_device"
+     ],
+     "role": "EVIOCGRAB + uinput clone"
+    },
+    {
+     "path": "evdev/src/main/rust/evdev_manager/core/src/event_loop.rs",
+     "lines": "404-434",
+     "symbols": [
+      "process_event"
+     ],
+     "role": "consume or passthrough"
+    },
+    {
+     "path": "evdev/src/main/rust/evdev_manager/core/src/evdev_grab_controller.rs",
+     "lines": "44-108",
+     "symbols": [
+      "set_grab_targets",
+      "invalidate"
+     ],
+     "role": "grab/ungrab diffing"
+    },
+    {
+     "path": "evdev/src/main/rust/evdev_manager/core/src/evdev_devices_watcher.rs",
+     "lines": "33-96",
+     "symbols": [
+      "start"
+     ],
+     "role": "inotify /dev/input hotplug"
+    }
+   ],
+   "call_flow": "kernel evdev -> EventLoopManager.process_event (Rust) -> EvdevJniObserver.on_event -> SystemBridge.onEvdevEvent (JNI) -> IEvdevCallback.onEvdevEvent (binder) -> InputEventHubImpl.onEvdevEvent -> KeyMapAlgorithm; false -> uinput.write_event passthrough",
+   "android_apis": [
+    "ioctl EVIOCGRAB",
+    "/dev/uinput",
+    "inotify",
+    "Binder IEvdevCallback"
+   ],
+   "permissions": [
+    "shell uid(input group) 또는 root"
+   ],
+   "root_requirement": "shizuku",
+   "android_min": 29,
+   "android_max": null,
+   "android_notes": "evdev 모듈 minSdk 29. shell(uid 2000)은 input 그룹이라 /dev/input/event* 와 /dev/uinput 접근 가능. ADB 시작은 재부팅마다 다시 필요.",
+   "vendor_notes": "Samsung: 측면키 길게=Bixby/전원메뉴(설정>고급기능>측면버튼)로 OS가 먼저 소비, Auto Blocker 가 ADB 차단. Xiaomi/HyperOS: 'USB 디버깅(보안 설정)' 꺼져 있으면 shell 의 INJECT_EVENTS/권한부여 실패, MIUI 배터리 최적화가 a11y 서비스 종료. 일부 기기는 키가 여러 evdev 노드(gpio-keys, qpnp_pon 등)로 나뉘어 전원키/볼륨키 노드가 다름.",
+   "example": "// 특권 프로세스에서\nfd=open(\"/dev/input/event2\",O_RDWR); ioctl(fd,EVIOCGRAB,1)\nui=libevdev_uinput_create_from_device(dev)\nloop{ ev=read(fd); if(ev.type==EV_KEY && app.onKey(ev)) continue; ui.write(ev) }",
+   "test_method": "adb shell getevent -lt  (어느 eventN 이 KEY_VOLUMEUP 을 내는지 확인); adb shell getevent -p 로 장치명; 화면 끈 뒤 볼륨키 눌러 KeyMapper 액션 확인; adb shell ls -l /proc/$(pidof keymapper_sysbridge)/fd | grep input",
+   "failure_modes": "grab 후 앱이 응답 없으면 키가 먹통(전원키 포함) — 이를 위해 전원키 10초 홀드 긴급 종료 존재; uinput 복제 장치 때문에 InputDevice id 가 바뀜; SELinux 정책이 uinput 차단하는 커스텀 롬",
+   "recovery": "전원키 10초 이상 누른 후 놓기(System Bridge 자살), 또는 adb shell pkill -f keymapper_sysbridge, 재부팅",
+   "related": [
+    "keymapper:emergency-power-kill",
+    "keymapper:system-bridge-process",
+    "keymapper:evdev-keylayout-mapping"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:evdev-keylayout-mapping",
+   "name_ko": "evdev 스캔코드 → Android 키코드 변환 (.kl 파서)",
+   "name_en": "Evdev scan code to Android keycode via key layout (.kl) files",
+   "synonyms": [
+    "kl 파일 파싱",
+    "scancode keycode 변환",
+    "Vendor_Product.kl",
+    "key layout map"
+   ],
+   "keywords": [
+    "KeyLayoutMap",
+    "keylayout",
+    "Vendor_%04x_Product_%04x",
+    "Generic.kl",
+    "map_key"
+   ],
+   "category": "input-keys",
+   "description": "grab 한 raw evdev 이벤트는 리눅스 KEY_* 코드라서 Android InputReader 와 같은 규칙으로 /system/usr/keylayout/Vendor_XXXX_Product_YYYY(_Version).kl → 장치명.kl → Generic.kl 순서로 찾아 키코드로 변환한다. 내장 generic 테이블도 있음.",
+   "mechanism": "KeyLayoutMapManager.find_key_layout_files 가 AOSP InputDevice 검색 순서를 재현, tokenizer 로 .kl 파싱 후 KeyLayoutMap.map_key(scan_code) 반환. EvdevJniObserver.on_event 에서 android_code 를 계산해 JNI 로 함께 전달.",
+   "approach": "native",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "KeyCharacterMap/InputDevice 정보만으로는 raw scancode→keycode 매핑 API 없음",
+     "tradeoff": "evdev 를 직접 읽을 때는 자체 파싱이 필수"
+    }
+   ],
+   "code": [
+    {
+     "path": "evdev/src/main/rust/evdev_manager/core/src/android/keylayout/key_layout_map_manager.rs",
+     "lines": "67-220",
+     "symbols": [
+      "map_key",
+      "find_key_layout_files"
+     ],
+     "role": "lookup order + cache"
+    },
+    {
+     "path": "evdev/src/main/rust/evdev_manager/core/src/android/keylayout/key_layout_map.rs",
+     "lines": "82-100",
+     "symbols": [
+      "map_key"
+     ],
+     "role": "scan code table"
+    },
+    {
+     "path": "evdev/src/main/rust/evdev_manager/jni/src/evdev_jni_observer.rs",
+     "lines": "176-236",
+     "symbols": [
+      "on_event"
+     ],
+     "role": "apply mapping before JNI callback"
+    }
+   ],
+   "call_flow": "EvdevJniObserver.on_event -> KeyLayoutMapManager.map_key -> find_key_layout_files -> KeyLayoutMap.map_key",
+   "android_apis": [
+    "/system/usr/keylayout/*.kl",
+    "/vendor/usr/keylayout/*.kl"
+   ],
+   "permissions": [],
+   "root_requirement": "shizuku",
+   "android_min": 29,
+   "android_max": null,
+   "android_notes": "AOSP frameworks/native/libs/input/InputDevice.cpp getInputDeviceConfigurationFilePathByDeviceIdentifier 와 같은 탐색 규칙.",
+   "vendor_notes": "OEM 이 /vendor/usr/keylayout 에 기기 전용 .kl 을 둠(예: Samsung gpio_keys.kl 의 Bixby 키).",
+   "example": "for name in [f\"Vendor_{v:04x}_Product_{p:04x}_Version_{ver:04x}\", f\"Vendor_{v:04x}_Product_{p:04x}\", devName, \"Generic\"]:\n  for dir in [\"/odm/usr/keylayout\",\"/vendor/usr/keylayout\",\"/system/usr/keylayout\"]: if exists -> parse 'key <scan> <KEYCODE>'",
+   "test_method": "adb shell ls /system/usr/keylayout /vendor/usr/keylayout; adb shell getevent -lt 와 adb shell dumpsys input | grep -A3 KeyLayoutFile 비교",
+   "failure_modes": "EV_UNK(알 수 없는 스캔코드) 장치 — issue #2030, 이 경우 AKEYCODE_UNKNOWN 으로 전달되어 scanCode 로 매칭",
+   "recovery": "해당 없음(읽기 전용)",
+   "related": [
+    "keymapper:evdev-grab-screen-off"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:emergency-power-kill",
+   "name_ko": "전원키 10초 홀드 시 특권 프로세스 긴급 종료 (안전장치)",
+   "name_en": "Power-button 10 s hold emergency kill of the evdev bridge",
+   "synonyms": [
+    "키 먹통 복구",
+    "evdev grab 안전장치",
+    "kill switch power button",
+    "긴급 중지"
+   ],
+   "keywords": [
+    "EMERGENCY_KILL_HOLD_DURATION",
+    "KEY_POWER 116",
+    "should_emergency_kill",
+    "process::exit"
+   ],
+   "category": "input-keys",
+   "description": "evdev grab 버그로 입력이 막혀도 사용자가 빠져나올 수 있도록, Rust 쪽에서 KEY_POWER(스캔코드 116 또는 AKEYCODE_POWER) down 시각을 기록하고 up 때 10초 이상이면 앱에 알린 뒤 process::exit(0) 으로 System Bridge 를 종료한다(grab 자동 해제).",
+   "mechanism": "EvdevJniObserver.handle_power_button 이 모든 이벤트에서 호출, Instant 단조시계로 hold 시간 계산(should_emergency_kill). 종료 전 JNI 로 SystemBridge.onEmergencyKillSystemBridge -> IEvdevCallback 으로 앱에 persist 플래그 기록(InputEventHubImpl.onEmergencyKillSystemBridge). setEmergencyStopEnabled 로 끌 수 있음.",
+   "approach": "native",
+   "alt_approaches": [
+    {
+     "approach": "other",
+     "how": "watchdog: 앱 binder death 시 ungrab (SystemBridge evdevCallbackDeathRecipient)",
+     "tradeoff": "앱은 살아있는데 로직이 잘못된 경우는 못 잡음"
+    }
+   ],
+   "code": [
+    {
+     "path": "evdev/src/main/rust/evdev_manager/jni/src/evdev_jni_observer.rs",
+     "lines": "14-104",
+     "symbols": [
+      "should_emergency_kill",
+      "handle_power_button"
+     ],
+     "role": "hold detection + exit"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/input/InputEventHub.kt",
+     "lines": "344-350",
+     "symbols": [
+      "InputEventHubImpl.onEmergencyKillSystemBridge"
+     ],
+     "role": "persist killed flag"
+    }
+   ],
+   "call_flow": "EvdevJniObserver.on_event -> handle_power_button -> SystemBridge.onEmergencyKillSystemBridge -> process::exit(0)",
+   "android_apis": [],
+   "permissions": [],
+   "root_requirement": "shizuku",
+   "android_min": 29,
+   "android_max": null,
+   "android_notes": "Android 자체도 전원키 장시간 홀드 시 강제 재부팅(기기별 ~10-30초)이 있으므로 그 전에 반응하도록 10초.",
+   "vendor_notes": "Samsung 은 전원+볼륨다운 7초 강제 재부팅; 전원키 단독 홀드는 Bixby/전원메뉴.",
+   "example": "if code==KEY_POWER { if v==1 {t0=now} else if v==0 && now-t0>=10s { notify(); exit(0) } }",
+   "test_method": "System Bridge 실행 상태에서 전원키를 10초 이상 누르고 놓은 뒤 adb shell ps -A | grep sysbridge 로 종료 확인",
+   "failure_modes": "전원키가 grab 대상 장치에 없으면(별도 노드) 동작 안함; 기기 강제 재부팅 타이머가 더 짧으면 재부팅됨",
+   "recovery": "재부팅",
+   "related": [
+    "keymapper:evdev-grab-screen-off"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:system-bridge-process",
+   "name_ko": "app_process 기반 특권 바인더 서비스 (자체 Shizuku 유사 System Bridge)",
+   "name_en": "Privileged app_process binder service (System Bridge) with hidden-API calls",
+   "synonyms": [
+    "shell 권한 서비스",
+    "app_process 데몬",
+    "Shizuku 없이 adb 권한",
+    "IInputManager.injectInputEvent",
+    "privileged binder service"
+   ],
+   "keywords": [
+    "app_process",
+    "ISystemBridge",
+    "ServiceManager.getService",
+    "IContentProvider call sendBinder",
+    "ProcessObserver",
+    "IInputManager"
+   ],
+   "category": "shizuku-binder",
+   "description": "native starter(starter.cpp)가 CLASSPATH=apk 로 /system/bin/app_process 를 exec 해 SystemBridge.main 을 shell 또는 root uid 로 실행한다. 이 프로세스는 IInputManager/IWifiManager/ITelephony/IBluetoothManager/IConnectivityManager/IActivityManager 등 숨은 서비스를 ServiceManager 로 직접 잡아 키 주입, Wi-Fi/BT/모바일데이터/비행기모드 토글, force-stop, 권한 부여, settings put, 셸 명령 실행을 제공한다. 앱 쪽에는 ContentProvider.call('sendBinder') 로 바인더를 밀어 넣는다.",
+   "mechanism": "SystemBridge.main: Looper.prepareMainLooper + SystemBridge() 생성. ProcessObserver.onForegroundActivitiesChanged 를 앱 기동 감지 프록시로 사용해 sendBinderToAppInUser 가 ActivityManagerApis.getContentProviderExternal('<pkg>.sysbridge') 후 IContentProviderUtils.callCompat(..., 'sendBinder', BinderContainer) 호출. 앱은 SystemBridgeBinderProvider 로 받아 SystemBridgeConnectionManager 에 연결. executeCommand 는 ProcessBuilder('sh','-c') + 타임아웃 스레드.",
+   "approach": "shizuku",
+   "alt_approaches": [
+    {
+     "approach": "shizuku",
+     "how": "Shizuku.bindUserService / Shizuku API 로 같은 IPC 를 Shizuku 서버에 위임",
+     "tradeoff": "사용자가 Shizuku 앱 필요, Shizuku 죽으면 같이 죽음 — KeyMapper 는 의존 최소화를 위해 자체 브리지 선택"
+    },
+    {
+     "approach": "root-shell",
+     "how": "libsu Shell.cmd('input keyevent ...')",
+     "tradeoff": "프로세스 spawn 지연 수백 ms, 루트 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "sysbridge/src/main/aidl/io/github/sds100/keymapper/sysbridge/ISystemBridge.aidl",
+     "lines": "1-90",
+     "symbols": [
+      "injectInputEvent",
+      "setGrabTargets",
+      "executeCommand"
+     ],
+     "role": "IPC surface"
+    },
+    {
+     "path": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/service/SystemBridge.kt",
+     "lines": "190-213",
+     "symbols": [
+      "SystemBridge.main",
+      "waitSystemService"
+     ],
+     "role": "process entry"
+    },
+    {
+     "path": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/service/SystemBridge.kt",
+     "lines": "215-310",
+     "symbols": [
+      "onForegroundActivitiesChanged",
+      "IInputManager"
+     ],
+     "role": "process observer + hidden services"
+    },
+    {
+     "path": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/service/SystemBridge.kt",
+     "lines": "553-646",
+     "symbols": [
+      "SystemBridge.sendBinderToApp",
+      "SystemBridge.sendBinderToAppInUser"
+     ],
+     "role": "push binder to app via provider"
+    },
+    {
+     "path": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/service/SystemBridge.kt",
+     "lines": "648-692",
+     "symbols": [
+      "SystemBridge.executeCommand"
+     ],
+     "role": "shell exec with timeout"
+    },
+    {
+     "path": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/service/SystemBridge.kt",
+     "lines": "512-551",
+     "symbols": [
+      "SystemBridge.setWifiEnabled",
+      "SystemBridge.grantPermission"
+     ],
+     "role": "privileged toggles"
+    },
+    {
+     "path": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/service/SystemBridge.kt",
+     "lines": "715-800",
+     "symbols": [
+      "SystemBridge.setBluetoothEnabled",
+      "SystemBridge.setAirplaneMode",
+      "SystemBridge.forceStopPackage"
+     ],
+     "role": "privileged toggles"
+    },
+    {
+     "path": "sysbridge/src/main/cpp/starter.cpp",
+     "lines": "40-115",
+     "symbols": [
+      "app_process",
+      "CLASSPATH"
+     ],
+     "role": "native starter exec"
+    },
+    {
+     "path": "sysbridge/src/main/res/raw/start.sh",
+     "lines": "1-60",
+     "symbols": [
+      "STARTER_PATH"
+     ],
+     "role": "copy starter to /data/local/tmp and exec"
+    }
+   ],
+   "call_flow": "start.sh -> keymapper_sysbridge_starter -> app_process SystemBridge.main -> ProcessObserver -> sendBinderToAppInUser -> SystemBridgeBinderProvider.call('sendBinder') -> SystemBridgeConnectionManager",
+   "android_apis": [
+    "IInputManager.injectInputEvent",
+    "IWifiManager.setWifiEnabled",
+    "IConnectivityManager.setAirplaneMode",
+    "IActivityManager.forceStopPackage",
+    "IPermissionManager.grantRuntimePermission",
+    "IActivityManager.getContentProviderExternal"
+   ],
+   "permissions": [
+    "shell uid 2000 권한(INJECT_EVENTS, WRITE_SECURE_SETTINGS 등)"
+   ],
+   "root_requirement": "adb",
+   "android_min": 26,
+   "android_max": null,
+   "android_notes": "Bluetooth 토글은 API 31+ 에서만 브리지 사용(이전엔 BluetoothAdapter). Android 17 QPR3 에서 ADB 설정 쓰기에 MANAGE_DEBUGGING 필요 -> 브리지 putSetting 으로 우회.",
+   "vendor_notes": "Xiaomi: 'USB 디버깅(보안 설정)' 없으면 shell 이 GRANT_RUNTIME_PERMISSIONS/INJECT_EVENTS 를 못 씀(getXiaomiAdbSecuritySettingsEnabled 로 검사).",
+   "example": "// main()\nLooper.prepareMainLooper()\nval im = IInputManager.Stub.asInterface(ServiceManager.getService(\"input\"))\n// 앱에 binder 전달\nprovider = am.getContentProviderExternal(\"pkg.sysbridge\", user, null, tag)\nprovider.call(..., \"sendBinder\", null, bundleOf(\"binder\" to BinderContainer(this)))\nLooper.loop()",
+   "test_method": "adb shell sh /sdcard/Android/data/io.github.sds100.keymapper/files/start.sh (앱이 표시하는 명령); adb shell ps -A | grep keymapper; adb shell dumpsys activity providers | grep sysbridge",
+   "failure_modes": "ADB 로 시작한 경우 재부팅/USB 디버깅 off 시 종료; /data/local/tmp 손상; 앱 제거 시 periodic check 로 자가 종료",
+   "recovery": "adb shell pkill -f keymapper_sysbridge; 앱 설정에서 Expert mode 끄기; 재부팅",
+   "related": [
+    "keymapper:system-bridge-start-adb-shizuku-root",
+    "keymapper:key-event-injection",
+    "keymapper:evdev-grab-screen-off"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:system-bridge-start-adb-shizuku-root",
+   "name_ko": "System Bridge 시작: 무선 디버깅 자가 페어링 / Shizuku / root",
+   "name_en": "Starting the privileged bridge via on-device wireless ADB pairing, Shizuku or root",
+   "synonyms": [
+    "무선 디버깅 자동 시작",
+    "adb pairing 앱 내부",
+    "PC 없이 adb 권한",
+    "Shizuku newProcess",
+    "libsu 로 app_process 실행"
+   ],
+   "keywords": [
+    "_adb-tls-pairing._tcp",
+    "NsdManager",
+    "AdbPairingClient",
+    "adb_wifi_enabled",
+    "Shizuku.bindUserService",
+    "Shell.cmd"
+   ],
+   "category": "shizuku-binder",
+   "description": "세 가지 방법으로 start.sh 를 실행한다: (1) 앱 내장 ADB 클라이언트가 mDNS(_adb-tls-pairing/_adb-tls-connect)로 무선 디버깅 포트를 찾아 페어링 코드로 페어링 후 셸 명령 실행, WRITE_SECURE_SETTINGS 가 있으면 개발자옵션/무선디버깅을 settings 로 켜서 부팅 후 자동 시작하고 다시 끔; (2) Shizuku.bindUserService 로 ShizukuStarterService 를 띄워 실행(실패 시 리플렉션으로 Shizuku.newProcess 폴백); (3) libsu Shell.cmd 로 root 실행.",
+   "mechanism": "SystemBridgeSetupControllerImpl.autoStartWithAdb: putGlobalSetting(development_settings_enabled=1, adb_enabled=1, adb_wifi_enabled=1) -> AdbManager.executeCommand(start command) -> awaitConnected -> adb_wifi_enabled=0. AdbMdns.discoverPort 는 NsdManager.discoverServices 로 포트 발견. SystemBridgeStarter.startWithShizuku/startWithRoot 는 같은 startSystemBridgeWithLock 에 commandExecutor 만 다르게 주입.",
+   "approach": "adb",
+   "alt_approaches": [
+    {
+     "approach": "shizuku",
+     "how": "Shizuku 앱 자체의 무선 디버깅 시작 기능에 위임",
+     "tradeoff": "구현 부담 적지만 외부 앱 의존"
+    }
+   ],
+   "code": [
+    {
+     "path": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/starter/SystemBridgeStarter.kt",
+     "lines": "85-260",
+     "symbols": [
+      "SystemBridgeStarter.startWithShizuku",
+      "SystemBridgeStarter.startWithShizukuNewProcess",
+      "SystemBridgeStarter.startWithAdb",
+      "SystemBridgeStarter.startWithRoot"
+     ],
+     "role": "3 start paths"
+    },
+    {
+     "path": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/service/SystemBridgeSetupController.kt",
+     "lines": "207-266",
+     "symbols": [
+      "SystemBridgeSetupControllerImpl.autoStartWithAdb"
+     ],
+     "role": "boot auto-start via wireless debugging"
+    },
+    {
+     "path": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/service/SystemBridgeSetupController.kt",
+     "lines": "496-524",
+     "symbols": [
+      "putGlobalSetting",
+      "canWriteGlobalSettings"
+     ],
+     "role": "settings write with bridge fallback"
+    },
+    {
+     "path": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/adb/AdbMdns.kt",
+     "lines": "33-190",
+     "symbols": [
+      "AdbMdns.discoverPort"
+     ],
+     "role": "mDNS port discovery"
+    },
+    {
+     "path": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/adb/AdbManager.kt",
+     "lines": "24-128",
+     "symbols": [
+      "AdbManagerImpl.pair",
+      "AdbManagerImpl.executeCommand"
+     ],
+     "role": "ADB pairing + shell"
+    },
+    {
+     "path": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/adb/AdbServiceType.kt",
+     "lines": "1-7",
+     "symbols": [
+      "_adb-tls-pairing._tcp"
+     ],
+     "role": "service types"
+    }
+   ],
+   "call_flow": "BootBroadcastReceiver -> SystemBridgeSetupControllerImpl.autoStartWithAdb -> SystemBridgeConnectionManager.startWithAdb -> SystemBridgeStarter.startWithAdb -> AdbManagerImpl.executeCommand('sh start.sh')",
+   "android_apis": [
+    "NsdManager.discoverServices",
+    "Settings.Global.ADB_WIFI_ENABLED",
+    "Shizuku.bindUserService"
+   ],
+   "permissions": [
+    "android.permission.WRITE_SECURE_SETTINGS (adb pm grant)"
+   ],
+   "root_requirement": "adb",
+   "android_min": 30,
+   "android_max": null,
+   "android_notes": "무선 디버깅은 API 30+. Android 17 은 개발자옵션/무선디버깅 설정값을 redaction 해서 항상 0 으로 읽힐 수 있어 타임아웃 후 계속 진행(issue #2289, #2346).",
+   "vendor_notes": "Samsung Auto Blocker(com.samsung.android.rampart)가 USB/무선 ADB 명령 차단 -> openAutoBlockerSettings 로 안내. Xiaomi 는 무선 디버깅 페어링 후에도 'USB 디버깅(보안 설정)' 필요.",
+   "example": "adb shell pm grant <pkg> android.permission.WRITE_SECURE_SETTINGS\n// boot:\nSettings.Global.putInt(cr,\"adb_wifi_enabled\",1)\nport = nsd.discover(\"_adb-tls-connect._tcp\")\nadbClient(localhost:port, key).shell(\"sh start.sh\")\nSettings.Global.putInt(cr,\"adb_wifi_enabled\",0)",
+   "test_method": "adb shell settings get global adb_wifi_enabled; adb shell pm grant io.github.sds100.keymapper android.permission.WRITE_SECURE_SETTINGS; 재부팅 후 adb shell ps -A | grep keymapper_sysbridge",
+   "failure_modes": "Wi-Fi 미연결 시 무선디버깅 불가; 페어링 키 분실; Shizuku user service 가 Shizuku 버그로 안 뜸(issue RikkaApps/Shizuku#1198)",
+   "recovery": "adb shell settings put global adb_wifi_enabled 0; adb shell pm revoke io.github.sds100.keymapper android.permission.WRITE_SECURE_SETTINGS",
+   "related": [
+    "keymapper:system-bridge-process"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:trigger-state-machine",
+   "name_ko": "길게 누르기 / 두 번 누르기 트리거 감지 상태 머신",
+   "name_en": "Long-press / double-press trigger detection state machine (KeyMapAlgorithm)",
+   "synonyms": [
+    "볼륨키 길게 누르면",
+    "버튼 더블클릭 감지",
+    "long press detection",
+    "double tap button",
+    "click type",
+    "롱프레스 판정"
+   ],
+   "keywords": [
+    "KeyMapAlgorithm",
+    "longPressDelay",
+    "doublePressTimeout",
+    "ClickType.LONG_PRESS",
+    "DOUBLE_PRESSED",
+    "eventDownTimeMap"
+   ],
+   "category": "input-keys",
+   "description": "KeyMapAlgorithm 은 모든 키맵을 배열(parallelTriggers, sequenceTriggers, doublePressTriggerKeys 등)로 전처리하고, key down 시각을 eventDownTimeMap 에 저장한 뒤 up 시 (up-down)>=longPressDelay(기본 500ms) 면 LONG_PRESS, doublePressTimeout(기본 300ms) 안에 두 번째 down 이 오면 DOUBLE_PRESS 로 분류한다. 길게 누르기는 down 시점에 코루틴 delay 로 예약(performActionsAfterLongPressDelay)해 손을 떼기 전에 실행된다.",
+   "mechanism": "onKeyDown: repeatCount>0 키 무시, 제약조건 스냅샷 평가, 시퀀스/더블프레스 타이머 갱신, 병렬 트리거 매칭 후 long press 면 Job 예약. onKeyUp: 예약 Job 취소 여부로 short/long 판정, doublePressEventStates(NOT_PRESSED/SINGLE_PRESSED/DOUBLE_PRESSED) 전이, doublePressTimeoutTimes 로 타임아웃. FingerprintGestureEvent/FloatingButtonEvent/AssistantEvent 도 같은 onKeyDown/onKeyUp 을 탄다.",
+   "approach": "accessibility",
+   "alt_approaches": [
+    {
+     "approach": "accessibility",
+     "how": "AccessibilityService.onKeyEvent + FLAG_REQUEST_FILTER_KEY_EVENTS (KeyMapper 기본 경로)",
+     "tradeoff": "루트 불필요. 화면 꺼짐/잠금 일부 상태·전원키·통화 중 볼륨키는 전달되지 않음"
+    },
+    {
+     "approach": "shizuku",
+     "how": "ADB/Shizuku/root 로 app_process 특권 프로세스(KeyMapper System Bridge) 기동 후 /dev/input/event* 를 EVIOCGRAB + uinput 재주입 (또는 단순 `getevent -lt` 파싱)",
+     "tradeoff": "화면 꺼짐에서도 동작, 재부팅 시 재시작 필요(ADB 방식). grab 버그 시 해당 입력장치 먹통 위험"
+    },
+    {
+     "approach": "xposed",
+     "how": "system_server 의 PhoneWindowManager.interceptKeyBeforeQueueing 훅 (GravityBox/PixelXpert 방식)",
+     "tradeoff": "시스템 전역·화면꺼짐·전원키까지 가능하나 LSPosed 필요, 롬/버전별 시그니처 차이"
+    },
+    {
+     "approach": "public-api",
+     "how": "Activity.onKeyLongPress / KeyEvent.FLAG_LONG_PRESS (앱 포그라운드일 때만)",
+     "tradeoff": "자기 앱 화면 안에서만 동작"
+    }
+   ],
+   "code": [
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapAlgorithm.kt",
+     "lines": "47-130",
+     "symbols": [
+      "KeyMapAlgorithm",
+      "performActionOnDown",
+      "doublePressTimeoutTimes"
+     ],
+     "role": "state arrays"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapAlgorithm.kt",
+     "lines": "587-700",
+     "symbols": [
+      "KeyMapAlgorithm.onInputEvent",
+      "KeyMapAlgorithm.onKeyEventPostFilter"
+     ],
+     "role": "event normalization (KeyEvent/evdev/gamepad)"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapAlgorithm.kt",
+     "lines": "698-1100",
+     "symbols": [
+      "KeyMapAlgorithm.onKeyDown"
+     ],
+     "role": "down handling"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapAlgorithm.kt",
+     "lines": "1101-1590",
+     "symbols": [
+      "KeyMapAlgorithm.onKeyUp"
+     ],
+     "role": "up handling / click-type resolution"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapAlgorithm.kt",
+     "lines": "1737-1760",
+     "symbols": [
+      "KeyMapAlgorithm.performActionsAfterLongPressDelay"
+     ],
+     "role": "long press timer"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapAlgorithm.kt",
+     "lines": "1892-1912",
+     "symbols": [
+      "longPressDelay",
+      "doublePressTimeout",
+      "sequenceTriggerTimeout"
+     ],
+     "role": "per-trigger delays"
+    },
+    {
+     "path": "data/src/main/java/io/github/sds100/keymapper/data/PreferenceDefaults.kt",
+     "lines": "10-16",
+     "symbols": [
+      "LONG_PRESS_DELAY",
+      "DOUBLE_PRESS_DELAY"
+     ],
+     "role": "defaults 500/300/1000 ms"
+    }
+   ],
+   "call_flow": "InputEventHubImpl.onInputEvent -> KeyMapDetectionController.onInputEvent -> KeyMapAlgorithm.onInputEvent -> onKeyDown/onKeyUp -> ParallelTriggerActionPerformer.onTriggered -> PerformActionsUseCase.perform",
+   "android_apis": [
+    "KeyEvent.getRepeatCount",
+    "SystemClock"
+   ],
+   "permissions": [],
+   "root_requirement": "none",
+   "android_min": 26,
+   "android_max": null,
+   "android_notes": "a11y 경로에서 길게 누르면 OS 가 repeat(repeatCount>0) down 을 보내는데 대응 up 이 없어 무시 처리.",
+   "vendor_notes": "Samsung: 측면키 길게=Bixby/전원메뉴(설정>고급기능>측면버튼)로 OS가 먼저 소비, Auto Blocker 가 ADB 차단. Xiaomi/HyperOS: 'USB 디버깅(보안 설정)' 꺼져 있으면 shell 의 INJECT_EVENTS/권한부여 실패, MIUI 배터리 최적화가 a11y 서비스 종료.",
+   "example": "onDown(k){ down[k]=now; if(hasLong(k)) job[k]=launch{ delay(500); fire(LONG) } ; return consume }\nonUp(k){ if(job[k]?.isCompleted==true) return true; job[k]?.cancel()\n if(hasDouble(k)){ if(state[k]==SINGLE && now<deadline[k]) fire(DOUBLE) else {state[k]=SINGLE; deadline[k]=now+300} }\n else fire(SHORT) }",
+   "test_method": "adb shell input keyevent --longpress KEYCODE_VOLUME_UP; adb shell input keyevent KEYCODE_VOLUME_DOWN KEYCODE_VOLUME_DOWN (더블); adb shell input keyevent --duration 800 KEYCODE_VOLUME_UP (Android 12+)",
+   "failure_modes": "소비한 키의 원래 동작이 사라짐 -> imitate 재주입 필요; 기본 지연이 OEM 롱프레스(전원메뉴)보다 길면 OEM 이 먼저 반응",
+   "recovery": "앱 내 키맵 일시정지 알림/QS 타일, adb shell am broadcast -a io.github.sds100.keymapper.ACTION_PAUSE_MAPPINGS",
+   "related": [
+    "keymapper:sequence-parallel-triggers",
+    "keymapper:key-passthrough-imitate",
+    "keymapper:action-repeat-holddown"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:sequence-parallel-triggers",
+   "name_ko": "동시 누르기(병렬) / 순서 누르기(시퀀스) 조합 트리거",
+   "name_en": "Parallel (chord) and sequence key-combination triggers",
+   "synonyms": [
+    "볼륨업+볼륨다운 동시",
+    "키 콤보",
+    "버튼 순서 입력",
+    "chord shortcut",
+    "key sequence trigger",
+    "단축키 조합"
+   ],
+   "keywords": [
+    "TriggerMode.Parallel",
+    "TriggerMode.Sequence",
+    "sequenceTriggersTimeoutTimes",
+    "lastMatchedEventIndices",
+    "parallelTriggerEventsAwaitingRelease"
+   ],
+   "category": "input-keys",
+   "description": "TriggerMode 가 Parallel 이면 모든 키가 동시에 눌린 순간(down) 액션을 실행하고, Sequence 면 첫 키 이후 sequenceTriggerTimeout(기본 1000ms) 안에 순서대로 눌려야 한다. 서로 겹치는 트리거(예: A 단독 vs A+B)는 overlapping 배열로 우선순위를 정해 짧은 쪽이 오발동하지 않게 한다.",
+   "mechanism": "loadKeyMaps 에서 sequenceTriggersOverlappingSequenceTriggers/ParallelTriggers 계산. onKeyDown 은 lastMatchedEventIndices[trigger] 를 증가시키며 matchingEventAtIndex 로 다음 키 비교, 완료 시 실행 후 -1 리셋. 시퀀스 도중 키는 consume 하고 타임아웃 시 performActionsAfterSequenceTriggerTimeout 처리. 병렬 트리거에서 modifier 키(META) 는 metaState 에서 제거.",
+   "approach": "accessibility",
+   "alt_approaches": [
+    {
+     "approach": "accessibility",
+     "how": "AccessibilityService.onKeyEvent + FLAG_REQUEST_FILTER_KEY_EVENTS (KeyMapper 기본 경로)",
+     "tradeoff": "루트 불필요. 화면 꺼짐/잠금 일부 상태·전원키·통화 중 볼륨키는 전달되지 않음"
+    },
+    {
+     "approach": "shizuku",
+     "how": "ADB/Shizuku/root 로 app_process 특권 프로세스(KeyMapper System Bridge) 기동 후 /dev/input/event* 를 EVIOCGRAB + uinput 재주입 (또는 단순 `getevent -lt` 파싱)",
+     "tradeoff": "화면 꺼짐에서도 동작, 재부팅 시 재시작 필요(ADB 방식). grab 버그 시 해당 입력장치 먹통 위험"
+    },
+    {
+     "approach": "xposed",
+     "how": "system_server 의 PhoneWindowManager.interceptKeyBeforeQueueing 훅 (GravityBox/PixelXpert 방식)",
+     "tradeoff": "시스템 전역·화면꺼짐·전원키까지 가능하나 LSPosed 필요, 롬/버전별 시그니처 차이"
+    }
+   ],
+   "code": [
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/trigger/TriggerMode.kt",
+     "lines": "1-60",
+     "symbols": [
+      "Parallel",
+      "Sequence"
+     ],
+     "role": "mode model"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/trigger/Trigger.kt",
+     "lines": "21-60",
+     "symbols": [
+      "Trigger",
+      "sequenceTriggerTimeout"
+     ],
+     "role": "trigger model"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapAlgorithm.kt",
+     "lines": "105-125",
+     "symbols": [
+      "sequenceTriggers",
+      "lastMatchedEventIndices"
+     ],
+     "role": "state"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapAlgorithm.kt",
+     "lines": "260-586",
+     "symbols": [
+      "KeyMapAlgorithm.loadKeyMaps"
+     ],
+     "role": "precompute overlaps"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapAlgorithm.kt",
+     "lines": "1762-1800",
+     "symbols": [
+      "performActionsAfterSequenceTriggerTimeout",
+      "matchingEventAtIndex"
+     ],
+     "role": "timeout + matching"
+    }
+   ],
+   "call_flow": "KeyMapAlgorithm.loadKeyMaps -> onKeyDown (match index) -> onKeyUp -> ParallelTriggerActionPerformer.onTriggered",
+   "android_apis": [
+    "KeyEvent.getMetaState"
+   ],
+   "permissions": [],
+   "root_requirement": "none",
+   "android_min": 26,
+   "android_max": null,
+   "android_notes": "볼륨업+전원 등 OS 예약 조합(스크린샷)은 a11y 보다 PhoneWindowManager 가 먼저 처리하므로 evdev 경로가 필요.",
+   "vendor_notes": "Samsung: 측면키+볼륨다운 = 스크린샷, 측면키 두번 = 카메라(설정에서 변경 가능).",
+   "example": "seq=[VOL_UP,VOL_UP,VOL_DOWN]; idx=-1\nonDown(k){ if(now>deadline) idx=-1; if(seq[idx+1]==k){ idx++; if(idx==0) deadline=now+1000; if(idx==seq.lastIndex){fire(); idx=-1}; return true } }",
+   "test_method": "adb shell input keyevent KEYCODE_VOLUME_UP KEYCODE_VOLUME_UP KEYCODE_VOLUME_DOWN; 병렬은 sendevent 로 두 키 down 후 up: adb shell sendevent /dev/input/eventN 1 115 1 ...",
+   "failure_modes": "시퀀스 첫 키를 consume 해 원래 기능 지연; 오버랩 계산 실패 시 짧은 트리거 오발동",
+   "recovery": "키맵 비활성화/삭제",
+   "related": [
+    "keymapper:trigger-state-machine"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:key-passthrough-imitate",
+   "name_ko": "소비한 키 원래 동작 재현 (짧게 누르면 원래 볼륨 조절 유지)",
+   "name_en": "Imitating the original key when a remap does not fire (pass-through)",
+   "synonyms": [
+    "롱프레스만 리매핑하고 짧게는 원래대로",
+    "키 재주입",
+    "imitate button press",
+    "original function preserved"
+   ],
+   "keywords": [
+    "imitateKeyEvent",
+    "keyCodesToImitateUpAction",
+    "imitateEvdevEvent",
+    "adjustVolume fallback"
+   ],
+   "category": "input-keys",
+   "description": "길게 누르기만 매핑했을 때도 down 을 일단 소비하므로, 짧게 떼면 KeyMapAlgorithm 이 원래 키를 다시 보낸다. System Bridge 가 있으면 InputManager 주입/evdev 재기록, 없으면 볼륨키는 AudioManager.adjustVolume, BACK/HOME 은 GLOBAL_ACTION, 그 외는 IME 를 통해 재현한다.",
+   "mechanism": "KeyMapAlgorithm.onKeyUp 이 imitateDownUpKeyEvent/imitateUpKeyEvent 플래그를 세우면 DetectKeyMapsUseCaseImpl.imitateKeyEvent 호출. 반복키는 repeatImitatingKey 로 계속 재현.",
+   "approach": "accessibility",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "interceptKeyBeforeQueueing 에서 롱프레스일 때만 결과를 0으로 바꾸고 짧은 누름은 원래 흐름 유지",
+     "tradeoff": "재주입 불필요·자연스럽지만 LSPosed 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/DetectKeyMapsUseCase.kt",
+     "lines": "190-262",
+     "symbols": [
+      "DetectKeyMapsUseCaseImpl.imitateKeyEvent",
+      "imitateEvdevEvent"
+     ],
+     "role": "fallback strategies"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapAlgorithm.kt",
+     "lines": "1475-1590",
+     "symbols": [
+      "imitateKeyAfterDoublePressTimeout",
+      "keyCodesToImitateUpAction"
+     ],
+     "role": "decide when to imitate"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapAlgorithm.kt",
+     "lines": "1712-1736",
+     "symbols": [
+      "KeyMapAlgorithm.repeatImitatingKey"
+     ],
+     "role": "repeat while held"
+    }
+   ],
+   "call_flow": "KeyMapAlgorithm.onKeyUp -> DetectKeyMapsUseCaseImpl.imitateKeyEvent -> InputEventHubImpl.injectKeyEventAsync | AndroidVolumeAdapter.raiseVolume | doGlobalAction",
+   "android_apis": [
+    "AudioManager.adjustVolume",
+    "AccessibilityService.performGlobalAction"
+   ],
+   "permissions": [],
+   "root_requirement": "none",
+   "android_min": 26,
+   "android_max": null,
+   "android_notes": "루트 없이 임의 키를 다른 앱에 주입할 수 없으므로 볼륨/백/홈은 공개 API 로 대체.",
+   "vendor_notes": "",
+   "example": "fun imitate(k){ if(bridge) bridge.inject(k) else when(k){ VOL_UP->audio.adjustVolume(ADJUST_RAISE,FLAG_SHOW_UI); BACK->a11y.performGlobalAction(GLOBAL_ACTION_BACK); else->ime.send(k) } }",
+   "test_method": "볼륨업 롱프레스 키맵 생성 후 adb shell input keyevent KEYCODE_VOLUME_UP (짧게) -> 볼륨 UI 표시 확인",
+   "failure_modes": "재현된 볼륨 조절이 원래 스트림과 달라질 수 있음; IME 미설정 시 기타 키 재현 실패",
+   "recovery": "키맵 삭제",
+   "related": [
+    "keymapper:trigger-state-machine",
+    "keymapper:key-event-injection"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:action-repeat-holddown",
+   "name_ko": "액션 반복 실행 / 누르고 있기(hold down)",
+   "name_en": "Action repeat and hold-down while trigger pressed",
+   "synonyms": [
+    "누르고 있는 동안 반복",
+    "연타 매크로",
+    "repeat action while held",
+    "hold key down"
+   ],
+   "keywords": [
+    "ParallelTriggerActionPerformer",
+    "RepeatMode.TRIGGER_RELEASED",
+    "repeatRate",
+    "holdDownDuration"
+   ],
+   "category": "automation",
+   "description": "트리거가 눌린 동안 액션을 repeatDelay(400ms) 후 repeatRate(50ms) 간격으로 반복하거나, 키 이벤트 액션을 DOWN 만 보내고 트리거를 뗄 때 UP 을 보내 '누르고 있기'를 구현한다. 반복 종료 조건은 트리거 해제/다시 누름/횟수 제한.",
+   "mechanism": "ParallelTriggerActionPerformer.onTriggered 가 action.holdDown 이면 InputEventAction.DOWN 으로 perform, action.repeat 면 코루틴 repeatJobs[i] 에서 delay 루프. onReleased 가 Job 취소 및 UP 전송.",
+   "approach": "accessibility",
+   "alt_approaches": [],
+   "code": [
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/ParallelTriggerActionPerformer.kt",
+     "lines": "20-180",
+     "symbols": [
+      "ParallelTriggerActionPerformer.onTriggered",
+      "ParallelTriggerActionPerformer.onReleased"
+     ],
+     "role": "repeat/hold engine"
+    }
+   ],
+   "call_flow": "KeyMapAlgorithm -> ParallelTriggerActionPerformer.onTriggered -> PerformActionsUseCase.perform(DOWN|DOWN_UP) ... onReleased -> perform(UP)",
+   "android_apis": [],
+   "permissions": [],
+   "root_requirement": "none",
+   "android_min": 26,
+   "android_max": null,
+   "android_notes": "",
+   "vendor_notes": "",
+   "example": "job = launch { perform(a); delay(400); while(isActive && n<limit){ perform(a); n++; delay(50) } }  // onRelease: job.cancel()",
+   "test_method": "adb shell input keyevent --longpress KEYCODE_VOLUME_DOWN 으로 반복 액션 확인; adb logcat 에서 perform 로그",
+   "failure_modes": "repeatRate 너무 낮으면 gesture dispatcher 큐 적체",
+   "recovery": "키맵 일시정지",
+   "related": [
+    "keymapper:trigger-state-machine"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:constraints",
+   "name_ko": "키맵 실행 조건 (포그라운드 앱, 화면 켜짐, 방향, 블루투스, 통화중 등)",
+   "name_en": "Key map constraints (foreground app, screen on, orientation, Bluetooth, call state, …)",
+   "synonyms": [
+    "특정 앱에서만 키 리매핑",
+    "화면 켜져 있을 때만",
+    "가로 모드에서만",
+    "블루투스 연결 시",
+    "per-app key remap",
+    "condition"
+   ],
+   "keywords": [
+    "ConstraintData",
+    "LazyConstraintSnapshot",
+    "AppInForeground",
+    "ScreenOn",
+    "OrientationLandscape",
+    "BtDeviceConnected",
+    "ConstraintMode.AND"
+   ],
+   "category": "automation",
+   "description": "각 트리거에 AND/OR 그룹 제약조건을 붙일 수 있다: 포그라운드 앱, 미디어 재생 앱, BT 기기 연결, 화면 on/off, 화면/물리 방향, 해상도, 손전등 on, Wi-Fi, IME, 키보드 표시, 잠금, 통화/벨, 벨소리모드, DND, 충전, 폴더블 힌지, 알림 패널, 알림 게시, 시간, 변수.",
+   "mechanism": "LazyConstraintSnapshot 이 이벤트마다 생성되고 필요한 값만 by lazy 로 조회(포그라운드 앱 = accessibilityService.rootNode.packageName). isSatisfied/isStateSatisfied/isGroupSatisfied 로 AND/OR 평가. 센서 의존 조건(PHYSICAL_ORIENTATION, HINGE_STATE)은 필요한 키맵이 있을 때만 리스너 등록(registerConstraintDependencyListeners).",
+   "approach": "accessibility",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "UsageStatsManager.queryEvents 로 포그라운드 앱 판정",
+     "tradeoff": "PACKAGE_USAGE_STATS 필요, 지연 있음"
+    }
+   ],
+   "code": [
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/constraints/Constraint.kt",
+     "lines": "13-233",
+     "symbols": [
+      "ConstraintData",
+      "AppInForeground",
+      "BtDeviceConnected",
+      "ScreenOn"
+     ],
+     "role": "constraint model"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/constraints/ConstraintSnapshot.kt",
+     "lines": "39-264",
+     "symbols": [
+      "LazyConstraintSnapshot",
+      "LazyConstraintSnapshot.isSatisfied"
+     ],
+     "role": "lazy evaluation"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/constraints/ConstraintSnapshot.kt",
+     "lines": "274-310",
+     "symbols": [
+      "isStateSatisfied",
+      "isGroupSatisfied"
+     ],
+     "role": "AND/OR groups"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapDetectionController.kt",
+     "lines": "131-156",
+     "symbols": [
+      "registerConstraintDependencyListeners"
+     ],
+     "role": "sensor listener gating"
+    }
+   ],
+   "call_flow": "KeyMapAlgorithm.onKeyDown -> DetectConstraintsUseCase.getSnapshot -> LazyConstraintSnapshot.isSatisfied",
+   "android_apis": [
+    "AccessibilityService.getRootInActiveWindow",
+    "MediaSessionManager.getActiveSessions",
+    "BluetoothAdapter",
+    "DisplayManager",
+    "TelephonyManager.getCallState",
+    "KeyguardManager.isDeviceLocked"
+   ],
+   "permissions": [
+    "BIND_ACCESSIBILITY_SERVICE",
+    "BLUETOOTH_CONNECT",
+    "READ_PHONE_STATE",
+    "notification listener(미디어 세션)"
+   ],
+   "root_requirement": "none",
+   "android_min": 26,
+   "android_max": null,
+   "android_notes": "화면 off 조건은 evdev 트리거일 때만 의미 있음(a11y 는 화면 off 이벤트를 거의 받지 못함).",
+   "vendor_notes": "Samsung S5e 등에서 윈도우 탐지에 isVisibleToUser 필요(AccessibilityWindowStateTracker).",
+   "example": "sealed class Cond{ data class App(val pkg:String):Cond(); object ScreenOn:Cond() }\nfun ok(c)=when(c){ is App -> a11y.rootInActiveWindow?.packageName==c.pkg; ScreenOn -> pm.isInteractive }",
+   "test_method": "adb shell am start -n com.android.settings/.Settings 후 키 입력, 다른 앱에서 비교; adb shell dumpsys window | grep mCurrentFocus",
+   "failure_modes": "rootNode 가 null(보안 화면)일 때 앱 조건 실패; 분할화면에서 활성 창 판정 오차",
+   "recovery": "키맵에서 제약조건 제거",
+   "related": [
+    "keymapper:trigger-state-machine"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:flashlight-action",
+   "name_ko": "손전등 켜기/끄기/밝기 조절 액션",
+   "name_en": "Flashlight toggle and strength action",
+   "synonyms": [
+    "볼륨 버튼 길게 누르면 손전등",
+    "플래시 토글",
+    "torch toggle",
+    "손전등 밝기",
+    "turnOnTorchWithStrengthLevel"
+   ],
+   "keywords": [
+    "CameraManager.setTorchMode",
+    "turnOnTorchWithStrengthLevel",
+    "FLASH_INFO_STRENGTH_MAXIMUM_LEVEL",
+    "TorchCallback"
+   ],
+   "category": "camera-sensors",
+   "description": "CameraManager 로 전/후면 렌즈 중 FLASH_INFO_AVAILABLE 인 cameraId 를 찾고 setTorchMode 로 토글. Android 13+ 에서 가변 밝기를 지원하면 turnOnTorchWithStrengthLevel 로 퍼센트→레벨 변환해 켠다. 상태는 TorchCallback 으로 추적.",
+   "mechanism": "AndroidCameraAdapter.setFlashlightMode: getFlashlightCameraIdForLens -> getFlashInfo(supportsVariableStrength,max/default) -> SDK>=33 && enabled ? turnOnTorchWithStrengthLevel : setTorchMode. changeFlashlightStrength 는 현재 레벨 ±.",
+   "approach": "public-api",
+   "alt_approaches": [
+    {
+     "approach": "root-sysfs",
+     "how": "echo 1 > /sys/class/leds/led:torch_0/brightness (기기별 경로)",
+     "tradeoff": "카메라 HAL 우회, 기기마다 노드 다름, 루트 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "system/src/main/java/io/github/sds100/keymapper/system/camera/AndroidCameraAdapter.kt",
+     "lines": "34-60",
+     "symbols": [
+      "torchCallback",
+      "registerTorchCallback"
+     ],
+     "role": "state tracking"
+    },
+    {
+     "path": "system/src/main/java/io/github/sds100/keymapper/system/camera/AndroidCameraAdapter.kt",
+     "lines": "61-192",
+     "symbols": [
+      "AndroidCameraAdapter.getFlashInfo",
+      "AndroidCameraAdapter.changeFlashlightStrength",
+      "AndroidCameraAdapter.toggleFlashlight"
+     ],
+     "role": "lens/strength"
+    },
+    {
+     "path": "system/src/main/java/io/github/sds100/keymapper/system/camera/AndroidCameraAdapter.kt",
+     "lines": "194-232",
+     "symbols": [
+      "AndroidCameraAdapter.setFlashlightMode"
+     ],
+     "role": "torch on/off"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/actions/PerformActionsUseCase.kt",
+     "lines": "289-303",
+     "symbols": [
+      "ActionData.Flashlight.Toggle"
+     ],
+     "role": "action dispatch"
+    }
+   ],
+   "call_flow": "PerformActionsUseCaseImpl.perform(Flashlight.Toggle) -> AndroidCameraAdapter.toggleFlashlight -> setFlashlightMode -> CameraManager.setTorchMode",
+   "android_apis": [
+    "CameraManager.setTorchMode",
+    "CameraManager.turnOnTorchWithStrengthLevel",
+    "CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL"
+   ],
+   "permissions": [],
+   "root_requirement": "none",
+   "android_min": 23,
+   "android_max": null,
+   "android_notes": "setTorchMode 는 CAMERA 권한 불필요(API 23+). 밝기 조절은 API 33+ 및 HAL 지원 필요. 카메라 앱 사용 중엔 CameraAccessException(CAMERA_IN_USE).",
+   "vendor_notes": "일부 Samsung 은 자체 밝기 단계가 있으나 FLASH_INFO_STRENGTH_MAXIMUM_LEVEL=1 로 보고.",
+   "example": "val id = cm.cameraIdList.first{ cm.getCameraCharacteristics(it)[FLASH_INFO_AVAILABLE]==true && facing==BACK }\nif (SDK>=33 && maxLevel>1) cm.turnOnTorchWithStrengthLevel(id, (pct*maxLevel).toInt().coerceAtLeast(1)) else cm.setTorchMode(id, on)",
+   "test_method": "adb shell cmd media.camera ... 없음 -> 키맵 실행 후 adb shell dumpsys media.camera | grep -i torch",
+   "failure_modes": "카메라 사용 중 실패; 화면 꺼짐 상태에서는 트리거가 evdev 경로여야 함",
+   "recovery": "QS 손전등 타일로 끄기",
+   "related": [
+    "keymapper:trigger-state-machine"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:volume-media-actions",
+   "name_ko": "볼륨 조절 / 미디어 제어 액션",
+   "name_en": "Volume and media control actions",
+   "synonyms": [
+    "볼륨 올리기 액션",
+    "재생 일시정지 버튼",
+    "다음 곡",
+    "media key",
+    "adjustStreamVolume",
+    "dispatchMediaKeyEvent"
+   ],
+   "keywords": [
+    "AudioManager.adjustStreamVolume",
+    "ADJUST_TOGGLE_MUTE",
+    "MediaController.transportControls",
+    "dispatchMediaKeyEvent",
+    "dispatchMediaButtonEvent"
+   ],
+   "category": "audio-media",
+   "description": "볼륨은 AudioManager.adjustVolume/adjustStreamVolume(+FLAG_SHOW_UI)로, 미디어는 NotificationListener 로 얻은 활성 MediaController 의 transportControls 로 제어한다. 컨트롤을 노출하지 않는 앱을 위해 dispatchMediaKeyEvent(KEYCODE_MEDIA_*) 폴백도 있다.",
+   "mechanism": "AndroidVolumeAdapter.adjustVolume(adjustMode, showVolumeUi, streamType); SecurityException 이면 ACCESS_NOTIFICATION_POLICY 필요(DND 상태 mute). AndroidMediaAdapter.playPause 는 PlaybackState 로 분기, sendMediaKeyEvent 는 패키지 지정 시 MediaController.dispatchMediaButtonEvent.",
+   "approach": "public-api",
+   "alt_approaches": [
+    {
+     "approach": "shizuku",
+     "how": "input keyevent KEYCODE_MEDIA_PLAY_PAUSE / cmd media_session dispatch play-pause",
+     "tradeoff": "shell 권한 필요하나 모든 앱에 동작"
+    }
+   ],
+   "code": [
+    {
+     "path": "system/src/main/java/io/github/sds100/keymapper/system/volume/AndroidVolumeAdapter.kt",
+     "lines": "113-233",
+     "symbols": [
+      "AndroidVolumeAdapter.raiseVolume",
+      "AndroidVolumeAdapter.adjustVolume"
+     ],
+     "role": "volume"
+    },
+    {
+     "path": "system/src/main/java/io/github/sds100/keymapper/system/media/AndroidMediaAdapter.kt",
+     "lines": "83-200",
+     "symbols": [
+      "AndroidMediaAdapter.playPause",
+      "AndroidMediaAdapter.nextTrack"
+     ],
+     "role": "transport controls"
+    },
+    {
+     "path": "system/src/main/java/io/github/sds100/keymapper/system/media/AndroidMediaAdapter.kt",
+     "lines": "270-285",
+     "symbols": [
+      "sendMediaKeyEvent"
+     ],
+     "role": "media key fallback"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/actions/PerformActionsUseCase.kt",
+     "lines": "319-345",
+     "symbols": [
+      "ActionData.Volume.Up"
+     ],
+     "role": "dispatch"
+    }
+   ],
+   "call_flow": "PerformActionsUseCaseImpl.perform -> AndroidVolumeAdapter.raiseVolume | AndroidMediaAdapter.playPause",
+   "android_apis": [
+    "AudioManager.adjustStreamVolume",
+    "MediaSessionManager.getActiveSessions",
+    "AudioManager.dispatchMediaKeyEvent"
+   ],
+   "permissions": [
+    "notification listener (BIND_NOTIFICATION_LISTENER_SERVICE)",
+    "ACCESS_NOTIFICATION_POLICY"
+   ],
+   "root_requirement": "none",
+   "android_min": 26,
+   "android_max": null,
+   "android_notes": "getActiveSessions 는 NotificationListenerService 컴포넌트 권한 필요.",
+   "vendor_notes": "",
+   "example": "am.adjustStreamVolume(STREAM_MUSIC, ADJUST_RAISE, FLAG_SHOW_UI)\nmsm.getActiveSessions(listenerCn).firstOrNull()?.transportControls?.skipToNext()",
+   "test_method": "adb shell cmd media_session dispatch play-pause (비교용); adb shell dumpsys media_session",
+   "failure_modes": "세션 없는 앱; 알림 접근 권한 없음",
+   "recovery": "해당 없음",
+   "related": [
+    "keymapper:trigger-state-machine"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:key-event-injection",
+   "name_ko": "키 이벤트 주입 액션 (InputManager.injectInputEvent / evdev / IME)",
+   "name_en": "Key code injection: InputManager.injectInputEvent via bridge, evdev write, or IME",
+   "synonyms": [
+    "키코드 보내기",
+    "input keyevent 대체",
+    "다른 키로 리매핑",
+    "inject key event without root",
+    "가상 키 입력"
+   ],
+   "keywords": [
+    "IInputManager.injectInputEvent",
+    "INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH",
+    "writeEvdevEventKeyCode",
+    "InputConnection.sendKeyEvent",
+    "KeyEventRelayService"
+   ],
+   "category": "input-keys",
+   "description": "3단계 폴백: (1) 트리거가 evdev 이고 옵션이 켜져 있으면 grab 한 uinput 장치에 EV_KEY 를 직접 써서 '원래 장치에서 온 것처럼' 주입, (2) System Bridge 연결 시 IInputManager.injectInputEvent(FLAG_FROM_SYSTEM, WAIT_FOR_FINISH), (3) 루트 없으면 KeyMapper IME 로 바인더 relay 해 InputConnection.sendKeyEvent(포커스된 입력창에만).",
+   "mechanism": "PerformKeyEventActionDelegate.perform 이 경로 선택, DPAD/게임패드 키는 source 지정(issue #1683). InputEventHubImpl.injectKeyEvent -> ISystemBridge.injectInputEvent -> SystemBridge.injectInputEvent(inputManager.injectInputEvent). evdev 경로는 EventLoopManager.write_key_code_event 가 keycode->scan code 역변환 후 SYN_REPORT 까지 기록. IME 경로는 ImeInputEventInjectorImpl.inputKeyEvent -> KeyEventRelayService.sendKeyEvent -> KeyMapperImeService.keyEventReceiverCallback.",
+   "approach": "shizuku",
+   "alt_approaches": [
+    {
+     "approach": "root-shell",
+     "how": "su -c 'input keyevent 24' (LockDevice/ScreenOnOff 의 SDK<P 폴백에서 사용)",
+     "tradeoff": "매 호출 프로세스 spawn ~300ms"
+    },
+    {
+     "approach": "accessibility",
+     "how": "performGlobalAction(BACK/HOME/RECENTS) 만 가능",
+     "tradeoff": "임의 키코드 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/actions/PerformKeyEventActionDelegate.kt",
+     "lines": "35-190",
+     "symbols": [
+      "PerformKeyEventActionDelegate.perform",
+      "injectEvdevEvent",
+      "injectAndroidKeyEvent"
+     ],
+     "role": "path selection"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/input/InputEventHub.kt",
+     "lines": "285-342",
+     "symbols": [
+      "InputEventHubImpl.injectKeyEvent",
+      "InputEventHubImpl.injectEvdevEventKeyCode"
+     ],
+     "role": "bridge vs IME"
+    },
+    {
+     "path": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/service/SystemBridge.kt",
+     "lines": "499-526",
+     "symbols": [
+      "SystemBridge.injectInputEvent",
+      "SystemBridge.writeEvdevEventKeyCode"
+     ],
+     "role": "privileged inject"
+    },
+    {
+     "path": "evdev/src/main/rust/evdev_manager/core/src/event_loop.rs",
+     "lines": "214-300",
+     "symbols": [
+      "write_event",
+      "write_key_code_event"
+     ],
+     "role": "uinput write"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/system/inputmethod/ImeInputEventInjector.kt",
+     "lines": "20-110",
+     "symbols": [
+      "ImeInputEventInjectorImpl.inputKeyEvent"
+     ],
+     "role": "non-root IME path"
+    },
+    {
+     "path": "api/src/main/java/io/github/sds100/keymapper/api/KeyEventRelayService.kt",
+     "lines": "31-120",
+     "symbols": [
+      "KeyEventRelayService",
+      "sendKeyEvent"
+     ],
+     "role": "binder relay between app and IME"
+    },
+    {
+     "path": "system/src/main/java/io/github/sds100/keymapper/system/inputmethod/KeyMapperImeService.kt",
+     "lines": "111-135",
+     "symbols": [
+      "keyEventReceiverCallback"
+     ],
+     "role": "IME sends to InputConnection"
+    }
+   ],
+   "call_flow": "PerformActionsUseCaseImpl.perform(InputKeyEvent) -> PerformKeyEventActionDelegate.perform -> InputEventHubImpl.injectKeyEvent -> ISystemBridge.injectInputEvent | ImeInputEventInjectorImpl.inputKeyEvent -> KeyEventRelayService -> KeyMapperImeService",
+   "android_apis": [
+    "IInputManager.injectInputEvent (hidden)",
+    "InputConnection.sendKeyEvent",
+    "/dev/uinput"
+   ],
+   "permissions": [
+    "android.permission.INJECT_EVENTS (shell/system)",
+    "BIND_INPUT_METHOD"
+   ],
+   "root_requirement": "adb",
+   "android_min": 26,
+   "android_max": null,
+   "android_notes": "주입 이벤트 deviceId 는 InputDispatcher 에서 -1(VIRTUAL_KEYBOARD)로 바뀜 -> 일부 게임이 무시, 그래서 evdev 경로 추가. IME 경로는 텍스트필드 포커스 필요.",
+   "vendor_notes": "Xiaomi: shell 의 INJECT_EVENTS 가 'USB 디버깅(보안 설정)' 없으면 거부.",
+   "example": "val ev = KeyEvent(now, now, ACTION_DOWN, KEYCODE_MEDIA_NEXT, 0, 0, -1, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_KEYBOARD)\nIInputManager.Stub.asInterface(ServiceManager.getService(\"input\")).injectInputEvent(ev, 2 /*WAIT_FOR_FINISH*/)",
+   "test_method": "adb shell input keyevent KEYCODE_MEDIA_NEXT (비교); adb shell getevent -lt 로 uinput 장치에서 이벤트 발생 확인; adb shell dumpsys input | grep -i 'Key Mapper'",
+   "failure_modes": "IME 미선택 시 실패(자동 IME 전환 옵션 존재); 보안 키보드 화면에서 주입 거부",
+   "recovery": "adb shell ime reset",
+   "related": [
+    "keymapper:system-bridge-process",
+    "keymapper:evdev-grab-screen-off",
+    "keymapper:ime-key-relay"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:ime-key-relay",
+   "name_ko": "IME 경유 키 수신 (통화 중 볼륨키 등 a11y 누락 보완)",
+   "name_en": "Receiving key events through a companion IME (volume keys during calls)",
+   "synonyms": [
+    "통화 중 볼륨키 리매핑",
+    "키보드 앱으로 키 이벤트 받기",
+    "InputMethodService onKeyDown",
+    "IKeyEventRelayService"
+   ],
+   "keywords": [
+    "KeyMapperImeService.onKeyDown",
+    "IKeyEventRelayService",
+    "onKeyEventFromIme",
+    "issue #850"
+   ],
+   "category": "input-keys",
+   "description": "KeyMapper 키보드(IME)가 활성화되어 있으면 IME 의 onKeyDown/onKeyUp 이 받은 키를 바인더 서비스(KeyEventRelayService)로 a11y 서비스에 넘겨 같은 알고리즘으로 처리한다. 통화/벨 중 볼륨키는 IME 로 UP 만 오므로 가짜 DOWN 을 먼저 만들어 넣는다.",
+   "mechanism": "KeyMapperImeService.onKeyDown -> KeyEventRelayServiceWrapper.sendKeyEvent -> KeyEventRelayService.binderInterface.sendKeyEvent -> 등록된 IKeyEventRelayServiceCallback(BaseAccessibilityServiceController.relayServiceCallback) -> onKeyEventFromIme(DOWN 합성) -> InputEventHub. 호출자 검증은 Binder.getCallingUid 기반 패키지명.",
+   "approach": "other",
+   "alt_approaches": [
+    {
+     "approach": "accessibility",
+     "how": "AccessibilityService.onKeyEvent + FLAG_REQUEST_FILTER_KEY_EVENTS (KeyMapper 기본 경로)",
+     "tradeoff": "루트 불필요. 화면 꺼짐/잠금 일부 상태·전원키·통화 중 볼륨키는 전달되지 않음"
+    },
+    {
+     "approach": "shizuku",
+     "how": "ADB/Shizuku/root 로 app_process 특권 프로세스(KeyMapper System Bridge) 기동 후 /dev/input/event* 를 EVIOCGRAB + uinput 재주입 (또는 단순 `getevent -lt` 파싱)",
+     "tradeoff": "화면 꺼짐에서도 동작, 재부팅 시 재시작 필요(ADB 방식). grab 버그 시 해당 입력장치 먹통 위험"
+    },
+    {
+     "approach": "xposed",
+     "how": "system_server 의 PhoneWindowManager.interceptKeyBeforeQueueing 훅 (GravityBox/PixelXpert 방식)",
+     "tradeoff": "시스템 전역·화면꺼짐·전원키까지 가능하나 LSPosed 필요, 롬/버전별 시그니처 차이"
+    }
+   ],
+   "code": [
+    {
+     "path": "system/src/main/java/io/github/sds100/keymapper/system/inputmethod/KeyMapperImeService.kt",
+     "lines": "203-233",
+     "symbols": [
+      "KeyMapperImeService.onKeyDown",
+      "KeyMapperImeService.onKeyUp"
+     ],
+     "role": "IME key entry"
+    },
+    {
+     "path": "api/src/main/java/io/github/sds100/keymapper/api/KeyEventRelayService.kt",
+     "lines": "31-224",
+     "symbols": [
+      "KeyEventRelayService",
+      "getCallerPackageName"
+     ],
+     "role": "relay binder service"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/system/accessibility/BaseAccessibilityServiceController.kt",
+     "lines": "173-189",
+     "symbols": [
+      "relayServiceCallback"
+     ],
+     "role": "a11y-side callback"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/system/accessibility/BaseAccessibilityServiceController.kt",
+     "lines": "384-412",
+     "symbols": [
+      "BaseAccessibilityServiceController.onKeyEventFromIme"
+     ],
+     "role": "fake DOWN for call volume keys"
+    }
+   ],
+   "call_flow": "KeyMapperImeService.onKeyDown -> KeyEventRelayService.sendKeyEvent -> relayServiceCallback.onKeyEvent -> onKeyEventFromIme -> InputEventHubImpl.onInputEvent",
+   "android_apis": [
+    "InputMethodService.onKeyDown",
+    "Binder.getCallingUid"
+   ],
+   "permissions": [
+    "BIND_INPUT_METHOD"
+   ],
+   "root_requirement": "none",
+   "android_min": 26,
+   "android_max": null,
+   "android_notes": "IME 는 자신이 현재 선택된 키보드일 때만 하드웨어 키를 받음. 일반 a11y 는 통화 중 볼륨키를 받지 못하는 Android 제약 회피.",
+   "vendor_notes": "",
+   "example": "override fun onKeyDown(code:Int, e:KeyEvent)= relay.sendKeyEvent(e, \"io.github.sds100.keymapper\", \"a11y\") || super.onKeyDown(code,e)",
+   "test_method": "adb shell ime set io.github.sds100.keymapper.inputmethod/... ; 전화 수신 중 adb shell input keyevent KEYCODE_VOLUME_DOWN",
+   "failure_modes": "IME 가 선택되지 않음; 다른 앱이 relay 서비스에 바인딩 시도(패키지 검증)",
+   "recovery": "adb shell ime reset",
+   "related": [
+    "keymapper:a11y-key-event-capture"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:shell-command-action",
+   "name_ko": "셸 명령 실행 액션 (일반 / root / ADB 권한)",
+   "name_en": "Shell command action with standard, root or ADB (bridge) execution",
+   "synonyms": [
+    "버튼으로 쉘 스크립트 실행",
+    "su 명령 실행",
+    "adb shell 명령 키맵",
+    "run shell command"
+   ],
+   "keywords": [
+    "ExecuteShellCommandUseCase",
+    "ShellExecutionMode.ROOT",
+    "SuAdapter",
+    "executeCommand",
+    "normalizeLineEndings"
+   ],
+   "category": "terminal-shell",
+   "description": "사용자 셸 명령을 STANDARD(앱 uid), ROOT(su), ADB(System Bridge 의 shell uid) 중 하나로 타임아웃과 함께 실행한다. Windows 줄바꿈(\\r) 정규화(issue #2209), 출력 스트리밍(ADB 제외) 지원.",
+   "mechanism": "ExecuteShellCommandUseCase.execute -> ShellAdapter/SuAdapter/executeCommandSystemBridge. 브리지는 ProcessBuilder('sh','-c') + join(timeout) 후 IllegalStateException('Timeout') 으로 Binder 경계 통과.",
+   "approach": "root-shell",
+   "alt_approaches": [
+    {
+     "approach": "shizuku",
+     "how": "Shizuku.newProcess / UserService 에서 실행",
+     "tradeoff": "deprecated API"
+    }
+   ],
+   "code": [
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/actions/ExecuteShellCommandUseCase.kt",
+     "lines": "23-86",
+     "symbols": [
+      "ExecuteShellCommandUseCase.execute",
+      "executeCommandSystemBridge"
+     ],
+     "role": "mode dispatch"
+    },
+    {
+     "path": "sysbridge/src/main/java/io/github/sds100/keymapper/sysbridge/service/SystemBridge.kt",
+     "lines": "648-692",
+     "symbols": [
+      "SystemBridge.executeCommand"
+     ],
+     "role": "privileged exec"
+    }
+   ],
+   "call_flow": "PerformActionsUseCaseImpl.perform(ShellCommand) -> ExecuteShellCommandUseCase.execute -> SuAdapter.execute | ISystemBridge.executeCommand",
+   "android_apis": [
+    "ProcessBuilder"
+   ],
+   "permissions": [],
+   "root_requirement": "root",
+   "android_min": 26,
+   "android_max": null,
+   "android_notes": "",
+   "vendor_notes": "",
+   "example": "when(mode){ ROOT -> Shell.cmd(cmd).exec(); ADB -> bridge.executeCommand(cmd, 10_000); else -> Runtime.exec(arrayOf(\"sh\",\"-c\",cmd)) }",
+   "test_method": "액션 테스트 버튼; 명령 예: for i in 1 2 3; do sleep 1; echo $i; done",
+   "failure_modes": "타임아웃; 브리지 미연결; su 거부",
+   "recovery": "키맵 비활성화",
+   "related": [
+    "keymapper:system-bridge-process"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:screen-lock-power-actions",
+   "name_ko": "화면 끄기/켜기·잠금 액션 (전원키 주입 / GLOBAL_ACTION_LOCK_SCREEN)",
+   "name_en": "Screen off/on and lock actions",
+   "synonyms": [
+    "버튼으로 화면 끄기",
+    "더블탭 화면 끄기",
+    "lock screen action",
+    "KEYCODE_POWER 주입"
+   ],
+   "keywords": [
+    "GLOBAL_ACTION_LOCK_SCREEN",
+    "KEYCODE_POWER",
+    "Scancode.KEY_POWER",
+    "input keyevent 26"
+   ],
+   "category": "input-keys",
+   "description": "잠금은 API 28+ 에서 a11y GLOBAL_ACTION_LOCK_SCREEN, 이전엔 root 'input keyevent 26'. 화면 on/off 는 System Bridge 가 있으면 KEYCODE_POWER down/up 을 injectInputEvent, 없으면 root input keyevent.",
+   "mechanism": "PerformActionsUseCaseImpl.perform 의 ActionData.LockDevice / ScreenOnOff 분기.",
+   "approach": "accessibility",
+   "alt_approaches": [
+    {
+     "approach": "device-admin",
+     "how": "DevicePolicyManager.lockNow()",
+     "tradeoff": "생체인증 해제 비활성화(강제 PIN) 부작용 — KeyMapper 의 SecureLock 액션이 이 방식"
+    }
+   ],
+   "code": [
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/actions/PerformActionsUseCase.kt",
+     "lines": "951-990",
+     "symbols": [
+      "ActionData.LockDevice",
+      "ActionData.ScreenOnOff"
+     ],
+     "role": "dispatch"
+    }
+   ],
+   "call_flow": "PerformActionsUseCaseImpl.perform -> service.doGlobalAction | inputEventHub.injectKeyEvent(KEYCODE_POWER)",
+   "android_apis": [
+    "AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN",
+    "DevicePolicyManager.lockNow"
+   ],
+   "permissions": [
+    "BIND_ACCESSIBILITY_SERVICE"
+   ],
+   "root_requirement": "none",
+   "android_min": 28,
+   "android_max": null,
+   "android_notes": "GLOBAL_ACTION_LOCK_SCREEN 은 API 28+.",
+   "vendor_notes": "",
+   "example": "if (SDK>=28) a11y.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) else Shell.su(\"input keyevent 26\")",
+   "test_method": "adb shell input keyevent KEYCODE_POWER (비교); adb shell dumpsys power | grep mWakefulness",
+   "failure_modes": "화면 켜기(화면 off 상태)는 트리거가 evdev 경로가 아니면 감지 불가",
+   "recovery": "전원키",
+   "related": [
+    "keymapper:key-event-injection"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:a11y-gesture-text-actions",
+   "name_ko": "화면 탭/스와이프/핀치 및 텍스트 입력 액션 (접근성)",
+   "name_en": "Tap/swipe/pinch gestures and text injection via accessibility",
+   "synonyms": [
+    "버튼으로 화면 터치",
+    "자동 탭",
+    "dispatchGesture",
+    "텍스트 자동 입력",
+    "a11y InputMethod commitText"
+   ],
+   "keywords": [
+    "dispatchGesture",
+    "GestureDescription.StrokeDescription",
+    "willContinue",
+    "AccessibilityService.onCreateInputMethod",
+    "commitText"
+   ],
+   "category": "automation",
+   "description": "dispatchGesture 로 좌표 탭(1ms stroke), DOWN/UP 분리 탭(willContinue=true 로 누르고 있기), 다중 손가락 스와이프/핀치를 수행하고, 좌표는 녹화 당시 해상도 대비 현재 해상도로 스케일한다. 텍스트는 API 33+ 에서 a11y 자체 InputMethod(onCreateInputMethod)의 currentInputConnection.commitText, 이전엔 KeyMapper IME.",
+   "mechanism": "BaseAccessibilityService.tapScreen/swipeScreen/pinchScreen; PerformActionsUseCaseImpl 은 gestureDispatcher(Dispatchers.IO.limitedParallelism(1))로 순서 보장. setDisplayId(API 30+) 로 다중 디스플레이 지원.",
+   "approach": "accessibility",
+   "alt_approaches": [
+    {
+     "approach": "shizuku",
+     "how": "UiAutomation.injectInputEvent / input tap x y",
+     "tradeoff": "shell 권한 필요하지만 보안창 등 a11y 제한 우회"
+    }
+   ],
+   "code": [
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/system/accessibility/BaseAccessibilityService.kt",
+     "lines": "334-531",
+     "symbols": [
+      "BaseAccessibilityService.tapScreen",
+      "BaseAccessibilityService.swipeScreen",
+      "BaseAccessibilityService.pinchScreen"
+     ],
+     "role": "gestures"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/system/accessibility/BaseAccessibilityService.kt",
+     "lines": "292-295",
+     "symbols": [
+      "BaseAccessibilityService.onCreateInputMethod"
+     ],
+     "role": "a11y IME (API 33)"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/system/accessibility/BaseAccessibilityService.kt",
+     "lines": "564-576",
+     "symbols": [
+      "BaseAccessibilityService.injectText"
+     ],
+     "role": "commitText"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/actions/PerformActionsUseCase.kt",
+     "lines": "373-434",
+     "symbols": [
+      "ActionData.TapScreen",
+      "ActionData.Text"
+     ],
+     "role": "dispatch + scaling"
+    }
+   ],
+   "call_flow": "PerformActionsUseCaseImpl.perform(TapScreen) -> BaseAccessibilityService.tapScreen -> dispatchGesture",
+   "android_apis": [
+    "AccessibilityService.dispatchGesture",
+    "GestureDescription.Builder.setDisplayId",
+    "AccessibilityService.InputMethod (API 33)"
+   ],
+   "permissions": [
+    "BIND_ACCESSIBILITY_SERVICE (canPerformGestures)"
+   ],
+   "root_requirement": "none",
+   "android_min": 24,
+   "android_max": null,
+   "android_notes": "StrokeDescription(willContinue) 는 API 26+. a11y InputMethod 는 API 33+ (FLAG_INPUT_METHOD_EDITOR).",
+   "vendor_notes": "Samsung 해상도 변경(FHD/QHD) 때문에 좌표 스케일링 필요.",
+   "example": "val p=Path().apply{moveTo(x,y)}\ndispatchGesture(GestureDescription.Builder().addStroke(StrokeDescription(p,0,1)).build(), null, null)",
+   "test_method": "adb shell input tap 500 500 과 결과 비교; adb shell settings put system pointer_location 1 로 터치 위치 시각화",
+   "failure_modes": "FLAG_SECURE/보안 키패드에서 무시; 다른 a11y 와 충돌",
+   "recovery": "adb shell settings put system pointer_location 0",
+   "related": [
+    "keymapper:a11y-key-event-capture"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:fingerprint-gesture-trigger",
+   "name_ko": "지문 센서 스와이프 제스처 트리거",
+   "name_en": "Fingerprint sensor swipe gesture trigger",
+   "synonyms": [
+    "지문센서 아래로 스와이프 알림창",
+    "fingerprint swipe gesture",
+    "FingerprintGestureController",
+    "지문 제스처 리매핑"
+   ],
+   "keywords": [
+    "FingerprintGestureController",
+    "FLAG_REQUEST_FINGERPRINT_GESTURES",
+    "FINGERPRINT_GESTURE_SWIPE_DOWN",
+    "isGestureDetectionAvailable"
+   ],
+   "category": "input-keys",
+   "description": "접근성 서비스에서 FLAG_REQUEST_FINGERPRINT_GESTURES 를 켜고 FingerprintGestureController 콜백으로 상하좌우 스와이프를 받아 다른 트리거와 같은 알고리즘(onKeyDown+onKeyUp 즉시)으로 처리한다. 지원 여부를 저장해 두고, 해당 트리거가 없으면 플래그를 내려 지문 잠금해제와의 간섭을 줄인다.",
+   "mechanism": "BaseAccessibilityService.onServiceConnected 에서 registerFingerprintGestureCallback; BaseAccessibilityServiceController.requestFingerprintGestureDetection/denyFingerprintGestureDetection 이 serviceFlags 조작; KeyMapAlgorithm.onFingerprintGesture.",
+   "approach": "accessibility",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "FingerprintService/지문 HAL 이벤트 훅",
+     "tradeoff": "기기별 상이"
+    }
+   ],
+   "code": [
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/system/accessibility/BaseAccessibilityService.kt",
+     "lines": "195-232",
+     "symbols": [
+      "BaseAccessibilityService.onServiceConnected",
+      "onGestureDetected"
+     ],
+     "role": "callback registration"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/system/accessibility/BaseAccessibilityServiceController.kt",
+     "lines": "333-363",
+     "symbols": [
+      "BaseAccessibilityServiceController.onServiceConnected"
+     ],
+     "role": "support detection"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/system/accessibility/BaseAccessibilityServiceController.kt",
+     "lines": "500-510",
+     "symbols": [
+      "requestFingerprintGestureDetection",
+      "denyFingerprintGestureDetection"
+     ],
+     "role": "flag toggle"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapAlgorithm.kt",
+     "lines": "1597-1601",
+     "symbols": [
+      "KeyMapAlgorithm.onFingerprintGesture"
+     ],
+     "role": "feed algorithm"
+    }
+   ],
+   "call_flow": "FingerprintGestureCallback.onGestureDetected -> BaseAccessibilityServiceController.onFingerprintGesture -> KeyMapDetectionController.onFingerprintGesture -> KeyMapAlgorithm.onFingerprintGesture",
+   "android_apis": [
+    "FingerprintGestureController.registerFingerprintGestureCallback",
+    "AccessibilityServiceInfo.FLAG_REQUEST_FINGERPRINT_GESTURES"
+   ],
+   "permissions": [
+    "BIND_ACCESSIBILITY_SERVICE",
+    "USE_FINGERPRINT"
+   ],
+   "root_requirement": "none",
+   "android_min": 26,
+   "android_max": null,
+   "android_notes": "후면 지문센서(Pixel 2/3 등)에서만 isGestureDetectionAvailable=true, 화면내 지문(UDFPS)은 대부분 미지원.",
+   "vendor_notes": "Samsung/Xiaomi 다수 기기 미지원.",
+   "example": "fingerprintGestureController.registerFingerprintGestureCallback(object: FingerprintGestureCallback(){ override fun onGestureDetected(g:Int){ if(g==FINGERPRINT_GESTURE_SWIPE_DOWN) openShade() } }, null)",
+   "test_method": "adb shell dumpsys accessibility | grep -i fingerprint; 지원 기기에서 센서 스와이프",
+   "failure_modes": "센서 미지원; 플래그 켜두면 일부 기기에서 지문 잠금해제 지연",
+   "recovery": "트리거 삭제(플래그 자동 해제)",
+   "related": [
+    "keymapper:trigger-state-machine"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:floating-button-trigger",
+   "name_ko": "플로팅 버튼 트리거 (알고리즘 측; 오버레이는 FOSS 빌드에 없음)",
+   "name_en": "Floating on-screen button trigger (algorithm side only in FOSS build)",
+   "synonyms": [
+    "화면 위 떠있는 버튼",
+    "floating button overlay",
+    "가상 버튼 리매핑"
+   ],
+   "keywords": [
+    "FloatingButtonKey",
+    "onFloatingButtonDown",
+    "FloatingButtonEvent",
+    "AdvancedTriggersScreenFoss"
+   ],
+   "category": "input-keys",
+   "description": "플로팅 버튼 down/up 을 FloatingButtonEvent 로 감싸 일반 키와 같은 상태머신에 넣으므로 길게/두번 누르기도 동일하게 동작한다. 단, 이 저장소(FOSS)에는 오버레이 그리기 구현이 없고 AdvancedTriggersScreenFoss 가 안내 화면만 보여준다(Pro/Play 빌드 전용).",
+   "mechanism": "KeyMapDetectionController.onFloatingButtonDown/Up -> KeyMapAlgorithm.onFloatingButtonDown(onKeyDown) / onFloatingButtonUp(onKeyUp). 모델은 FloatingButtonKey/FloatingButtonData/FloatingLayoutData.",
+   "approach": "accessibility",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "TYPE_ACCESSIBILITY_OVERLAY 윈도우(a11y 서비스 context, 권한 불필요) 또는 TYPE_APPLICATION_OVERLAY(SYSTEM_ALERT_WINDOW)에 View 추가 후 onTouch",
+     "tradeoff": "직접 구현 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapAlgorithm.kt",
+     "lines": "1603-1611",
+     "symbols": [
+      "KeyMapAlgorithm.onFloatingButtonDown",
+      "KeyMapAlgorithm.onFloatingButtonUp"
+     ],
+     "role": "feed algorithm"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/detection/KeyMapDetectionController.kt",
+     "lines": "201-207",
+     "symbols": [
+      "KeyMapDetectionController.onFloatingButtonDown"
+     ],
+     "role": "entry"
+    },
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/trigger/FloatingButtonKey.kt",
+     "lines": "1-40",
+     "symbols": [
+      "FloatingButtonKey"
+     ],
+     "role": "model"
+    },
+    {
+     "path": "app/src/main/java/io/github/sds100/keymapper/trigger/AdvancedTriggersScreenFoss.kt",
+     "lines": "1-80",
+     "symbols": [
+      "AdvancedTriggersScreenFoss"
+     ],
+     "role": "FOSS placeholder"
+    }
+   ],
+   "call_flow": "(closed-source overlay) -> KeyMapDetectionController.onFloatingButtonDown -> KeyMapAlgorithm.onKeyDown",
+   "android_apis": [
+    "WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY"
+   ],
+   "permissions": [],
+   "root_requirement": "none",
+   "android_min": 26,
+   "android_max": null,
+   "android_notes": "",
+   "vendor_notes": "",
+   "example": "wm.addView(btn, LayoutParams(WRAP,WRAP,TYPE_ACCESSIBILITY_OVERLAY,FLAG_NOT_FOCUSABLE,TRANSLUCENT))\nbtn.setOnTouchListener{_,e-> when(e.action){DOWN->algo.onDown(id);UP->algo.onUp(id)}; true}",
+   "test_method": "해당 없음(FOSS 빌드에 UI 없음)",
+   "failure_modes": "FOSS 빌드에서는 기능 비활성",
+   "recovery": "해당 없음",
+   "related": [
+    "keymapper:trigger-state-machine"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:enable-a11y-write-secure-settings",
+   "name_ko": "WRITE_SECURE_SETTINGS 로 접근성 서비스 자동 활성화/재시작",
+   "name_en": "Auto-enable/restart accessibility service with WRITE_SECURE_SETTINGS",
+   "synonyms": [
+    "접근성 자동 켜기",
+    "a11y 꺼짐 자동 복구",
+    "enabled_accessibility_services settings put",
+    "접근성 서비스 크래시 재시작"
+   ],
+   "keywords": [
+    "Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES",
+    "ACCESSIBILITY_ENABLED",
+    "WRITE_SECURE_SETTINGS",
+    "Ping/Pong"
+   ],
+   "category": "automation",
+   "description": "WRITE_SECURE_SETTINGS 가 있으면 기존 enabled_accessibility_services 문자열을 먼저 읽고(읽기 실패 시 중단해 다른 서비스를 끄지 않음) 자기 컴포넌트를 앞에 추가, accessibility_enabled=1 을 쓴다. 200ms 후 Ping 이벤트를 보내 2초 안에 Pong 이 없으면 크래시로 보고 끈 뒤 다시 켠다.",
+   "mechanism": "AccessibilityServiceAdapterImpl.start -> enableWithWriteSecureSettings -> addKeyMapperToEnabledServices/putEnabledServicesSetting; 실패 시 ACTION_ACCESSIBILITY_SETTINGS 실행.",
+   "approach": "adb",
+   "alt_approaches": [
+    {
+     "approach": "root-shell",
+     "how": "su -c 'settings put secure enabled_accessibility_services pkg/cls'",
+     "tradeoff": "루트 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/system/accessibility/AccessibilityServiceAdapterImpl.kt",
+     "lines": "111-317",
+     "symbols": [
+      "AccessibilityServiceAdapterImpl.start",
+      "enableWithWriteSecureSettings",
+      "addKeyMapperToEnabledServices"
+     ],
+     "role": "enable + crash restart"
+    }
+   ],
+   "call_flow": "AccessibilityServiceAdapterImpl.start -> enableWithWriteSecureSettings -> SettingsUtils.putSecureSetting",
+   "android_apis": [
+    "Settings.Secure.putString"
+   ],
+   "permissions": [
+    "android.permission.WRITE_SECURE_SETTINGS"
+   ],
+   "root_requirement": "adb",
+   "android_min": 26,
+   "android_max": null,
+   "android_notes": "Android 13+ 사이드로드 앱은 '제한된 설정' 때문에 UI 로 a11y 활성화가 막힐 수 있으나 settings put 은 우회 가능.",
+   "vendor_notes": "MIUI/ColorOS 는 백그라운드 kill 후 a11y 를 자동 해제하는 경우가 많아 이 복구가 유용.",
+   "example": "val cur = Settings.Secure.getString(cr, ENABLED_ACCESSIBILITY_SERVICES) ?: return\nif(!cur.contains(me)) Settings.Secure.putString(cr, ENABLED_ACCESSIBILITY_SERVICES, \"$me:$cur\")\nSettings.Secure.putInt(cr, ACCESSIBILITY_ENABLED, 1)",
+   "test_method": "adb shell pm grant io.github.sds100.keymapper android.permission.WRITE_SECURE_SETTINGS; adb shell settings get secure enabled_accessibility_services",
+   "failure_modes": "기존 값 덮어쓰기 실수 시 다른 a11y 서비스 꺼짐(이 코드는 읽기 실패 시 중단으로 방지)",
+   "recovery": "adb shell settings put secure enabled_accessibility_services '<원래값>'",
+   "related": [
+    "keymapper:a11y-key-event-capture"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  },
+  {
+   "id": "keymapper:xiaomi-optimizations",
+   "name_ko": "Xiaomi(MIUI/HyperOS) 백그라운드 종료 대응: deviceidle 화이트리스트·miui_optimization",
+   "name_en": "Xiaomi background-kill fixes via shell (deviceidle whitelist, appops, miui_optimization)",
+   "synonyms": [
+    "샤오미 접근성 꺼짐",
+    "MIUI 최적화 끄기",
+    "배터리 최적화 해제 adb",
+    "autostart 설정 열기"
+   ],
+   "keywords": [
+    "dumpsys deviceidle whitelist",
+    "RUN_ANY_IN_BACKGROUND",
+    "miui_optimization",
+    "AutoStartManagementActivity"
+   ],
+   "category": "vendor-xiaomi",
+   "vendor_notes": "Xiaomi 전용: com.miui.securitycenter/com.miui.permcenter.autostart.AutoStartManagementActivity, com.miui.powerkeeper HiddenAppsConfigActivity 직접 실행.",
+   "vendors": [
+    "xiaomi"
+   ],
+   "description": "System Bridge(shell) 로 'dumpsys deviceidle whitelist +pkg', 'cmd appops set pkg RUN_IN_BACKGROUND/RUN_ANY_IN_BACKGROUND allow' 를 실행하고 'settings put global miui_optimization 0/1' 로 MIUI 최적화를 토글한다. 자동시작/절전 설정 화면은 MIUI 내부 액티비티로 연다.",
+   "mechanism": "XiaomiOptimizationUseCaseImpl.applyBatteryFixes/setMiuiOptimizationDisabled -> runCommand -> ISystemBridge.executeCommand.",
+   "approach": "adb",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+     "tradeoff": "MIUI autostart/powerkeeper 제한은 못 풂"
+    }
+   ],
+   "code": [
+    {
+     "path": "base/src/main/java/io/github/sds100/keymapper/base/expertmode/xiaomi/XiaomiOptimizationUseCase.kt",
+     "lines": "82-180",
+     "symbols": [
+      "XiaomiOptimizationUseCaseImpl.applyBatteryFixes",
+      "setMiuiOptimizationDisabled",
+      "openAutostartSettings"
+     ],
+     "role": "shell fixes"
+    }
+   ],
+   "call_flow": "XiaomiOptimizationViewModel -> XiaomiOptimizationUseCaseImpl.applyBatteryFixes -> ISystemBridge.executeCommand",
+   "android_apis": [
+    "cmd appops",
+    "dumpsys deviceidle"
+   ],
+   "permissions": [
+    "shell (System Bridge)"
+   ],
+   "root_requirement": "adb",
+   "android_min": 26,
+   "android_max": null,
+   "android_notes": "miui_optimization=0 은 권한 다이얼로그 등 MIUI 동작을 바꾸므로 주의.",
+   "example": "adb shell dumpsys deviceidle whitelist +io.github.sds100.keymapper\nadb shell cmd appops set io.github.sds100.keymapper RUN_ANY_IN_BACKGROUND allow\nadb shell settings put global miui_optimization 0",
+   "test_method": "adb shell dumpsys deviceidle whitelist | grep keymapper; adb shell settings get global miui_optimization",
+   "failure_modes": "miui_optimization 0 으로 일부 MIUI 기능 오작동",
+   "recovery": "adb shell settings put global miui_optimization 1; adb shell dumpsys deviceidle whitelist -io.github.sds100.keymapper",
+   "related": [
+    "keymapper:system-bridge-process"
+   ],
+   "confidence": "high",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장; 직접 복사 시 앱 전체 GPL-3.0 의무",
+   "license_note": "GPL-3.0"
+  }
+ ]
+}

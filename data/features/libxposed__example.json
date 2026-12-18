@@ -1,0 +1,286 @@
+{
+ "project": "libxposed/example",
+ "commit": "b94ee7e5f53d7039d38446b61605d6fa2a393c8f",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:xposed-domain",
+ "project_summary": {
+  "features_summary": "libxposed API 102 공식 예제 모듈: META-INF/xposed 구성, 후킹/Invoker 예제, 서비스 연동 UI(스코프 요청·원격 prefs·핫리로드)",
+  "android_versions": {
+   "min_api": 26,
+   "target_api": 37,
+   "notes": "compileSdk 37"
+  },
+  "devices_roms": "libxposed 구현 프레임워크(LSPosed v2/Vector) 필요",
+  "root_requirement": "xposed",
+  "permissions": [],
+  "dependencies": [
+   "io.github.libxposed:api (compileOnly)",
+   "io.github.libxposed:service"
+  ],
+  "buildability": "gradle (AGP, JDK21); not built here",
+  "code_quality": 4,
+  "security_risk": "낮음(예제)",
+  "reuse_value": 5,
+  "alternatives": [
+   "KyuubiRan/EzXHelper sample-app-api-101",
+   "HighCapable/YukiHookAPI samples"
+  ],
+  "key_paths": {
+   "module entry": "app/src/main/java/io/github/libxposed/example/ModuleMainKt.kt",
+   "service app": "app/src/main/java/io/github/libxposed/example/App.kt",
+   "metadata": "app/src/main/resources/META-INF/xposed/"
+  }
+ },
+ "features": [
+  {
+   "id": "lxexample:module-packaging",
+   "name_ko": "모던 모듈 프로젝트 구성 (META-INF/xposed 리소스, Gradle packaging, R8 규칙)",
+   "name_en": "Modern module project packaging (META-INF/xposed, Gradle, R8 rules)",
+   "synonyms": [
+    "xposed 모듈 프로젝트 템플릿",
+    "모듈 빌드 설정",
+    "java_init.list 위치",
+    "proguard xposed 모듈",
+    "module.prop 예시"
+   ],
+   "keywords": [
+    "src/main/resources/META-INF/xposed",
+    "java_init.list",
+    "module.prop",
+    "scope.list",
+    "compileOnly libxposed api",
+    "adaptresourcefilecontents",
+    "packaging merges"
+   ],
+   "description": "공식 예제 모듈의 빌드 구성: libxposed api는 compileOnly, service는 implementation. src/main/resources/META-INF/xposed/에 java_init.list·module.prop·scope.list를 두고, packaging.resources에서 META-INF/xposed/*를 merge하고 나머지 리소스는 exclude. R8에서 XposedModule 하위 클래스 생성자를 keep하고 -adaptresourcefilecontents로 java_init.list의 클래스명을 난독화에 맞춰 갱신.",
+   "mechanism": "module.prop: minApiVersion=101, targetApiVersion=102, staticScope=true, autoHotReload=true; scope.list: com.android.settings; java_init.list: io.github.libxposed.example.ModuleMainKt. minSdk 26/targetSdk 37, isMinifyEnabled=true.",
+   "alt_approaches": [
+    {
+     "approach": "build-system",
+     "how": "YukiHook KSP 어노테이션으로 META-INF/xposed 파일 자동 생성",
+     "tradeoff": "의존성 추가, 생성 규칙 학습 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/build.gradle.kts",
+     "lines": "1-51",
+     "symbols": [
+      "compileOnly",
+      "merges"
+     ],
+     "role": "의존성·packaging"
+    },
+    {
+     "path": "app/proguard-rules.pro",
+     "lines": "1-5",
+     "symbols": [
+      "adaptresourcefilecontents"
+     ],
+     "role": "R8 규칙"
+    },
+    {
+     "path": "app/src/main/resources/META-INF/xposed/module.prop",
+     "lines": "1-4",
+     "symbols": [
+      "targetApiVersion",
+      "staticScope"
+     ],
+     "role": "모듈 속성"
+    },
+    {
+     "path": "app/src/main/resources/META-INF/xposed/java_init.list",
+     "lines": "1",
+     "symbols": [
+      "ModuleMainKt"
+     ],
+     "role": "엔트리"
+    },
+    {
+     "path": "app/src/main/resources/META-INF/xposed/scope.list",
+     "lines": "1",
+     "symbols": [
+      "com.android.settings"
+     ],
+     "role": "스코프"
+    }
+   ],
+   "call_flow": "gradle assemble -> APK의 META-INF/xposed/* -> 프레임워크 파싱",
+   "android_apis": [],
+   "android_notes": "AndroidManifest에 xposed meta-data 불필요; android:label/description이 모듈 이름/설명.",
+   "example": "dependencies {\n  compileOnly(\"io.github.libxposed:api:102.0.0\")\n  implementation(\"io.github.libxposed:service:102.0.1\")\n}\nandroid.packaging.resources { merges += \"META-INF/xposed/*\" }\n# proguard: -adaptresourcefilecontents META-INF/xposed/java_init.list\n# -keep,allowoptimization,allowobfuscation public class * extends io.github.libxposed.api.XposedModule { public <init>(); }",
+   "test_method": "unzip -l app-release.apk | grep META-INF/xposed; 매니저에서 모듈 인식 확인",
+   "failure_modes": "excludes '**'가 다른 필요한 Java 리소스도 제거할 수 있음; keep 규칙 누락 시 엔트리 제거",
+   "recovery": "매니저에서 모듈 비활성",
+   "related": [
+    "lxapi:module-prop-scope-declaration",
+    "lxapi:module-entry-lifecycle"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 예제 — 템플릿으로 복사해 사용 가능",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 26,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "lxexample:hook-and-invoker-demo",
+   "name_ko": "예제 후킹 코드: 체인 proceed 변형, Invoker, 원격 prefs/파일, 프레임워크 속성 확인",
+   "name_en": "Example hook code: chain variants, invokers, remote prefs/files",
+   "synonyms": [
+    "libxposed 예제 코드",
+    "모던 API 샘플",
+    "proceedWith 예시",
+    "프레임워크 기능 확인"
+   ],
+   "keywords": [
+    "ModuleMainKt",
+    "onPackageReady",
+    "getRemotePreferences",
+    "openRemoteFile",
+    "Invoker.Type.ORIGIN",
+    "newInstanceSpecial",
+    "PROP_CAP_SYSTEM"
+   ],
+   "description": "ModuleMainKt가 onModuleLoaded에서 frameworkName/버전/API·PROP_CAP_SYSTEM/REMOTE/RT_API_PROTECTION을 로그하고, onPackageReady(isFirstPackage)에서 원격 prefs 리스너 등록, 원격 파일 읽기, Example.method/생성자에 대해 proceed/proceed(args)/proceedWith/Invoker ORIGIN·Chain(-50)/newInstanceSpecial 사용법을 시연한다.",
+   "mechanism": "hook(exampleMethod).intercept { chain -> chain.proceed()... }, hook(ctor).setPriority(PRIORITY_HIGHEST).setExceptionMode(PASSTHROUGH), getInvoker(m).setType(Invoker.Type.ORIGIN).invoke(...). onHotReloading에서 setSavedInstanceState 후 true, onHotReloaded에서 이전 후크 unhook.",
+   "alt_approaches": [],
+   "code": [
+    {
+     "path": "app/src/main/java/io/github/libxposed/example/ModuleMainKt.kt",
+     "lines": "17-132",
+     "symbols": [
+      "ModuleMainKt.onModuleLoaded",
+      "ModuleMainKt.onPackageReady",
+      "ModuleMainKt.onHotReloading"
+     ],
+     "role": "Kotlin 엔트리"
+    },
+    {
+     "path": "app/src/main/java/io/github/libxposed/example/ModuleMain.java",
+     "lines": "1-106",
+     "symbols": [
+      "ModuleMain"
+     ],
+     "role": "Java 동등 예제"
+    }
+   ],
+   "call_flow": "onModuleLoaded -> onPackageLoaded -> onPackageReady(isFirstPackage) -> hooks",
+   "android_apis": [
+    "android.content.SharedPreferences"
+   ],
+   "android_notes": "onPackageLoaded는 @RequiresApi(Q).",
+   "example": "override fun onModuleLoaded(p: ModuleLoadedParam) {\n  val has = { f: Long -> frameworkProperties and f != 0L }\n  log(Log.INFO, TAG, \"$frameworkName API $apiVersion system=${has(PROP_CAP_SYSTEM)}\")\n}",
+   "test_method": "example APK 설치, com.android.settings 스코프, 설정 앱 실행 후 매니저 로그 확인",
+   "failure_modes": "Example 클래스는 모듈 자체 클래스이므로 실제 대상 앱에선 클래스명 교체 필요",
+   "recovery": "스코프 해제",
+   "related": [
+    "lxapi:hook-interceptor-chain",
+    "lxapi:invoker-original"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 예제 — 템플릿으로 복사해 사용 가능",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 26,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "lxexample:service-app-ui",
+   "name_ko": "모듈 앱 UI: 서비스 연결 상태·스코프 요청·원격 prefs 쓰기·핫리로드 트리거",
+   "name_en": "Module app UI: service state, scope request, remote prefs write, hot reload",
+   "synonyms": [
+    "모듈 앱에서 활성 여부 표시",
+    "requestScope 예시",
+    "모듈 설정 화면",
+    "XposedServiceHelper 예제"
+   ],
+   "keywords": [
+    "XposedServiceHelper.registerListener",
+    "onServiceBind",
+    "requestScope",
+    "OnScopeEventListener",
+    "getRemotePreferences",
+    "hotReloadModule",
+    "getRunningTargets"
+   ],
+   "description": "App(Application)이 onCreate에서 XposedServiceHelper.registerListener로 서비스 binder를 받아 보관하고(=모듈 활성), MainActivity가 프레임워크 정보 표시, requestScope(listOf(\"com.android.settings\")), RemotePreferences에 값 쓰기(apply), 원격 파일 쓰기, 실행 중 대상(getRunningTargets)에 hotReloadModule을 요청한다.",
+   "mechanism": "XposedServiceHelper가 XposedProvider(ContentProvider)로 받은 binder를 XposedService로 감싸 콜백. Application에서 등록해야 binder 수신 전에 리스너가 준비됨(미등록 상태 수신분은 캐시 후 등록 시 전달).",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "레거시: 모듈 앱 자신의 isActive() 메서드를 후킹해 true 반환",
+     "tradeoff": "모듈이 자기 앱을 스코프에 포함해야 함"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/io/github/libxposed/example/App.kt",
+     "lines": "9-67",
+     "symbols": [
+      "App.onCreate",
+      "App.onServiceBind",
+      "App.onServiceDied"
+     ],
+     "role": "서비스 수신"
+    },
+    {
+     "path": "app/src/main/java/io/github/libxposed/example/MainActivity.kt",
+     "lines": "15-127",
+     "symbols": [
+      "onScopeRequestApproved",
+      "onScopeRequestFailed",
+      "requestScope",
+      "hotReloadModule"
+     ],
+     "role": "UI 동작"
+    }
+   ],
+   "call_flow": "Application.onCreate -> XposedServiceHelper.registerListener -> (데몬 push) onServiceBind -> UI 활성화 -> service.requestScope / getRemotePreferences().edit().apply()",
+   "android_apis": [
+    "android.app.Application",
+    "android.content.ContentProvider"
+   ],
+   "android_notes": "XposedProvider는 directBootAware: Application 초기화가 잠금 해제 전에 실행될 수 있음.",
+   "example": "class App : Application(), XposedServiceHelper.OnServiceListener {\n  override fun onCreate() { super.onCreate(); XposedServiceHelper.registerListener(this) }\n  override fun onServiceBind(s: XposedService) { service = s }\n  override fun onServiceDied(s: XposedService) { service = null }\n}\n// service?.requestScope(listOf(\"com.android.settings\"), listener)",
+   "test_method": "모듈 활성/비활성 전환 후 앱 실행해 UI의 서비스 상태 확인",
+   "failure_modes": "onServiceBind는 비동기 — 초기 null을 '비활성'으로 단정 금지",
+   "recovery": "해당 없음",
+   "related": [
+    "lxservice:binder-delivery-activation",
+    "lxservice:scope-request",
+    "lxservice:remote-preferences-writer"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0",
+   "reuse": "copy",
+   "reuse_notes": "Apache-2.0 예제 — 템플릿으로 복사해 사용 가능",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "module-dev",
+   "android_min": 26,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  }
+ ]
+}

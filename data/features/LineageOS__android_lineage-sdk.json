@@ -1,0 +1,976 @@
+{
+  "project": "LineageOS/android_lineage-sdk",
+  "commit": "4efb7b5242a9f24c522820596ff16e4afbb29f51",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:vendor-rom-domain",
+  "project_summary": {
+    "features_summary": "LineageOS 플랫폼 SDK/서비스: LineageSettings 키, LineageButtons, NetworkTraffic, LiveDisplay, HardwareManager(HAL), Profiles, Trust, Health(충전 제어), GlobalActions (sparse: providers, hardware, internal, lineage/lib)",
+    "android_versions": {
+      "min_api": 35,
+      "target_api": 35,
+      "notes": "lineage-22.2 = Android 15. sparse checkout: sdk/src/java/lineageos/{providers,hardware}, sdk/src/java/org/lineageos/internal, lineage/lib/main/java."
+    },
+    "devices_roms": "LineageOS 22.2 (Android 15) 및 파생 ROM(crDroid 등); 일부 기능은 기기 HAL 필요",
+    "root_requirement": "rom",
+    "permissions": [
+      "lineageos.permission.HARDWARE_ABSTRACTION_ACCESS",
+      "lineageos.permission.MANAGE_LIVEDISPLAY",
+      "lineageos.permission.MODIFY_PROFILES"
+    ],
+    "dependencies": [
+      "vendor.lineage.livedisplay/touch/health/powershare AIDL+HIDL HAL"
+    ],
+    "buildability": "AOSP/Lineage 소스 트리 내 Android.bp 빌드 전용 (단독 gradle 빌드 불가); 빌드하지 않음",
+    "code_quality": 4,
+    "security_risk": "시스템 권한 코드(system_server/SystemUI) — 앱으로 옮길 땐 권한 축소 필요. 외부 입력 없음",
+    "reuse_value": 5,
+    "alternatives": [
+      "GravityBox/GravityBox",
+      "siavash79/PixelXpert",
+      "crdroidandroid/android_packages_apps_crDroidSettings"
+    ],
+    "key_paths": {
+      "LineageSettings": "sdk/src/java/lineageos/providers/LineageSettings.java",
+      "LineageHardwareManager": "sdk/src/java/lineageos/hardware/LineageHardwareManager.java",
+      "platform services": "lineage/lib/main/java/org/lineageos/platform/internal"
+    }
+  },
+  "features": [
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "copy",
+      "license_note": "Apache-2.0",
+      "android_min": null,
+      "android_max": 35,
+      "confidence": "high",
+      "id": "lineagesdk:settings-keys-catalog",
+      "name_ko": "LineageSettings System/Secure/Global 키 카탈로그 (content://lineagesettings)",
+      "name_en": "LineageSettings provider keys catalog (System/Secure/Global)",
+      "synonyms": [
+        "리니지 설정 키",
+        "LineageSettings 키 목록",
+        "lineagesettings content provider",
+        "커스텀롬 설정키",
+        "settings key list lineage"
+      ],
+      "keywords": [
+        "LineageSettings.System",
+        "LineageSettings.Secure",
+        "LineageSettings.Global",
+        "AUTHORITY lineagesettings",
+        "Validator",
+        "KEY_HOME_LONG_PRESS_ACTION",
+        "NETWORK_TRAFFIC_MODE",
+        "STATUS_BAR_CLOCK"
+      ],
+      "category": "custom-rom",
+      "description": "LineageOS 전용 설정은 AOSP Settings가 아니라 별도 ContentProvider(authority 'lineagesettings', LineageSettingsProvider)의 system/secure/global 테이블에 저장된다. 이 클래스가 모든 키 이름·허용 범위(Validator)·기본값 문서를 가진 단일 소스이며, Xposed로 같은 기능을 재현할 때 키 이름/값 의미를 그대로 차용할 수 있다.",
+      "mechanism": "System(489행~): STATUS_BAR_CLOCK(926, 0우/1중앙/2좌), STATUS_BAR_CLOCK_AUTO_HIDE, STATUS_BAR_AM_PM, STATUS_BAR_BATTERY_STYLE(991, 0아이콘/1원형/2텍스트), STATUS_BAR_SHOW_BATTERY_PERCENT, KEY_*_ACTION(1092-1235), VOLUME_ANSWER_CALL/VOLUME_WAKE_SCREEN(1155-1164), HOME/BACK/..._WAKE_SCREEN, SWAP_VOLUME_KEYS_ON_ROTATION, TORCH_LONG_PRESS_POWER_GESTURE/TIMEOUT(1328-1344), CHARGING_CONTROL_*(1362-1400), PROXIMITY_ON_WAKE, DISPLAY_TEMPERATURE_DAY/NIGHT/MODE(1500-1518), DISPLAY_AUTO_OUTDOOR_MODE/CABC/COLOR_ENHANCE/AUTO_CONTRAST, VOLBTN_MUSIC_CONTROLS(1747), FORCE_SHOW_NAVBAR, CLICK_PARTIAL_SCREENSHOT, SYSTEM_PROFILES_ENABLED(913). Secure(2285행~): POWER_MENU_ACTIONS, RING_HOME_BUTTON_BEHAVIOR, NETWORK_TRAFFIC_MODE/POSITION/AUTOHIDE/UNITS/SHOW_UNITS(2884-2934), TRUST_WARNINGS, VOLUME_PANEL_ON_LEFT. Global: TRUST_RESTRICT_USB 등. get/put*ForUser는 IContentProvider call()로 캐시(NameValueCache).",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "비-Lineage ROM에서 재현 시 Settings.System/Secure 커스텀 키(WRITE_SECURE_SETTINGS 필요) 또는 모듈 SharedPreferences(XSharedPreferences / libxposed RemotePreferences) 사용",
+          "tradeoff": "Settings 커스텀 키는 Android 12+에서 비공개 키 쓰기 제한(Settings.System은 targetSdk≥23 앱에서 거부) → adb/root로 put 필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "sdk/src/java/lineageos/providers/LineageSettings.java",
+          "lines": "40-60",
+          "symbols": [
+            "LineageSettings",
+            "AUTHORITY"
+          ],
+          "role": "authority"
+        },
+        {
+          "path": "sdk/src/java/lineageos/providers/LineageSettings.java",
+          "lines": "488-700",
+          "symbols": [
+            "System",
+            "getIntForUser",
+            "putInt"
+          ],
+          "role": "System 테이블 API"
+        },
+        {
+          "path": "sdk/src/java/lineageos/providers/LineageSettings.java",
+          "lines": "905-1010",
+          "symbols": [
+            "STATUS_BAR_CLOCK",
+            "STATUS_BAR_BATTERY_STYLE",
+            "SYSTEM_PROFILES_ENABLED"
+          ],
+          "role": "상태바 키"
+        },
+        {
+          "path": "sdk/src/java/lineageos/providers/LineageSettings.java",
+          "lines": "1085-1350",
+          "symbols": [
+            "KEY_HOME_LONG_PRESS_ACTION",
+            "VOLUME_WAKE_SCREEN",
+            "TORCH_LONG_PRESS_POWER_GESTURE"
+          ],
+          "role": "버튼 키"
+        },
+        {
+          "path": "sdk/src/java/lineageos/providers/LineageSettings.java",
+          "lines": "2285-2300",
+          "symbols": [
+            "Secure"
+          ],
+          "role": "Secure 테이블"
+        },
+        {
+          "path": "sdk/src/java/lineageos/providers/LineageSettings.java",
+          "lines": "2875-2950",
+          "symbols": [
+            "NETWORK_TRAFFIC_MODE",
+            "TRUST_WARNINGS"
+          ],
+          "role": "네트워크 트래픽/Trust 키"
+        }
+      ],
+      "call_flow": "App -> LineageSettings.System.putInt -> ContentResolver.call(content://lineagesettings/system, PUT_system) -> LineageSettingsProvider -> sqlite + notifyChange -> ContentObserver(PhoneWindowManager/SystemUI)",
+      "android_apis": [
+        "ContentResolver.call",
+        "ContentObserver"
+      ],
+      "permissions": [
+        "lineageos.permission.WRITE_SETTINGS",
+        "lineageos.permission.WRITE_SECURE_SETTINGS"
+      ],
+      "android_notes": "lineage-22.2 기준. 키는 대체로 버전 간 안정적이지만 일부(예: VOLUME_KEY_CURSOR_CONTROL)는 AOSP Settings.System 쪽에 있음.",
+      "vendor_notes": "LineageOS 및 파생 ROM(crDroid 등)에서만 존재.",
+      "reuse_notes": "Apache-2.0 — 키 이름/의미 차용 자유. 설정 저장소 자체는 ROM 전용.",
+      "example": "adb shell content query --uri content://lineagesettings/system --where \"name='status_bar_clock'\"\nadb shell content insert --uri content://lineagesettings/secure --bind name:s:network_traffic_mode --bind value:s:3",
+      "test_method": "adb shell content query --uri content://lineagesettings/system",
+      "failure_modes": "Validator 범위 밖 값은 provider에서 거부; 멀티유저는 *ForUser 사용 필요",
+      "recovery": "adb shell content delete --uri content://lineagesettings/<table> --where \"name='<key>'\"",
+      "related": [
+        "lineagefwb:hw-key-custom-actions",
+        "lineageparts:statusbar-settings-ui"
+      ]
+    },
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "high",
+      "id": "lineagesdk:volbtn-music-skip",
+      "name_ko": "화면 꺼짐 상태에서 볼륨키 길게 눌러 다음/이전 곡",
+      "name_en": "Volume key long-press track skip while screen off",
+      "synonyms": [
+        "볼륨키 길게 눌러 다음곡",
+        "화면 꺼진 상태 곡 넘기기",
+        "volume rocker skip track",
+        "volbtn music controls",
+        "볼륨버튼 음악 제어"
+      ],
+      "keywords": [
+        "LineageButtons.handleVolumeKey",
+        "VOLBTN_MUSIC_CONTROLS",
+        "KEYCODE_MEDIA_NEXT",
+        "KEYCODE_MEDIA_PREVIOUS",
+        "MediaSessionLegacyHelper.sendVolumeKeyEvent",
+        "onSkipTrackEvent",
+        "ViewConfiguration.getLongPressTimeout"
+      ],
+      "category": "audio-media",
+      "description": "화면 꺼짐(non-interactive) 상태에서 VOLBTN_MUSIC_CONTROLS=1이면 볼륨업/다운 down 시 long-press timeout 후 MEDIA_NEXT/PREVIOUS를 재생 중인 MediaController로 디스패치하고, 짧게 눌렀다 떼면 대신 볼륨 변경 이벤트를 합성해 보낸다.",
+      "mechanism": "PhoneWindowManager가 볼륨 이벤트를 사용자에게 넘기지 않을 때(mWakeOnVolumeKeyPress=false) LineageButtons.handleVolumeKey(event, interactive) 호출. down: MSG_DISPATCH_VOLKEY_WITH_WAKELOCK를 getLongPressTimeout() 지연으로 예약(새 KeyEvent MEDIA_NEXT/PREV). up: 메시지 취소, 롱프레스가 아니었으면 ACTION_DOWN을 만들어 MediaSessionLegacyHelper.sendVolumeKeyEvent로 볼륨 조절. 롱프레스 핸들러는 onSkipTrackEvent → MediaSessionManager.getActiveSessionsForUser 중 STATE_PLAYING인 컨트롤러에 dispatchMediaButtonEvent(down/up 20ms).",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "PhoneWindowManager.interceptKeyBeforeQueueing before-hook: !interactive && 볼륨키면 동일 지연 로직 수행 후 result 0 반환 (원래 볼륨 처리 차단)",
+          "tradeoff": "여러 Xposed 모듈(GravityBox 등)이 쓰는 표준 방식"
+        },
+        {
+          "approach": "public-api",
+          "how": "앱은 화면 꺼짐 볼륨키를 받을 수 없음(MediaSession 볼륨 콜백은 볼륨 provider 한정)",
+          "tradeoff": "불가"
+        }
+      ],
+      "code": [
+        {
+          "path": "sdk/src/java/org/lineageos/internal/buttons/LineageButtons.java",
+          "lines": "59-125",
+          "symbols": [
+            "LineageButtons.handleVolumeKey",
+            "MSG_DISPATCH_VOLKEY_WITH_WAKELOCK"
+          ],
+          "role": "롱프레스 판정"
+        },
+        {
+          "path": "sdk/src/java/org/lineageos/internal/buttons/LineageButtons.java",
+          "lines": "128-191",
+          "symbols": [
+            "LineageButtons.onSkipTrackEvent",
+            "triggerKeyEvents",
+            "SettingsObserver"
+          ],
+          "role": "미디어 디스패치/설정"
+        }
+      ],
+      "call_flow": "PhoneWindowManager.interceptKeyBeforeQueueing -> LineageButtons.handleVolumeKey -> Handler(delayed) -> onSkipTrackEvent -> MediaController.dispatchMediaButtonEvent",
+      "android_apis": [
+        "MediaSessionManager.getActiveSessionsForUser",
+        "MediaController.dispatchMediaButtonEvent",
+        "MediaSessionLegacyHelper.sendVolumeKeyEvent"
+      ],
+      "permissions": [
+        "android.permission.MEDIA_CONTENT_CONTROL"
+      ],
+      "android_notes": "system_server 내부 실행(MEDIA_CONTENT_CONTROL 보유).",
+      "vendor_notes": "-",
+      "reuse_notes": "Apache-2.0 — 로직 그대로 Xposed 모듈에 이식 가능(저작권 고지 유지).",
+      "example": "onDown: handler.postDelayed(skipRunnable(next/prev), longPressTimeout); longFired=false\nonUp: handler.removeCallbacks(skip); if(!longFired) audioManager.adjustSuggestedStreamVolume(dir, USE_DEFAULT_STREAM_TYPE, 0)\nskip: sessions.firstOrNull{it.playbackState?.state==STATE_PLAYING}?.dispatchMediaButtonEvent(...)",
+      "test_method": "adb shell content insert --uri content://lineagesettings/system --bind name:s:volbtn_music_controls --bind value:i:1; 음악 재생 후 화면 끄고 볼륨업 길게",
+      "failure_modes": "볼륨 wake 켜져 있으면 비활성; 재생 중 세션이 없으면 무시",
+      "recovery": "volbtn_music_controls=0",
+      "related": [
+        "lineagefwb:volume-wake-answer-call"
+      ]
+    },
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "high",
+      "id": "lineagesdk:network-traffic-indicator",
+      "name_ko": "상태바 실시간 네트워크 속도 표시 (업/다운, 자동숨김, 단위)",
+      "name_en": "Status bar network traffic (speed) indicator",
+      "synonyms": [
+        "상태바 네트워크 속도",
+        "인터넷 속도 표시",
+        "network speed indicator",
+        "net traffic statusbar",
+        "데이터 속도 표시",
+        "network_traffic_mode"
+      ],
+      "keywords": [
+        "NetworkTraffic",
+        "TrafficStats.getTxBytes",
+        "TrafficStats.getRxBytes",
+        "LinkProperties.getInterfaceName",
+        "REFRESH_INTERVAL",
+        "NETWORK_TRAFFIC_AUTOHIDE",
+        "v4- clat"
+      ],
+      "category": "statusbar-qs",
+      "description": "SystemUI 상태바에 넣는 TextView 서브클래스. 2초마다 연결된 네트워크 인터페이스(및 464XLAT 'v4-' clat 인터페이스)의 TrafficStats 바이트를 합산해 kbps를 계산하고 모드(업/다운/둘다), 위치(시작/중앙/끝), 단위(kbit/Mbit/kB/MB/auto), 자동숨김 임계값을 LineageSettings.Secure NETWORK_TRAFFIC_*에서 읽어 표시한다.",
+      "mechanism": "ConnectivityManager.registerNetworkCallback으로 onLinkPropertiesChanged마다 Network→LinkProperties 맵 갱신(MESSAGE_TYPE_ADD/REMOVE_NETWORK). Handler의 recalculateStats(): 경과시간 확인 후 각 iface와 'v4-'+iface에 대해 TrafficStats.getTxBytes/getRxBytes(iface) 합산 → 차분/시간으로 mTxKbps/mRxKbps. displayStatsAndReschedule()이 autohide 임계값 비교, formatOutput()으로 단위 문자열 생성, REFRESH_INTERVAL(2000ms) 재예약. onDarkChanged로 아이콘 tint 반영.",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "SystemUI의 PhoneStatusBarView/CollapsedStatusBarFragment(또는 Android 14+ status_bar_contents 레이아웃) inflate 후 after-hook으로 동일 TextView 삽입; TrafficStats는 공개 API",
+          "tradeoff": "뷰 삽입 위치가 버전/OEM마다 다름"
+        },
+        {
+          "approach": "public-api",
+          "how": "앱: 알림 아이콘(동적 Icon.createWithBitmap)으로 속도 표시 (TrafficStats.getTotalRxBytes)",
+          "tradeoff": "루트 불필요, 상태바 왼쪽 알림 영역에만 표시"
+        }
+      ],
+      "code": [
+        {
+          "path": "sdk/src/java/org/lineageos/internal/statusbar/NetworkTraffic.java",
+          "lines": "41-110",
+          "symbols": [
+            "NetworkTraffic",
+            "REFRESH_INTERVAL",
+            "AUTOHIDE_THRESHOLD_KILOBYTES"
+          ],
+          "role": "상수/상태"
+        },
+        {
+          "path": "sdk/src/java/org/lineageos/internal/statusbar/NetworkTraffic.java",
+          "lines": "130-300",
+          "symbols": [
+            "recalculateStats",
+            "displayStatsAndReschedule",
+            "formatOutput"
+          ],
+          "role": "속도 계산·표시"
+        },
+        {
+          "path": "sdk/src/java/org/lineageos/internal/statusbar/NetworkTraffic.java",
+          "lines": "304-440",
+          "symbols": [
+            "manageNetworkCallbacks",
+            "onLinkPropertiesChanged",
+            "SettingsObserver"
+          ],
+          "role": "네트워크 콜백·설정"
+        }
+      ],
+      "call_flow": "ConnectivityManager.NetworkCallback.onLinkPropertiesChanged -> mTrafficHandler(ADD_NETWORK) ; PERIODIC_REFRESH -> recalculateStats -> TrafficStats.getRxBytes(iface) -> displayStatsAndReschedule -> setText",
+      "android_apis": [
+        "TrafficStats.getTxBytes(String)",
+        "TrafficStats.getRxBytes(String)",
+        "ConnectivityManager.registerNetworkCallback",
+        "LinkProperties.getInterfaceName"
+      ],
+      "permissions": [
+        "android.permission.ACCESS_NETWORK_STATE"
+      ],
+      "android_notes": "TrafficStats.getRxBytes(String iface)는 @hide/SystemApi — 일반 앱은 getTotalRxBytes/getMobileRxBytes 사용.",
+      "vendor_notes": "Lineage 상태바 레이아웃에 포함(센터 위치는 노치 기기에서 비활성).",
+      "reuse_notes": "Apache-2.0 — View 클래스 자체는 SystemUI 의존 거의 없어 Xposed 모듈에 이식하기 쉬움.",
+      "example": "handler.postDelayed(object: Runnable{ override fun run(){\n  val rx=TrafficStats.getTotalRxBytes(); val tx=TrafficStats.getTotalTxBytes()\n  val dt=now-last; text=fmt((rx-lastRx)*8/dt)  // kbps\n  if (autoHide && max < threshold) visibility=GONE\n  handler.postDelayed(this, 2000) }}, 2000)",
+      "test_method": "adb shell content insert --uri content://lineagesettings/secure --bind name:s:network_traffic_mode --bind value:i:3; 다운로드 중 상태바 확인",
+      "failure_modes": "VPN/clat 인터페이스 중복 합산; 중앙 위치는 중앙시계와 충돌",
+      "recovery": "network_traffic_mode=0",
+      "related": [
+        "lineageparts:statusbar-settings-ui"
+      ]
+    },
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "high",
+      "id": "lineagesdk:livedisplay-color-temperature",
+      "name_ko": "LiveDisplay — 일출/일몰 기반 색온도(야간모드), 아웃도어 모드, CABC/색강화",
+      "name_en": "LiveDisplay color temperature (twilight-based), outdoor mode, CABC, color enhancement",
+      "synonyms": [
+        "라이브디스플레이",
+        "야간 색온도 자동",
+        "화면 색온도 조절",
+        "블루라이트 필터 커스텀롬",
+        "livedisplay",
+        "display temperature day night",
+        "sunlight enhancement",
+        "CABC"
+      ],
+      "keywords": [
+        "LiveDisplayService",
+        "ColorTemperatureController",
+        "DisplayHardwareController",
+        "setAdditionalAdjustment",
+        "ColorUtils.temperatureToRGB",
+        "setDisplayColorCalibration",
+        "TwilightTracker",
+        "SurfaceFlinger transact 1004",
+        "DISPLAY_TEMPERATURE_NIGHT"
+      ],
+      "category": "display",
+      "description": "LiveDisplayService가 DisplayHardwareController(색 보정/CABC/색강화/자동대비/안티플리커), ColorTemperatureController(색온도), OutdoorModeController(주변광 기반 햇빛 가독성), PictureAdjustmentController(HSIC)를 피처로 묶어 관리한다. 모드(OFF/NIGHT/DAY/AUTO/OUTDOOR)와 DISPLAY_TEMPERATURE_DAY/NIGHT 설정에 따라 TwilightTracker의 일출/일몰 시각으로 0.5시간 보간하며 색온도를 바꾼다.",
+      "mechanism": "ColorTemperatureController.updateColorTemperature: 모드별 목표 K (AUTO면 getTwilightK, adj()로 sunset/sunrise 전후 30분 보간). setDisplayTemperature: HAL IColorBalance 지원 시 mapColorTemperatureToBalance→animateColorBalance, 아니면 ColorUtils.temperatureToRGB(K)→DisplayHardwareController.setAdditionalAdjustment(rgb) → updateColorAdjustment가 사용자 RGB×추가조정을 곱해 LineageHardwareManager.setDisplayColorCalibration(int[]) (vendor.lineage.livedisplay HAL, ValueAnimator 750ms) 후 screenRefresh()가 SurfaceFlinger binder transact(1004)로 리페인트. CABC/색강화/자동대비는 LineageSettings.System DISPLAY_CABC/COLOR_ENHANCE/AUTO_CONTRAST를 HAL set으로 반영.",
+      "alt_approaches": [
+        {
+          "approach": "root-shell",
+          "how": "하드웨어 HAL 없이 SurfaceFlinger 색 행렬: service call SurfaceFlinger 1015 i32 1 f r 0 0 0 0 f g 0 0 0 0 f b 0 0 0 0 f 1 (4x4 color matrix)",
+          "tradeoff": "루트만 필요, HAL 불필요. 재부팅 시 초기화, Night Light와 합성 순서 주의"
+        },
+        {
+          "approach": "public-api",
+          "how": "ColorDisplayManager(Night Light, @SystemApi) 또는 adb shell settings put secure night_display_color_temperature 3000 / night_display_auto_mode 2(일몰-일출)",
+          "tradeoff": "AOSP Night Light는 색온도만, CABC/색강화 불가"
+        },
+        {
+          "approach": "xposed",
+          "how": "system_server의 DisplayTransformManager.setColorMatrix(LEVEL_COLOR_MATRIX_NIGHT_DISPLAY,...) hook으로 커스텀 행렬 주입",
+          "tradeoff": "ROM 무관하게 색 행렬 제어 가능"
+        }
+      ],
+      "code": [
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/display/LiveDisplayService.java",
+          "lines": "134-220",
+          "symbols": [
+            "LiveDisplayService.onBootPhase",
+            "updateFeatures"
+          ],
+          "role": "피처 등록/갱신"
+        },
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/display/ColorTemperatureController.java",
+          "lines": "160-260",
+          "symbols": [
+            "ColorTemperatureController.setDisplayTemperature",
+            "updateColorTemperature",
+            "mapColorTemperatureToBalance"
+          ],
+          "role": "색온도 결정/적용"
+        },
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/display/ColorTemperatureController.java",
+          "lines": "268-330",
+          "symbols": [
+            "ColorTemperatureController.getTwilightK",
+            "adj"
+          ],
+          "role": "일몰/일출 보간"
+        },
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/display/DisplayHardwareController.java",
+          "lines": "266-430",
+          "symbols": [
+            "DisplayHardwareController.updateColorAdjustment",
+            "animateDisplayColor",
+            "screenRefresh",
+            "setAdditionalAdjustment"
+          ],
+          "role": "HAL 색보정 적용"
+        }
+      ],
+      "call_flow": "LineageSettings DISPLAY_TEMPERATURE_* change -> LiveDisplayService.updateFeatures -> ColorTemperatureController.updateColorTemperature -> setDisplayTemperature -> DisplayHardwareController.setAdditionalAdjustment -> LineageHardwareManager.setDisplayColorCalibration -> SurfaceFlinger transact(1004)",
+      "android_apis": [
+        "ServiceManager.getService(\"SurfaceFlinger\")",
+        "IBinder.transact",
+        "ValueAnimator"
+      ],
+      "permissions": [
+        "lineageos.permission.MANAGE_LIVEDISPLAY"
+      ],
+      "android_notes": "lineage-22.2. HAL은 AIDL vendor.lineage.livedisplay 우선, HIDL V2_0/V2_1 폴백.",
+      "vendor_notes": "FEATURE_DISPLAY_COLOR_CALIBRATION/COLOR_BALANCE/SUNLIGHT_ENHANCEMENT는 기기 HAL 구현 필요(퀄컴 PA/ SDM 등).",
+      "reuse_notes": "Apache-2.0 (LineageOS SPDX headers) — 재사용 가능하나 저작권 고지 유지. 프레임워크 내부 API(@hide) 의존이라 앱/모듈로 옮길 때 재작성 필요.",
+      "example": "// 루트로 색온도 근사\nval (r,g,b) = temperatureToRGB(4500)   // Lineage ColorUtils와 같은 근사식\nsu -c \"service call SurfaceFlinger 1015 i32 1 f $r f 0 f 0 f 0 f 0 f $g f 0 f 0 f 0 f 0 f $b f 0 f 0 f 0 f 0 f 1\"",
+      "test_method": "adb shell dumpsys lineagelivedisplay ; content insert lineagesettings/system display_temperature_mode=1(night)",
+      "failure_modes": "HAL 미지원 기기에선 색온도 기능 숨김; AOSP Night Light와 동시 사용 시 이중 적용",
+      "recovery": "LiveDisplay 모드 OFF: content insert --uri content://lineagesettings/system --bind name:s:display_temperature_mode --bind value:i:0",
+      "related": [
+        "lineagesdk:hardware-manager-hal",
+        "lineageparts:livedisplay-settings-ui"
+      ]
+    },
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "high",
+      "id": "lineagesdk:hardware-manager-hal",
+      "name_ko": "LineageHardwareManager — vendor.lineage.* HAL 기능 탐지/제어 (화면꺼짐 제스처, 키 비활성화/스왑, 장갑모드, 고터치폴링)",
+      "name_en": "LineageHardwareManager — vendor.lineage.* AIDL/HIDL HAL access (touchscreen gestures, key disabler/swapper, glove mode, high touch polling)",
+      "synonyms": [
+        "화면 꺼짐 제스처 HAL",
+        "TouchscreenGesture",
+        "더블탭 깨우기 하드웨어",
+        "정전식 키 비활성화",
+        "장갑 모드",
+        "터치 폴링레이트",
+        "lineage hardware manager",
+        "key disabler"
+      ],
+      "keywords": [
+        "LineageHardwareManager.isSupported",
+        "getTouchscreenGestures",
+        "setTouchscreenGestureEnabled",
+        "vendor.lineage.touch.ITouchscreenGesture",
+        "IKeyDisabler",
+        "IKeySwapper",
+        "IGloveMode",
+        "IHighTouchPollingRate",
+        "getAIDLService",
+        "getHIDLService",
+        "FEATURE_TOUCHSCREEN_GESTURES"
+      ],
+      "category": "custom-rom",
+      "description": "기기 의존 하드웨어 기능을 FEATURE_* 비트로 추상화한 SDK 매니저. 각 피처마다 AIDL(vendor.lineage.<pkg>.IX/default) → HIDL(V1_0/V2_0 getService) → 레거시 LineageHardwareService(HWC2) 순으로 서비스 존재를 확인하고 캐시한다. 화면꺼짐 제스처는 ITouchscreenGesture.getSupportedGestures/setGestureEnabled로 제스처별 on/off.",
+      "mechanism": "isSupported(feature) = isSupportedAIDL || isSupportedHIDL || isSupportedHWC2. getAIDLService: ServiceManager.waitForDeclaredService(I*.DESCRIPTOR+\"/default\") 스위치(266-320행). getHIDLService: vendor.lineage.*.V*_*.I*.getService(true). getTouchscreenGestures(): AIDLHelper.fromAIDLGestures / HIDLHelper.fromHIDLGestures로 TouchscreenGesture(id,name,keycode) 배열 변환. setTouchscreenGestureEnabled(gesture,state)로 HAL 호출 — HAL 구현은 보통 sysfs(/proc/touchpanel/*, /sys/.../gesture) 쓰기.",
+      "alt_approaches": [
+        {
+          "approach": "root-sysfs",
+          "how": "HAL이 하는 일을 직접: 기기별 노드에 echo 1 > /proc/touchpanel/double_tap_enable 등, 키 비활성화는 /proc/touchpanel/capacitive_keys_disable",
+          "tradeoff": "노드 경로가 기기/커널마다 다름(기기 트리 HAL 소스 참고)"
+        },
+        {
+          "approach": "xposed",
+          "how": "HAL 자체는 Xposed 대상 아님. 이벤트 처리만 PWM hook으로 대체",
+          "tradeoff": "-"
+        }
+      ],
+      "code": [
+        {
+          "path": "sdk/src/java/lineageos/hardware/LineageHardwareManager.java",
+          "lines": "45-160",
+          "symbols": [
+            "FEATURE_TOUCHSCREEN_GESTURES",
+            "FEATURE_KEY_DISABLE",
+            "FEATURE_KEY_SWAP"
+          ],
+          "role": "피처 비트"
+        },
+        {
+          "path": "sdk/src/java/lineageos/hardware/LineageHardwareManager.java",
+          "lines": "239-380",
+          "symbols": [
+            "LineageHardwareManager.isSupported",
+            "getAIDLService",
+            "getHIDLService"
+          ],
+          "role": "HAL 탐지"
+        },
+        {
+          "path": "sdk/src/java/lineageos/hardware/LineageHardwareManager.java",
+          "lines": "1082-1125",
+          "symbols": [
+            "LineageHardwareManager.getTouchscreenGestures",
+            "LineageHardwareManager.setTouchscreenGestureEnabled"
+          ],
+          "role": "제스처 HAL 호출"
+        },
+        {
+          "path": "sdk/src/java/lineageos/hardware/TouchscreenGesture.java",
+          "lines": "1-67",
+          "symbols": [
+            "TouchscreenGesture"
+          ],
+          "role": "제스처 모델(id,name,keycode)"
+        }
+      ],
+      "call_flow": "LineageParts TouchscreenGestureSettings -> LineageHardwareManager.setTouchscreenGestureEnabled -> vendor.lineage.touch.ITouchscreenGesture.setGestureEnabled (HAL, sysfs) ; 커널 제스처 → scanCode KeyEvent → DeviceKeyHandler",
+      "android_apis": [
+        "ServiceManager.waitForDeclaredService",
+        "IHwBinder getService"
+      ],
+      "permissions": [
+        "lineageos.permission.HARDWARE_ABSTRACTION_ACCESS"
+      ],
+      "android_notes": "AIDL HAL 우선(Android 12+ 기기 트리), HIDL은 레거시.",
+      "vendor_notes": "HAL 구현은 각 기기 트리(device/<oem>/...) — 이 저장소에는 없음.",
+      "reuse_notes": "Apache-2.0 (LineageOS SPDX headers) — 재사용 가능하나 저작권 고지 유지. 프레임워크 내부 API(@hide) 의존이라 앱/모듈로 옮길 때 재작성 필요.",
+      "example": "val hw = LineageHardwareManager.getInstance(ctx)\nif (hw.isSupported(FEATURE_TOUCHSCREEN_GESTURES))\n  hw.touchscreenGestures?.forEach { hw.setTouchscreenGestureEnabled(it, true) }",
+      "test_method": "adb shell service list | grep vendor.lineage ; adb shell dumpsys lineagehardware",
+      "failure_modes": "HAL 미선언 시 waitForDeclaredService null → 기능 숨김",
+      "recovery": "LineageParts에서 제스처 끄기 또는 SharedPreferences 초기화(pm clear org.lineageos.lineageparts 후 재부팅)",
+      "related": [
+        "lineageparts:touchscreen-gesture-keyhandler",
+        "lineagefwb:device-key-handler-plugin",
+        "lineagesdk:livedisplay-color-temperature"
+      ]
+    },
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "medium",
+      "id": "lineagesdk:system-profiles",
+      "name_ko": "시스템 프로필 — Wi‑Fi/블루투스 연결 트리거로 벨소리·연결·잠금·밝기 일괄 전환",
+      "name_en": "System Profiles with Wi-Fi/Bluetooth triggers",
+      "synonyms": [
+        "프로필 자동 전환",
+        "와이파이 연결 시 무음",
+        "블루투스 연결 프로필",
+        "system profiles",
+        "장소별 설정 자동화",
+        "per profile settings"
+      ],
+      "keywords": [
+        "ProfileManagerService",
+        "ProfileTriggerHelper.checkTriggers",
+        "maybeApplyActiveProfile",
+        "setActiveProfileInternal",
+        "profiles.xml",
+        "SYSTEM_PROFILES_ENABLED",
+        "Profile.TriggerType.WIFI",
+        "doSelect"
+      ],
+      "category": "automation",
+      "description": "LineageOS(CM 시절부터)의 프로필 기능. /data/system/profiles.xml에 저장된 Profile(벨소리 모드·스트림 볼륨·연결 on/off·화면잠금 모드·밝기·알림 그룹)을 활성화하고, Wi‑Fi SSID 또는 블루투스 기기 연결/해제 트리거로 자동 전환한다.",
+      "mechanism": "ProfileManagerService(시스템 서비스)가 profiles.xml을 로드/저장, IProfileManager 바인더(setActiveProfile, addProfile...) 제공. SYSTEM_PROFILES_ENABLED ContentObserver로 on/off. ProfileTriggerHelper(BroadcastReceiver)가 WifiManager.NETWORK_STATE_CHANGED_ACTION / BluetoothDevice ACL_CONNECTED 등을 받아 checkTriggers(type,id,state): 각 Profile의 트리거 상태와 비교해 해당 프로필로 setActiveProfileInternal. 활성화 시 Profile.doSelect(context, keyguardService)가 AudioManager/ConnectionSettings/LockSettings 등을 적용.",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "앱: ConnectivityManager.NetworkCallback + BluetoothDevice ACL 브로드캐스트로 트리거, AudioManager.setRingerMode/NotificationManager DND(ACCESS_NOTIFICATION_POLICY)로 적용",
+          "tradeoff": "Wi‑Fi/모바일데이터 토글 등은 Android 10+에서 일반 앱 불가 → Shizuku/root (svc wifi enable)"
+        },
+        {
+          "approach": "shizuku",
+          "how": "svc wifi/data, cmd bluetooth_manager enable 등 셸 명령으로 연결 설정 적용",
+          "tradeoff": "Shizuku 서비스 필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/ProfileManagerService.java",
+          "lines": "62-210",
+          "symbols": [
+            "ProfileManagerService",
+            "PROFILE_FILE",
+            "maybeApplyActiveProfile"
+          ],
+          "role": "서비스/활성 프로필 적용"
+        },
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/ProfileManagerService.java",
+          "lines": "318-470",
+          "symbols": [
+            "setActiveProfileByName",
+            "setActiveProfile",
+            "addProfile"
+          ],
+          "role": "바인더 API"
+        },
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/ProfileManagerService.java",
+          "lines": "735-813",
+          "symbols": [
+            "ProfileManagerService.setActiveProfileInternal"
+          ],
+          "role": "전환/브로드캐스트"
+        },
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/ProfileTriggerHelper.java",
+          "lines": "32-189",
+          "symbols": [
+            "ProfileTriggerHelper.onReceive",
+            "ProfileTriggerHelper.checkTriggers"
+          ],
+          "role": "Wi‑Fi/BT 트리거"
+        }
+      ],
+      "call_flow": "Wi-Fi connect broadcast -> ProfileTriggerHelper.onReceive -> checkTriggers -> ProfileManagerService.setActiveProfileInternal -> Profile.doSelect -> AudioManager/ConnectionSettings",
+      "android_apis": [
+        "WifiManager.getConnectionInfo",
+        "BluetoothAdapter.getBondedDevices",
+        "AudioManager.setRingerModeInternal"
+      ],
+      "permissions": [
+        "lineageos.permission.MODIFY_PROFILES"
+      ],
+      "android_notes": "Profile/ProfileManager SDK 클래스(sdk/src/java/lineageos/app)는 이 sparse 클론에 미포함.",
+      "vendor_notes": "-",
+      "reuse_notes": "Apache-2.0 (LineageOS SPDX headers) — 재사용 가능하나 저작권 고지 유지. 프레임워크 내부 API(@hide) 의존이라 앱/모듈로 옮길 때 재작성 필요.",
+      "example": "receiver(NETWORK_STATE_CHANGED) { ssid = wifi.connectionInfo.ssid.trim('\"')\n  rules.filter{ it.ssid==ssid && it.onConnect }.forEach { apply(it.profile) } }\napply = audio.ringerMode=..., nm.setInterruptionFilter(...), su('svc data disable')",
+      "test_method": "adb shell dumpsys profile ; Wi‑Fi 트리거 SSID 연결 후 벨소리 모드 확인",
+      "failure_modes": "Android 10+ 위치권한 없으면 SSID가 <unknown ssid> → 트리거 실패(시스템 서비스는 예외)",
+      "recovery": "content insert lineagesettings/system system_profiles_enabled=0 ; /data/system/profiles.xml 삭제(root) 후 재부팅",
+      "related": [
+        "lineageparts:button-settings-ui"
+      ]
+    },
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "copy",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "high",
+      "id": "lineagesdk:trust-interface",
+      "name_ko": "Trust 인터페이스 — SELinux/보안패치/암호화/빌드 서명키 상태 점검 및 경고 알림",
+      "name_en": "Trust interface — SELinux, security patch age, encryption, build keys checks",
+      "synonyms": [
+        "보안 상태 점검",
+        "SELinux 상태 확인",
+        "보안 패치 오래됨 경고",
+        "test-keys 감지",
+        "trust interface",
+        "루팅 탐지 유사",
+        "encryption status"
+      ],
+      "keywords": [
+        "TrustInterfaceService",
+        "getSELinuxStatus",
+        "getSecurityPatchStatus",
+        "getEncryptionStatus",
+        "getKeysStatus",
+        "ro.build.tags",
+        "ro.build.version.security_patch",
+        "ro.lineage.build.vendor_security_patch",
+        "canUsbDataSignalingBeDisabled",
+        "TRUST_WARNINGS"
+      ],
+      "category": "privacy-security",
+      "description": "부팅 완료 시 SELinux enforcing 여부, 플랫폼/벤더 보안패치 경과 월수(<6 GOOD, <12 POOR, 그 외/미래날짜 BAD), 저장소 암호화, ro.build.tags의 test-keys 여부를 평가해 TRUST_WARNINGS 비트마스크가 허용한 항목에 알림을 띄운다. USB 데이터 차단(TRUST_RESTRICT_USB)은 DevicePolicyManager.canUsbDataSignalingBeDisabled로 지원 여부 판단.",
+      "mechanism": "onBootPhase(BOOT_COMPLETED)→runTestInternal. getSELinuxStatus: android.os.SELinux.isSELinuxEnforced(). getSecurityPatchStatus(prop): SystemProperties.get → SimpleDateFormat(yyyy-MM-dd) → 오늘과 월 차이, 벤더 prop이 비면 ro.lineage.build.vendor_security_patch 폴백. getEncryptionStatus: DevicePolicyManager.getStorageEncryptionStatus() (ACTIVE/PER_USER=GOOD, DEFAULT_KEY=POOR). getKeysStatus: ro.build.tags에 test-keys 포함 시 BAD. ITrustInterface 바인더로 getLevelForFeature 공개(TRUST_INTERFACE_PERMISSION 강제).",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "앱: Build.VERSION.SECURITY_PATCH, Build.TAGS, DevicePolicyManager.getStorageEncryptionStatus(), SELinux는 /sys/fs/selinux/enforce 읽기(최근 버전은 접근 차단) → getenforce",
+          "tradeoff": "대부분 공개 API로 재현 가능, SELinux만 제한"
+        },
+        {
+          "approach": "root-shell",
+          "how": "su -c getenforce",
+          "tradeoff": "루트 필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/TrustInterfaceService.java",
+          "lines": "37-100",
+          "symbols": [
+            "TrustInterfaceService.onBootPhase",
+            "PLATFORM_SECURITY_PATCHES"
+          ],
+          "role": "서비스/부팅 시 점검"
+        },
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/TrustInterfaceService.java",
+          "lines": "148-152",
+          "symbols": [
+            "hasUsbRestrictorInternal",
+            "canUsbDataSignalingBeDisabled"
+          ],
+          "role": "USB 차단 지원 확인"
+        },
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/TrustInterfaceService.java",
+          "lines": "180-335",
+          "symbols": [
+            "getLevelForFeatureInternal",
+            "runTestInternal",
+            "getSELinuxStatus",
+            "getSecurityPatchStatus",
+            "getEncryptionStatus",
+            "getKeysStatus"
+          ],
+          "role": "점검 로직"
+        }
+      ],
+      "call_flow": "SystemServer BOOT_COMPLETED -> TrustInterfaceService.onBootPhase -> runTestInternal -> getSELinuxStatus/getKeysStatus -> postNotificationForFeatureInternal",
+      "android_apis": [
+        "SELinux.isSELinuxEnforced",
+        "SystemProperties.get",
+        "DevicePolicyManager.canUsbDataSignalingBeDisabled"
+      ],
+      "permissions": [
+        "lineageos.permission.TRUST_INTERFACE"
+      ],
+      "android_notes": "USB 데이터 차단은 Android 12+ USB HAL 1.3 필요.",
+      "vendor_notes": "-",
+      "reuse_notes": "Apache-2.0 — 판정 로직이 작고 공개 API 위주라 앱에 그대로 이식 가능(고지 유지).",
+      "example": "val patch = LocalDate.parse(Build.VERSION.SECURITY_PATCH)\nval months = ChronoUnit.MONTHS.between(patch.withDayOfMonth(1), LocalDate.now().withDayOfMonth(1))\nlevel = when { months<0 -> BAD; months<6 -> GOOD; months<12 -> POOR; else -> BAD }\nif (Build.TAGS.contains(\"test-keys\")) warn()",
+      "test_method": "adb shell getprop ro.build.version.security_patch ; adb shell dumpsys lineagetrust (있을 경우)",
+      "failure_modes": "보안패치 prop 파싱 실패 시 ERROR_UNDEFINED",
+      "recovery": "경고 끄기: content insert lineagesettings/secure trust_warnings=0",
+      "related": [
+        "lineageparts:button-settings-ui"
+      ]
+    },
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "medium",
+      "id": "lineagesdk:charging-control",
+      "name_ko": "충전 제어 — 충전 한도(%) / 목표 시각까지 완충 지연 (vendor.lineage.health HAL)",
+      "name_en": "Charging control — charge limit / deadline-based adaptive charging (vendor.lineage.health)",
+      "synonyms": [
+        "배터리 충전 제한",
+        "80% 충전 제한",
+        "충전 한도",
+        "adaptive charging",
+        "charge limit",
+        "충전 일시정지",
+        "배터리 보호 커스텀롬"
+      ],
+      "keywords": [
+        "ChargingControlController",
+        "IChargingControl",
+        "setChargingEnabled",
+        "setChargingDeadline",
+        "Limit",
+        "Toggle",
+        "Deadline",
+        "CHARGING_CONTROL_LIMIT",
+        "CHARGING_CONTROL_MODE",
+        "MODE_AUTO",
+        "MODE_MANUAL",
+        "MODE_LIMIT"
+      ],
+      "category": "battery-charging",
+      "description": "HealthInterfaceService 하위 피처. 모드 AUTO(알람 기반 목표시각)/MANUAL(지정 시작~목표 시각)/LIMIT(고정 %)에 따라 provider(Toggle: 충전 on/off 토글, Deadline: HAL에 완충 데드라인 전달, Limit: HAL에 상한 % 전달) 중 HAL이 지원하는 것을 골라 충전을 제어하고 알림으로 상태를 표시한다.",
+      "mechanism": "IChargingControl.Stub.asInterface(ServiceManager.waitForDeclaredService(DESCRIPTOR+\"/default\")). getSupportedMode() 비트로 provider 선택. LineageHealthBatteryBroadcastReceiver(ACTION_BATTERY_CHANGED)가 mBatteryPct 갱신 → updateChargeControl(): LIMIT면 mCurrentProvider.update(pct, limit) → Toggle.onBatteryChanged는 pct>=limit이면 setChargingEnabled(false), limit-margin 아래로 내려가면 true; Limit provider는 HAL setChargingLimit(target). 설정 키 LineageSettings.System.CHARGING_CONTROL_ENABLED/MODE/LIMIT/START_TIME/TARGET_TIME.",
+      "alt_approaches": [
+        {
+          "approach": "root-sysfs",
+          "how": "HAL 대신 커널 노드 직접: /sys/class/power_supply/battery/charging_enabled, input_suspend, charge_control_limit, battery_charging_enabled 등에 0/1 쓰기 (VR-25/acc, BatteryChargeLimit 방식)",
+          "tradeoff": "기기별 노드 상이, 루트 필요"
+        },
+        {
+          "approach": "public-api",
+          "how": "일반 앱은 충전 제어 불가(알림만)",
+          "tradeoff": "-"
+        }
+      ],
+      "code": [
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/health/ChargingControlController.java",
+          "lines": "42-230",
+          "symbols": [
+            "ChargingControlController",
+            "IChargingControl",
+            "setMode",
+            "getLimit"
+          ],
+          "role": "HAL 바인딩/설정"
+        },
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/health/ChargingControlController.java",
+          "lines": "405-470",
+          "symbols": [
+            "updateChargeControl"
+          ],
+          "role": "provider 갱신"
+        },
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/health/ccprovider/Toggle.java",
+          "lines": "96-230",
+          "symbols": [
+            "Toggle.onBatteryChanged",
+            "setChargingEnabled"
+          ],
+          "role": "충전 on/off 토글 provider"
+        },
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/health/ccprovider/Limit.java",
+          "lines": "40-98",
+          "symbols": [
+            "Limit.onBatteryChanged",
+            "setChargingLimit"
+          ],
+          "role": "상한 % provider"
+        }
+      ],
+      "call_flow": "ACTION_BATTERY_CHANGED -> LineageHealthBatteryBroadcastReceiver -> updateChargeControl -> Toggle/Limit/Deadline.update -> IChargingControl.setChargingEnabled/setChargingLimit (HAL -> sysfs)",
+      "android_apis": [
+        "ServiceManager.waitForDeclaredService",
+        "Intent.ACTION_BATTERY_CHANGED",
+        "AlarmManager.getNextAlarmClock"
+      ],
+      "permissions": [
+        "lineageos.permission.HEALTH_INTERFACE"
+      ],
+      "android_notes": "lineage-21+ AIDL vendor.lineage.health.",
+      "vendor_notes": "HAL 구현이 기기 트리에 있어야 메뉴 노출.",
+      "reuse_notes": "Apache-2.0 (LineageOS SPDX headers) — 재사용 가능하나 저작권 고지 유지. 프레임워크 내부 API(@hide) 의존이라 앱/모듈로 옮길 때 재작성 필요.",
+      "example": "onBatteryChanged(pct) {\n  if (pct >= limit && charging) su(\"echo 0 > /sys/class/power_supply/battery/charging_enabled\")\n  else if (pct <= limit - margin && !charging) su(\"echo 1 > ...\")\n}",
+      "test_method": "adb shell content insert --uri content://lineagesettings/system --bind name:s:charging_control_mode --bind value:i:3; charging_control_charging_limit=80; adb shell dumpsys lineagehealth",
+      "failure_modes": "Toggle 방식은 충전 중지 시 USB 전원으로도 기기 구동 안 하는 커널 있음; 재부팅 시 HAL 상태 초기화",
+      "recovery": "content insert lineagesettings/system charging_control_enabled=0 (onReset에서 충전 재개/100%)",
+      "related": [
+        "lineageparts:button-settings-ui"
+      ]
+    },
+    {
+      "vendors": [
+        "lineageos"
+      ],
+      "root_requirement": "rom",
+      "approach": "framework-patch",
+      "reuse": "adapt",
+      "license_note": "Apache-2.0",
+      "android_min": 35,
+      "android_max": 35,
+      "confidence": "medium",
+      "id": "lineagesdk:power-menu-actions",
+      "name_ko": "전원 메뉴 항목 커스터마이즈 (재시작 리커버리/부트로더, 스크린샷, 비행기모드 등)",
+      "name_en": "Customizable power menu (global actions) incl. advanced reboot",
+      "synonyms": [
+        "전원 메뉴 커스텀",
+        "고급 재부팅",
+        "리커버리로 재부팅 메뉴",
+        "power menu screenshot",
+        "global actions customize",
+        "power_menu_actions"
+      ],
+      "keywords": [
+        "LineageGlobalActionsService",
+        "POWER_MENU_ACTIONS",
+        "PowerMenuConstants",
+        "GLOBAL_ACTION_KEY_RESTART_RECOVERY",
+        "config_globalActionsList",
+        "updateUserConfig"
+      ],
+      "category": "systemui",
+      "description": "LineageSettings.Secure.POWER_MENU_ACTIONS에 '|'로 구분된 액션 키 목록(power, restart, screenshot, airplane, users, lockdown, bugreport, emergency, devicecontrols, restart_recovery/bootloader/fastboot 등)을 저장하고, SystemUI GlobalActionsDialog가 이 목록으로 메뉴를 구성한다. 미설정 시 config_globalActionsList 기본값.",
+      "mechanism": "LineageGlobalActionsService.getUserConfig(): getStringForUser(POWER_MENU_ACTIONS) → split(\"\\\\|\") 또는 리소스 기본값. updateUserConfigInternal(enabled, action) → saveUserConfig()가 PowerMenuConstants.getAllActions() 순서대로 정렬해 putStringForUser. ILineageGlobalActions 바인더(getUserActionsArray, userConfigContains)로 SystemUI/LineageParts가 조회.",
+      "alt_approaches": [
+        {
+          "approach": "xposed",
+          "how": "SystemUI GlobalActionsDialogLite.createActionItems after-hook으로 mItems에 커스텀 Action 추가/제거; 재부팅 모드는 PowerManager.reboot(\"recovery\")",
+          "tradeoff": "REBOOT 권한은 SystemUI 프로세스에 있음; 클래스명 버전별 변경(GlobalActionsDialog → GlobalActionsDialogLite)"
+        },
+        {
+          "approach": "adb",
+          "how": "adb shell settings put global ... 로는 불가(AOSP는 리소스 config_globalActionsList 고정) → overlay-rro로 config_globalActionsList 변경",
+          "tradeoff": "RRO는 Magisk 모듈로 가능"
+        }
+      ],
+      "code": [
+        {
+          "path": "lineage/lib/main/java/org/lineageos/platform/internal/LineageGlobalActionsService.java",
+          "lines": "35-165",
+          "symbols": [
+            "LineageGlobalActionsService.getUserConfig",
+            "updateUserConfigInternal",
+            "saveUserConfig"
+          ],
+          "role": "설정 저장/조회"
+        },
+        {
+          "path": "sdk/src/java/org/lineageos/internal/util/PowerMenuConstants.java",
+          "lines": "1-56",
+          "symbols": [
+            "GLOBAL_ACTION_KEY_RESTART_RECOVERY",
+            "getAllActions"
+          ],
+          "role": "액션 키 상수"
+        }
+      ],
+      "call_flow": "LineageParts PowerMenuActions -> ILineageGlobalActions.updateUserConfig -> saveUserConfig -> LineageSettings.Secure.POWER_MENU_ACTIONS -> SystemUI GlobalActions reads list",
+      "android_apis": [
+        "PowerManager.reboot"
+      ],
+      "permissions": [],
+      "android_notes": "Android 15.",
+      "vendor_notes": "-",
+      "reuse_notes": "Apache-2.0 (LineageOS SPDX headers) — 재사용 가능하나 저작권 고지 유지. 프레임워크 내부 API(@hide) 의존이라 앱/모듈로 옮길 때 재작성 필요.",
+      "example": "adb shell content insert --uri content://lineagesettings/secure --bind name:s:power_menu_actions --bind value:s:'power|restart|screenshot|airplane'",
+      "test_method": "전원키 길게 → 메뉴 항목 확인",
+      "failure_modes": "잘못된 키는 무시; 재부팅 서브메뉴는 고급 재부팅(개발자옵션) 필요",
+      "recovery": "adb shell content delete --uri content://lineagesettings/secure --where \"name='power_menu_actions'\"",
+      "related": [
+        "lineagesdk:settings-keys-catalog"
+      ]
+    }
+  ]
+}

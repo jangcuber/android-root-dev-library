@@ -1,0 +1,63 @@
+{
+  "slug": "lllucccian/Deekseep",
+  "url": "https://github.com/lllucccian/Deekseep",
+  "description": "Deekseep LSPosed: multi-API Xposed module for DeepSeek Android; Mainland 2.2.2/2.3.0 and Google Play 2.2.2.",
+  "language": "Java",
+  "license": "GPL-3.0",
+  "license_class": "copyleft",
+  "stars": 483,
+  "forks": 49,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-11-05T08:39:30Z",
+  "latest_release": "v1.7.5.1",
+  "latest_release_at": "2026-09-21T03:30:48Z",
+  "topics": [
+    "android",
+    "deepseek",
+    "libxposed",
+    "lsposed",
+    "termux",
+    "xposed"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "xposed-framework",
+    "terminal-shell",
+    "vendor-pixel-aosp"
+  ],
+  "score": 14.97,
+  "tier": "curated",
+  "via": [
+    "awesome:docs/apps-and-modules/app-modifications.md",
+    "search:topic:libxposed",
+    "search:topic:lsposed",
+    "search:topic:xposed",
+    "xposed-modules-repo"
+  ],
+  "xposed_package": null,
+  "fdroid_id": null,
+  "default_branch": "main",
+  "remote_head": "552df2eaeffaaa4dbf43705a2c74d1e117cbe18a",
+  "analyzed_commit": null,
+  "security_risk": null,
+  "key_paths": null,
+  "reuse_value": null,
+  "permissions": null,
+  "analysis_status": null,
+  "notes": null,
+  "features_summary": null,
+  "buildability": null,
+  "root_requirement": null,
+  "dependencies": null,
+  "android_versions": null,
+  "code_quality": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "refreshed_at": "2026-12-18T01:57:53Z",
+  "alias": null,
+  "aliases": [
+    "haoyangtu09-art/Deekseep"
+  ]
+}

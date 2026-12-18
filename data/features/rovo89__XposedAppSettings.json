@@ -1,0 +1,706 @@
+{
+ "project": "rovo89/XposedAppSettings",
+ "commit": "09ab9ee3b47260d071873d9b3b0f0304dd3c8fd4",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:input-domain",
+ "project_summary": {
+  "features_summary": "레거시 Xposed 앱별 설정 모듈: DPI/글꼴/화면크기/로케일/전체화면/화면켜짐/방향/권한회수/알림/음소거/상주 / Legacy per-app settings Xposed module (KitKat era)",
+  "android_versions": {
+   "min_api": 15,
+   "target_api": 19,
+   "notes": "Ant 프로젝트(target=android-19). 훅 지점 대부분 Android 4.x 전용; Lollipop 이후 실질 동작 안함. 설정은 MODE_WORLD_READABLE SharedPreferences + XSharedPreferences(Android 7+ 에서 불가, LSPosed new-XSharedPreferences 필요)"
+  },
+  "devices_roms": "AOSP 계열 4.x; OEM 롬은 클래스 경로 다를 수 있음",
+  "root_requirement": "xposed",
+  "permissions": [
+   "de.robv.android.xposed.mods.appsettings.BROADCAST_PERMISSION (custom, dangerous)"
+  ],
+  "dependencies": [
+   "XposedBridge API (legacy, lib/)"
+  ],
+  "buildability": "Eclipse/Ant 레거시; gradle 미포함. not built here (unverified)",
+  "code_quality": 3,
+  "security_risk": "world-readable prefs, 보호레벨 dangerous 커스텀 권한으로 system_server 리시버 보호(다른 앱이 권한 요청 가능), 잠금화면 우회 플래그 옵션",
+  "reuse_value": 3,
+  "alternatives": [
+   "M66B/XPrivacyLua",
+   "LSPosed/LSPosed",
+   "GravityBox/GravityBox"
+  ],
+  "key_paths": {
+   "xposed entry": "src/de/robv/android/xposed/mods/appsettings/XposedMod.java",
+   "window/activity hooks": "src/de/robv/android/xposed/mods/appsettings/hooks/Activities.java",
+   "permission hooks": "src/de/robv/android/xposed/mods/appsettings/hooks/PackagePermissions.java",
+   "settings UI": "src/de/robv/android/xposed/mods/appsettings/settings/ApplicationSettings.java"
+  }
+ },
+ "features": [
+  {
+   "id": "appsettings:per-app-dpi-fontscale",
+   "name_ko": "앱별 DPI(밀도)·글꼴 크기·화면 크기(swdp) 강제",
+   "name_en": "Per-app DPI, font scale and smallest-width override",
+   "synonyms": [
+    "앱별 해상도 변경",
+    "앱별 DPI",
+    "per-app density",
+    "앱마다 글자 크기",
+    "태블릿 UI 강제",
+    "smallestScreenWidthDp"
+   ],
+   "keywords": [
+    "Resources.updateConfiguration",
+    "Display.updateDisplayInfoLocked",
+    "logicalDensityDpi",
+    "fontScale",
+    "smallestScreenWidthDp",
+    "SCREENLAYOUT_SIZE_XLARGE"
+   ],
+   "category": "display",
+   "description": "Zygote 에서 Resources.updateConfiguration 을 before 훅해 현재 프로세스(호스트 패키지) 설정값으로 Configuration(densityDpi, fontScale, smallestScreenWidthDp/screenWidthDp/screenHeightDp, XLARGE)과 DisplayMetrics(density) 사본을 바꿔치기한다. 렌더링 쪽 밀도는 Display.updateDisplayInfoLocked(API 17+) after 훅에서 mDisplayInfo.logicalDensityDpi 를 덮는다. SystemUI DPI 변경 시 status/navbar dimen 을 XResources.setSystemWideReplacement 로 스케일.",
+   "mechanism": "XposedMod.initZygote: findAndHookMethod(Display, 'updateDisplayInfoLocked') / API<17 은 Display.init; findAndHookMethod(Resources, 'updateConfiguration', Configuration, DisplayMetrics, CompatibilityInfo). 설정은 XSharedPreferences(<pkg>/dpi, /font-scale, /screen, /tablet). adjustSystemDimensions 는 SystemUI 전용.",
+   "alt_approaches": [
+    {
+     "approach": "adb",
+     "how": "wm density 는 전역만; Android 12+ 'cmd game' / 앱별 언어만 공식",
+     "tradeoff": "앱별 DPI 공식 API 없음"
+    },
+    {
+     "approach": "xposed",
+     "how": "최신 Android: ResourcesManager/ActivityThread.handleBindApplication 에서 Configuration override, 또는 Context.createConfigurationContext 주입 (LSPosed 앱 스코프)",
+     "tradeoff": "버전별 훅 지점 재조사 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/XposedMod.java",
+     "lines": "56-106",
+     "symbols": [
+      "XposedMod.initZygote",
+      "updateDisplayInfoLocked",
+      "logicalDensityDpi"
+     ],
+     "role": "display density hook"
+    },
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/XposedMod.java",
+     "lines": "108-225",
+     "symbols": [
+      "updateConfiguration",
+      "getPackageNameDuringConstruction",
+      "smallestScreenWidthDp"
+     ],
+     "role": "resource configuration hook"
+    },
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/XposedMod.java",
+     "lines": "311-338",
+     "symbols": [
+      "XposedMod.adjustSystemDimensions",
+      "setSystemWideReplacement"
+     ],
+     "role": "SystemUI bar dimens"
+    },
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/Common.java",
+     "lines": "1-120",
+     "symbols": [
+      "PREF_DPI",
+      "PREF_FONT_SCALE",
+      "swdp"
+     ],
+     "role": "pref keys / presets"
+    }
+   ],
+   "call_flow": "Zygote fork -> app Resources.updateConfiguration (before hook) -> replace Configuration/DisplayMetrics; Display.updateDisplayInfoLocked (after) -> logicalDensityDpi",
+   "android_apis": [
+    "Resources.updateConfiguration",
+    "Display.updateDisplayInfoLocked (hidden)",
+    "XResources.setSystemWideReplacement"
+   ],
+   "permissions": [],
+   "android_notes": "원 코드는 Android 4.0~4.4(API 15~19) 대상, 마지막 targetSdk 19. Lollipop 이후 대부분 훅 시그니처 불일치. updateConfiguration 의 CompatibilityInfo 오버로드는 이후 버전에서 변경; Android 7+ 는 ResourcesImpl 로 분리.",
+   "example": "findAndHookMethod(Resources::class.java, \"updateConfiguration\", Configuration::class.java, DisplayMetrics::class.java, \"android.content.res.CompatibilityInfo\", object: XC_MethodHook(){\n override fun beforeHookedMethod(p: MethodHookParam){ val dpi = prefs.getInt(pkg+\"/dpi\",0); if(dpi>0){ val c=Configuration(p.args[0] as Configuration); c.densityDpi=dpi; p.args[0]=c } } })",
+   "test_method": "adb shell dumpsys activity <pkg> | grep -i density (대상 앱 실행 후); adb shell wm density (전역 비교)",
+   "failure_modes": "위젯 호스트(런처)에서 리소스가 섞임(PREF_RES_ON_WIDGETS 옵션); 레이아웃 깨짐",
+   "related": [
+    "appsettings:per-app-locale"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 — 복사 가능하나 API 15~19 시대 훅 지점(PhoneWindow 내부 클래스, ActivityStack, grantPermissionsLPw 등)은 최신 Android 에서 사라짐. 개념만 재사용하고 훅 지점은 현행 AOSP 로 다시 찾을 것",
+   "license_note": "Apache-2.0",
+   "approach": "xposed",
+   "root_requirement": "xposed",
+   "android_min": 15,
+   "android_max": 19,
+   "recovery": "LSPosed 에서 모듈 비활성화/스코프 제거 후 재부팅; 앱 설정에서 해당 패키지 'active' 해제",
+   "vendor_notes": ""
+  },
+  {
+   "id": "appsettings:per-app-locale",
+   "name_ko": "앱별 언어(로케일) 강제",
+   "name_en": "Per-app locale override",
+   "synonyms": [
+    "앱별 언어 설정",
+    "per app language",
+    "특정 앱만 영어",
+    "Locale.setDefault 훅"
+   ],
+   "keywords": [
+    "getPackageSpecificLocale",
+    "setConfigurationLocale",
+    "Locale.setDefault",
+    "setLayoutDirection"
+   ],
+   "category": "app-management",
+   "description": "리소스를 로드하는 패키지 기준으로 updateConfiguration 훅에서 Configuration.locale 과 layoutDirection 을 바꾸고, handleLoadPackage 에서 Locale.setDefault 로 프로세스 기본 로케일도 바꾼다. setLocale() 대신 필드 대입으로 userSetLocale 플래그를 건드리지 않는다.",
+   "mechanism": "XposedMod.getPackageSpecificLocale(prefs '<pkg>/locale' = lang_REGION_variant) -> setConfigurationLocale; handleLoadPackage 에서 Locale.setDefault.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "Android 13+ LocaleManager.setApplicationLocales / 설정 > 앱 언어",
+     "tradeoff": "루트 불필요, 앱이 locales_config 를 선언해야 UI 에 노출(adb 'cmd locale set-app-locales' 로 강제 가능)"
+    }
+   ],
+   "code": [
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/XposedMod.java",
+     "lines": "202-217",
+     "symbols": [
+      "getPackageSpecificLocale"
+     ],
+     "role": "resource locale"
+    },
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/XposedMod.java",
+     "lines": "301-308",
+     "symbols": [
+      "XposedMod.setConfigurationLocale"
+     ],
+     "role": "set locale + RTL"
+    },
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/XposedMod.java",
+     "lines": "340-349",
+     "symbols": [
+      "XposedMod.handleLoadPackage",
+      "setDefault"
+     ],
+     "role": "process default locale"
+    },
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/XposedMod.java",
+     "lines": "407-418",
+     "symbols": [
+      "XposedMod.getPackageSpecificLocale"
+     ],
+     "role": "pref parsing"
+    }
+   ],
+   "call_flow": "handleLoadPackage -> Locale.setDefault; Resources.updateConfiguration hook -> setConfigurationLocale",
+   "android_apis": [
+    "Configuration.locale",
+    "Configuration.setLayoutDirection",
+    "Locale.setDefault"
+   ],
+   "permissions": [],
+   "android_notes": "원 코드는 Android 4.0~4.4(API 15~19) 대상, 마지막 targetSdk 19. Lollipop 이후 대부분 훅 시그니처 불일치. Android 13+ 는 공식 per-app language API 사용 권장.",
+   "example": "adb shell cmd locale set-app-locales com.example.app --locales en-US   # Android 13+ 공식 대체",
+   "test_method": "adb shell cmd locale get-app-locales <pkg> (13+); 앱 실행 후 UI 언어 확인",
+   "failure_modes": "LocaleList(API 24+) 무시로 최신 앱에서 효과 없음",
+   "related": [
+    "appsettings:per-app-dpi-fontscale"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 — 복사 가능하나 API 15~19 시대 훅 지점(PhoneWindow 내부 클래스, ActivityStack, grantPermissionsLPw 등)은 최신 Android 에서 사라짐. 개념만 재사용하고 훅 지점은 현행 AOSP 로 다시 찾을 것",
+   "license_note": "Apache-2.0",
+   "approach": "xposed",
+   "root_requirement": "xposed",
+   "android_min": 15,
+   "android_max": 19,
+   "recovery": "LSPosed 에서 모듈 비활성화/스코프 제거 후 재부팅; 앱 설정에서 해당 패키지 'active' 해제",
+   "vendor_notes": ""
+  },
+  {
+   "id": "appsettings:per-app-window-flags",
+   "name_ko": "앱별 전체화면·몰입모드·화면 켜짐 유지·잠금화면 위 표시",
+   "name_en": "Per-app fullscreen / immersive / keep-screen-on / show-on-lockscreen window flags",
+   "synonyms": [
+    "앱별 화면 꺼짐 방지",
+    "keep screen on 특정 앱",
+    "앱 강제 전체화면",
+    "immersive mode per app",
+    "잠금화면 위에 앱 표시"
+   ],
+   "keywords": [
+    "PhoneWindow.generateLayout",
+    "Window.setFlags",
+    "FLAG_KEEP_SCREEN_ON",
+    "FLAG_FULLSCREEN",
+    "SYSTEM_UI_FLAG_IMMERSIVE_STICKY",
+    "FLAG_SHOW_WHEN_LOCKED",
+    "dispatchSystemUiVisibilityChanged"
+   ],
+   "category": "window-multitask",
+   "description": "PhoneWindow.generateLayout before 훅에서 대상 앱 창에 FLAG_FULLSCREEN/KEEP_SCREEN_ON/DISMISS_KEYGUARD|SHOW_WHEN_LOCKED|TURN_SCREEN_ON, NO_TITLE, 레거시 메뉴키 플래그를 추가하고 몰입모드는 decorView systemUiVisibility 로 설정. 앱이 나중에 Window.setFlags 로 끄지 못하게 setFlags 훅에서 해당 비트를 강제 유지하고, ViewRootImpl.dispatchSystemUiVisibilityChanged 에서 HIDE_NAVIGATION 해제를 숨긴다.",
+   "mechanism": "Activities.hookActivitySettings: findAndHookMethod('com.android.internal.policy.impl.PhoneWindow','generateLayout', DecorView) / findAndHookMethod(Window,'setFlags',int,int) / ViewRootImpl.dispatchSystemUiVisibilityChanged. setAdditionalInstanceField 로 창별 상태 기록.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "a11y/오버레이로 FLAG_KEEP_SCREEN_ON 투명 창을 띄우기 (Caffeine 류)",
+     "tradeoff": "루트 불필요, 앱별 자동화는 포그라운드 감지 필요"
+    },
+    {
+     "approach": "adb",
+     "how": "settings put global policy_control immersive.full=<pkg> (Android 4.4~10)",
+     "tradeoff": "Android 11 에서 제거"
+    }
+   ],
+   "code": [
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/hooks/Activities.java",
+     "lines": "45-112",
+     "symbols": [
+      "Activities.hookActivitySettings",
+      "generateLayout",
+      "FLAG_KEEP_SCREEN_ON"
+     ],
+     "role": "apply flags at window creation"
+    },
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/hooks/Activities.java",
+     "lines": "114-157",
+     "symbols": [
+      "setFlags",
+      "FLAG_NEEDS_MENU_KEY"
+     ],
+     "role": "enforce flags"
+    },
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/hooks/Activities.java",
+     "lines": "158-188",
+     "symbols": [
+      "dispatchSystemUiVisibilityChanged",
+      "SYSTEM_UI_FLAG_HIDE_NAVIGATION"
+     ],
+     "role": "keep immersive"
+    }
+   ],
+   "call_flow": "Activity.setContentView -> PhoneWindow.installDecor -> generateLayout (before hook) -> window.addFlags",
+   "android_apis": [
+    "WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON",
+    "View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY"
+   ],
+   "permissions": [],
+   "android_notes": "원 코드는 Android 4.0~4.4(API 15~19) 대상, 마지막 targetSdk 19. Lollipop 이후 대부분 훅 시그니처 불일치. Android 6+ PhoneWindow 패키지가 com.android.internal.policy.PhoneWindow 로 이동, generateLayout 시그니처 변경. 11+ 는 WindowInsetsController 사용.",
+   "example": "findAndHookMethod(\"com.android.internal.policy.PhoneWindow\", null, \"generateLayout\", \"com.android.internal.policy.DecorView\", object: XC_MethodHook(){ override fun beforeHookedMethod(p:MethodHookParam){ (p.thisObject as Window).addFlags(FLAG_KEEP_SCREEN_ON) } })  // API 24+ 경로",
+   "test_method": "adb shell dumpsys window windows | grep -A5 <pkg> | grep -i 'fl=' (KEEP_SCREEN_ON 확인)",
+   "failure_modes": "잠금화면 우회 플래그는 보안 위험; 클래스 경로 불일치 시 훅 실패(로그만)",
+   "related": [
+    "appsettings:per-app-orientation"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 — 복사 가능하나 API 15~19 시대 훅 지점(PhoneWindow 내부 클래스, ActivityStack, grantPermissionsLPw 등)은 최신 Android 에서 사라짐. 개념만 재사용하고 훅 지점은 현행 AOSP 로 다시 찾을 것",
+   "license_note": "Apache-2.0",
+   "approach": "xposed",
+   "root_requirement": "xposed",
+   "android_min": 15,
+   "android_max": 19,
+   "recovery": "LSPosed 에서 모듈 비활성화/스코프 제거 후 재부팅; 앱 설정에서 해당 패키지 'active' 해제",
+   "vendor_notes": ""
+  },
+  {
+   "id": "appsettings:per-app-orientation",
+   "name_ko": "앱별 화면 방향 강제",
+   "name_en": "Per-app forced screen orientation",
+   "synonyms": [
+    "앱 강제 가로모드",
+    "특정 앱 세로 고정",
+    "force landscape per app",
+    "setRequestedOrientation 훅"
+   ],
+   "keywords": [
+    "setRequestedOrientation",
+    "PROP_ORIENTATION",
+    "orientationCodes",
+    "generateLayout"
+   ],
+   "category": "display",
+   "description": "generateLayout 훅에서 Activity.setRequestedOrientation(설정값) 을 호출하고 인스턴스 필드에 표시해 두며, Activity.setRequestedOrientation before 훅에서 앱이 나중에 바꾸려는 값을 강제값으로 치환한다.",
+   "mechanism": "Activities.hookActivitySettings 의 orientation 블록 + findAndHookMethod(Activity, 'setRequestedOrientation', int).",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "TYPE_APPLICATION_OVERLAY 0px 창에 screenOrientation 지정 (Rotation Control 류)",
+     "tradeoff": "루트 불필요, 전역 적용"
+    },
+    {
+     "approach": "adb",
+     "how": "settings put system user_rotation / Android 12L+ 'wm set-ignore-orientation-request'",
+     "tradeoff": "앱별 아님"
+    }
+   ],
+   "code": [
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/hooks/Activities.java",
+     "lines": "103-108",
+     "symbols": [
+      "PREF_ORIENTATION",
+      "orientationCodes"
+     ],
+     "role": "initial force"
+    },
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/hooks/Activities.java",
+     "lines": "190-201",
+     "symbols": [
+      "setRequestedOrientation",
+      "PROP_ORIENTATION"
+     ],
+     "role": "override app requests"
+    }
+   ],
+   "call_flow": "PhoneWindow.generateLayout -> Activity.setRequestedOrientation(forced); app call -> hook replaces args[0]",
+   "android_apis": [
+    "Activity.setRequestedOrientation"
+   ],
+   "permissions": [],
+   "android_notes": "원 코드는 Android 4.0~4.4(API 15~19) 대상, 마지막 targetSdk 19. Lollipop 이후 대부분 훅 시그니처 불일치. Activity.setRequestedOrientation 훅 자체는 최신 버전에서도 유효(공개 API), 대형화면(Android 16+ 600dp 이상)은 시스템이 방향 요청을 무시할 수 있음.",
+   "example": "findAndHookMethod(Activity::class.java, \"setRequestedOrientation\", Int::class.java, object: XC_MethodHook(){ override fun beforeHookedMethod(p:MethodHookParam){ p.args[0] = SCREEN_ORIENTATION_SENSOR_LANDSCAPE } })",
+   "test_method": "adb shell dumpsys window | grep -i mOrientation; adb shell dumpsys activity activities | grep -i requestedOrientation",
+   "failure_modes": "멀티윈도우/폴더블에서 무시",
+   "related": [
+    "appsettings:per-app-window-flags"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 — 복사 가능하나 API 15~19 시대 훅 지점(PhoneWindow 내부 클래스, ActivityStack, grantPermissionsLPw 등)은 최신 Android 에서 사라짐. 개념만 재사용하고 훅 지점은 현행 AOSP 로 다시 찾을 것",
+   "license_note": "Apache-2.0",
+   "approach": "xposed",
+   "root_requirement": "xposed",
+   "android_min": 15,
+   "android_max": 19,
+   "recovery": "LSPosed 에서 모듈 비활성화/스코프 제거 후 재부팅; 앱 설정에서 해당 패키지 'active' 해제",
+   "vendor_notes": ""
+  },
+  {
+   "id": "appsettings:revoke-permissions",
+   "name_ko": "앱 권한 회수 (PackageManagerService 권한 부여 단계에서 제거)",
+   "name_en": "Revoking app permissions by filtering requestedPermissions in PackageManagerService",
+   "synonyms": [
+    "설치 권한 차단",
+    "인터넷 권한 제거",
+    "permission revoke xposed",
+    "grantPermissionsLPw 훅"
+   ],
+   "keywords": [
+    "PackageManagerService.grantPermissionsLPw",
+    "requestedPermissions",
+    "systemReady",
+    "UPDATE_PERMISSIONS",
+    "killApplication"
+   ],
+   "category": "privacy-security",
+   "description": "system_server 의 PackageManagerService.grantPermissionsLPw before 훅에서 대상 패키지의 requestedPermissions 리스트를 비활성 목록을 뺀 사본으로 바꿔 권한이 부여되지 않게 하고, after 에서 원래 리스트를 복원한다. systemReady 후 등록한 브로드캐스트 리시버(전용 서명 권한 보호)가 설정 변경 시 grantPermissionsLPw 재실행·Settings.writeLPr·앱 kill 로 즉시 반영한다.",
+   "mechanism": "PackagePermissions.initHooks: findAndHookMethod(PMS,'systemReady') -> registerReceiver(UPDATE_PERMISSIONS, BROADCAST_PERMISSION); findAndHookMethod(PMS,'grantPermissionsLPw', PackageParser$Package, boolean). onReceive -> callMethod(pmSvc,'grantPermissionsLPw') + callMethod(mSettings,'writeLPr') + killApplication.",
+   "alt_approaches": [
+    {
+     "approach": "adb",
+     "how": "pm revoke <pkg> <dangerous perm> / appops set <pkg> <OP> ignore",
+     "tradeoff": "런타임(위험) 권한과 appop 만 가능, INTERNET 같은 normal 권한 불가"
+    },
+    {
+     "approach": "xposed",
+     "how": "Android 11+: PermissionManagerServiceImpl.restorePermissionState / checkUidPermission 훅",
+     "tradeoff": "버전별 클래스 변화 큼"
+    }
+   ],
+   "code": [
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/hooks/PackagePermissions.java",
+     "lines": "37-101",
+     "symbols": [
+      "PackagePermissions.initHooks",
+      "grantPermissionsLPw",
+      "systemReady"
+     ],
+     "role": "PMS hooks"
+    },
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/hooks/PackagePermissions.java",
+     "lines": "103-139",
+     "symbols": [
+      "PackagePermissions.onReceive",
+      "killApplication"
+     ],
+     "role": "apply immediately"
+    },
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/settings/ApplicationSettings.java",
+     "lines": "625-640",
+     "symbols": [
+      "UPDATE_PERMISSIONS",
+      "sendBroadcast"
+     ],
+     "role": "UI trigger"
+    }
+   ],
+   "call_flow": "ApplicationSettings save -> sendBroadcast(UPDATE_PERMISSIONS) -> PackagePermissions.onReceive (system_server) -> PMS.grantPermissionsLPw (hooked) -> Settings.writeLPr -> killApplication",
+   "android_apis": [
+    "PackageManagerService.grantPermissionsLPw (internal)",
+    "Context.registerReceiver(..., permission, ...)"
+   ],
+   "permissions": [
+    "custom BROADCAST_PERMISSION (protectionLevel dangerous — 원 코드의 약점)"
+   ],
+   "android_notes": "원 코드는 Android 4.0~4.4(API 15~19) 대상, 마지막 targetSdk 19. Lollipop 이후 대부분 훅 시그니처 불일치. Android 6+ 런타임 권한 도입 후 grantPermissionsLPw 시그니처 변경, 11+ 는 PermissionManagerService 로 이동.",
+   "vendor_notes": "",
+   "example": "hook PMS.grantPermissionsLPw(pkg, replace): before -> save pkg.requestedPermissions; set filtered list; after -> restore",
+   "test_method": "adb shell dumpsys package <pkg> | grep -A30 'granted=true'",
+   "failure_modes": "필수 권한 제거 시 앱 크래시(SecurityException); 보호레벨 dangerous 브로드캐스트 권한이라 다른 앱이 요청 가능",
+   "related": [],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 — 복사 가능하나 API 15~19 시대 훅 지점(PhoneWindow 내부 클래스, ActivityStack, grantPermissionsLPw 등)은 최신 Android 에서 사라짐. 개념만 재사용하고 훅 지점은 현행 AOSP 로 다시 찾을 것",
+   "license_note": "Apache-2.0",
+   "approach": "xposed",
+   "root_requirement": "xposed",
+   "android_min": 15,
+   "android_max": 19,
+   "recovery": "LSPosed 에서 모듈 비활성화/스코프 제거 후 재부팅; 앱 설정에서 해당 패키지 'active' 해제"
+  },
+  {
+   "id": "appsettings:notification-overrides",
+   "name_ko": "앱별 알림 강제 수정 (지속 알림 제거/강제, 우선순위, 무음, 반복음)",
+   "name_en": "Per-app notification overrides in NotificationManagerService.enqueueNotificationInternal",
+   "synonyms": [
+    "지속 알림 숨기기",
+    "ongoing 알림 제거",
+    "알림 소리 끄기 특정 앱",
+    "notification priority override"
+   ],
+   "keywords": [
+    "enqueueNotificationInternal",
+    "FLAG_ONGOING_EVENT",
+    "FLAG_INSISTENT",
+    "FLAG_FOREGROUND_SERVICE",
+    "bigContentView"
+   ],
+   "category": "notification-lock",
+   "description": "system_server 의 NotificationManagerService.enqueueNotificationInternal before 훅에서 Notification 객체 flags/priority/sound/bigContentView 를 수정: FLAG_INSISTENT 추가, ongoing 강제/제거(FLAG_FOREGROUND_SERVICE 도 제거), 무음, 우선순위 치환, 확장 알림 제거. API 15/16/17/18+ 별로 인자 위치가 달라 분기.",
+   "mechanism": "XposedMod.initZygote 의 notifyHook (sdk<=15/16/17/18+ 각각 findAndHookMethod 시그니처). prefs.reload 로 즉시 반영.",
+   "alt_approaches": [
+    {
+     "approach": "notification-listener",
+     "how": "NotificationListenerService.snoozeNotification/cancelNotification",
+     "tradeoff": "루트 불필요하나 포그라운드 서비스 알림은 취소 불가"
+    },
+    {
+     "approach": "adb",
+     "how": "cmd notification / 앱 알림 채널 중요도 변경",
+     "tradeoff": "채널 단위만"
+    }
+   ],
+   "code": [
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/XposedMod.java",
+     "lines": "227-294",
+     "symbols": [
+      "enqueueNotificationInternal",
+      "FLAG_INSISTENT",
+      "PREF_ONGOING_NOTIF"
+     ],
+     "role": "NMS hook"
+    }
+   ],
+   "call_flow": "NotificationManager.notify -> INotificationManager.enqueueNotificationWithTag -> NMS.enqueueNotificationInternal (before hook mutates Notification)",
+   "android_apis": [
+    "NotificationManagerService.enqueueNotificationInternal (internal)"
+   ],
+   "permissions": [],
+   "android_notes": "원 코드는 Android 4.0~4.4(API 15~19) 대상, 마지막 targetSdk 19. Lollipop 이후 대부분 훅 시그니처 불일치. Android 8+ 채널 도입, 이후 enqueueNotificationInternal 인자 다수 추가.",
+   "example": "hookAllMethods(NMS, \"enqueueNotificationInternal\"){ before{ val n = it.args.first{a-> a is Notification} as Notification; n.flags = n.flags and FLAG_ONGOING_EVENT.inv() } }",
+   "test_method": "adb shell dumpsys notification --noredact | grep -A5 <pkg>",
+   "failure_modes": "ongoing 제거 시 포그라운드 서비스 알림 사라져 시스템이 앱 kill 할 수 있음",
+   "related": [],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 — 복사 가능하나 API 15~19 시대 훅 지점(PhoneWindow 내부 클래스, ActivityStack, grantPermissionsLPw 등)은 최신 Android 에서 사라짐. 개념만 재사용하고 훅 지점은 현행 AOSP 로 다시 찾을 것",
+   "license_note": "Apache-2.0",
+   "approach": "xposed",
+   "root_requirement": "xposed",
+   "android_min": 15,
+   "android_max": 19,
+   "recovery": "LSPosed 에서 모듈 비활성화/스코프 제거 후 재부팅; 앱 설정에서 해당 패키지 'active' 해제",
+   "vendor_notes": ""
+  },
+  {
+   "id": "appsettings:mute-app-audio",
+   "name_ko": "앱별 오디오 음소거 (AudioTrack/MediaPlayer/SoundPool 훅)",
+   "name_en": "Per-app audio mute by hooking AudioTrack, MediaPlayer, SoundPool, JetPlayer",
+   "synonyms": [
+    "특정 앱 소리 끄기",
+    "게임 소리 음소거",
+    "per app mute xposed",
+    "광고 소리 차단"
+   ],
+   "keywords": [
+    "AudioTrack.play",
+    "MediaPlayer.start",
+    "SoundPool.play",
+    "setAdditionalInstanceField HasVideo",
+    "setVolume(0,0)"
+   ],
+   "category": "audio-media",
+   "description": "앱 프로세스에서 AudioTrack.play/JetPlayer.play 를 no-op 으로, SoundPool.play 는 0 반환, MediaPlayer.start 는 setSurface/setDisplay 호출 여부(HasVideo)를 기록해 영상이면 볼륨 0 으로 재생, 오디오만이면 start 자체를 막는다.",
+   "mechanism": "XposedMod.handleLoadPackage 에서 PREF_MUTE 일 때 XC_MethodReplacement.returnConstant 및 additional instance field.",
+   "alt_approaches": [
+    {
+     "approach": "adb",
+     "how": "appops set <pkg> PLAY_AUDIO ignore",
+     "tradeoff": "루트 불필요, 대부분 기기에서 동작(Android 5+)"
+    },
+    {
+     "approach": "other",
+     "how": "AudioPlaybackConfiguration + AudioManager 앱별 볼륨(일부 OEM: Samsung SoundAssistant)",
+     "tradeoff": "OEM 전용"
+    }
+   ],
+   "code": [
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/XposedMod.java",
+     "lines": "364-405",
+     "symbols": [
+      "PREF_MUTE",
+      "AudioTrack",
+      "SoundPool",
+      "displayHook"
+     ],
+     "role": "audio API hooks"
+    }
+   ],
+   "call_flow": "handleLoadPackage(pkg) -> hook AudioTrack.play/MediaPlayer.start/SoundPool.play",
+   "android_apis": [
+    "AudioTrack.play",
+    "MediaPlayer.start",
+    "SoundPool.play"
+   ],
+   "permissions": [],
+   "android_min": 15,
+   "android_max": null,
+   "android_notes": "공개 API 훅이라 최신 Android 에서도 대체로 동작하나 AAudio/OpenSL ES/ExoPlayer(AudioTrack 직접) 경로는 일부 누락 가능.",
+   "example": "adb shell appops set com.example.game PLAY_AUDIO ignore   # 무루트 대안",
+   "test_method": "adb shell dumpsys audio | grep -A3 'players'; adb shell appops get <pkg> PLAY_AUDIO",
+   "failure_modes": "네이티브 오디오(AAudio) 미차단",
+   "related": [],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 — 복사 가능하나 API 15~19 시대 훅 지점(PhoneWindow 내부 클래스, ActivityStack, grantPermissionsLPw 등)은 최신 Android 에서 사라짐. 개념만 재사용하고 훅 지점은 현행 AOSP 로 다시 찾을 것",
+   "license_note": "Apache-2.0",
+   "approach": "xposed",
+   "root_requirement": "xposed",
+   "recovery": "LSPosed 에서 모듈 비활성화/스코프 제거 후 재부팅; 앱 설정에서 해당 패키지 'active' 해제",
+   "vendor_notes": ""
+  },
+  {
+   "id": "appsettings:resident-recents",
+   "name_ko": "앱 메모리 상주(oom_adj 고정) 및 최근 앱 목록 표시 강제",
+   "name_en": "Keep app resident (oom adj) and force recents inclusion/exclusion",
+   "synonyms": [
+    "앱 메모리에서 안 죽게",
+    "백그라운드 킬 방지 xposed",
+    "최근 앱에서 숨기기",
+    "oom_adj"
+   ],
+   "keywords": [
+    "realStartActivityLocked",
+    "maxAdj",
+    "curAdj",
+    "ActivityRecord",
+    "FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS"
+   ],
+   "category": "performance",
+   "description": "ActivityStack(Supervisor).realStartActivityLocked after 훅에서 ProcessRecord 의 maxAdj/curRawAdj/setRawAdj/curAdj/setAdj 를 -12 로 고정해 LMK 대상에서 빼고, ActivityRecord 생성자 훅에서 intent 의 FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS 를 강제/제거해 최근 앱 표시를 제어한다.",
+   "mechanism": "Activities.hookActivitySettings 의 findMethodExact(ActivityStack/ActivityStackSupervisor 'realStartActivityLocked') + hookAllConstructors(ActivityRecord).",
+   "alt_approaches": [
+    {
+     "approach": "adb",
+     "how": "dumpsys deviceidle whitelist +pkg / cmd appops RUN_ANY_IN_BACKGROUND allow",
+     "tradeoff": "Doze/백그라운드 제한만 해제, LMK 는 그대로"
+    },
+    {
+     "approach": "root-shell",
+     "how": "echo -1000 > /proc/<pid>/oom_score_adj",
+     "tradeoff": "AMS 가 주기적으로 덮어씀"
+    }
+   ],
+   "code": [
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/hooks/Activities.java",
+     "lines": "203-245",
+     "symbols": [
+      "realStartActivityLocked",
+      "PREF_RESIDENT",
+      "maxAdj"
+     ],
+     "role": "oom adj pin"
+    },
+    {
+     "path": "src/de/robv/android/xposed/mods/appsettings/hooks/Activities.java",
+     "lines": "247-271",
+     "symbols": [
+      "hookAllConstructors",
+      "PREF_RECENTS_MODE"
+     ],
+     "role": "recents flag"
+    }
+   ],
+   "call_flow": "AMS.startActivity -> ActivityStackSupervisor.realStartActivityLocked (after) -> ProcessRecord adj fields",
+   "android_apis": [
+    "com.android.server.am.ProcessRecord (internal)"
+   ],
+   "permissions": [],
+   "android_notes": "원 코드는 Android 4.0~4.4(API 15~19) 대상, 마지막 targetSdk 19. Lollipop 이후 대부분 훅 시그니처 불일치. Android 10+ 는 ProcessStateRecord/OomAdjuster 로 분리되어 필드 고정이 무력화됨.",
+   "example": "hook ActivityStackSupervisor.realStartActivityLocked after{ val proc = getObjectField(args[0],\"app\"); setIntField(proc,\"maxAdj\",-12) }",
+   "test_method": "adb shell dumpsys activity processes | grep -A3 <pkg> (oom adj 확인); adb shell cat /proc/$(pidof <pkg>)/oom_score_adj",
+   "failure_modes": "메모리 부족 시 시스템 불안정",
+   "related": [],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "Apache-2.0 — 복사 가능하나 API 15~19 시대 훅 지점(PhoneWindow 내부 클래스, ActivityStack, grantPermissionsLPw 등)은 최신 Android 에서 사라짐. 개념만 재사용하고 훅 지점은 현행 AOSP 로 다시 찾을 것",
+   "license_note": "Apache-2.0",
+   "approach": "xposed",
+   "root_requirement": "xposed",
+   "android_min": 15,
+   "android_max": 19,
+   "recovery": "LSPosed 에서 모듈 비활성화/스코프 제거 후 재부팅; 앱 설정에서 해당 패키지 'active' 해제",
+   "vendor_notes": ""
+  }
+ ]
+}

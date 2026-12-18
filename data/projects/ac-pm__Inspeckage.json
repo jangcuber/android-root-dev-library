@@ -1,0 +1,53 @@
+{
+  "slug": "ac-pm/Inspeckage",
+  "url": "https://github.com/ac-pm/Inspeckage",
+  "description": "Android Package Inspector - dynamic analysis with api hooks, start unexported activities and more. (Xposed Module)",
+  "language": "Java",
+  "license": "Apache-2.0",
+  "license_class": "permissive",
+  "stars": 2988,
+  "forks": 521,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2020-09-22T01:45:56Z",
+  "latest_release": "v2.4",
+  "latest_release_at": "2018-08-24T03:39:38Z",
+  "topics": [
+    "android-application",
+    "security-analysis",
+    "dynamic-analysis",
+    "xposed"
+  ],
+  "maintenance": "abandoned",
+  "categories": [
+    "app-management"
+  ],
+  "score": 13.35,
+  "tier": "curated",
+  "via": [
+    "search:topic:xposed",
+    "xposed-modules-repo"
+  ],
+  "xposed_package": "mobi.acpm.inspeckage",
+  "fdroid_id": null,
+  "default_branch": "master",
+  "remote_head": "d8806c9e5f14d44c2e19a331e929d72d6faa4c54",
+  "aliases": [],
+  "android_versions": null,
+  "code_quality": null,
+  "root_requirement": null,
+  "security_risk": null,
+  "reuse_value": null,
+  "key_paths": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "analyzed_commit": null,
+  "permissions": null,
+  "buildability": null,
+  "notes": null,
+  "dependencies": null,
+  "analysis_status": null,
+  "refreshed_at": "2026-12-18T01:57:53Z"
+}

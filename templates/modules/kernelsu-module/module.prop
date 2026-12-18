@@ -1,0 +1,6 @@
+id=ardl_ksu_example
+name=ARDL KernelSU Example (WebUI)
+version=v0.1.0
+versionCode=1
+author=you
+description=Template: KernelSU module with WebUI (ksu.exec), boot-completed.sh, action button.

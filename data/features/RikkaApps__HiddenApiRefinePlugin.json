@@ -1,0 +1,69 @@
+{
+  "project": "RikkaApps/HiddenApiRefinePlugin",
+  "commit": "fc5ed09e2ffc7fd14d7b3c051939059d8e237454",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:shizuku-binder-domain",
+  "project_summary": {
+    "features_summary": "@RefineAs 어노테이션 + AGP AsmClassVisitorFactory 변환으로 'XxxHidden' 스텁 클래스 참조를 빌드 시 실제 프레임워크 클래스명으로 리매핑, 숨겨진 API를 리플렉션 없이 컴파일/링크 / Gradle plugin that renames @RefineAs stub classes to real framework classes at build time so hidden APIs can be linked directly",
+    "android_versions": {"min_api": null, "target_api": null, "notes": "Build-time only; no runtime API level constraint. Runtime hidden-API enforcement (API 28+) still applies to linked calls in normal app processes - combine with HiddenApiBypass or use inside app_process/Shizuku user services."},
+    "devices_roms": "n/a (build tool)",
+    "root_requirement": "none",
+    "permissions": [],
+    "dependencies": ["Android Gradle Plugin instrumentation API (AsmClassVisitorFactory)", "ASM ClassRemapper", "AutoService annotation processor"],
+    "buildability": "Gradle plugin v4.4.0 (published to Maven Central as dev.rikka.tools.refine); not built here (unverified)",
+    "code_quality": 5,
+    "security_risk": "none (build-time bytecode rename)",
+    "reuse_value": 5,
+    "alternatives": ["LSPosed/AndroidHiddenApiBypass (runtime)", "hidden-api stub jars via compileOnly (Java-only module)", "reflection"],
+    "key_paths": {
+      "annotation": "annotation/src/main/java/dev/rikka/tools/refine/RefineAs.java",
+      "annotation processor": "annotation-processor/src/main/java/dev/rikka/tools/refine/RefineProcessor.java",
+      "gradle plugin": "gradle-plugin/src/main/java/dev/rikka/tools/refine/RefinePlugin.java",
+      "remapper": "gradle-plugin/src/main/java/dev/rikka/tools/refine/RefineRemapper.java",
+      "runtime cast": "runtime/src/main/java/dev/rikka/tools/refine/Refine.java"
+    }
+  },
+  "features": [
+    {
+      "id": "refine:refineas-hidden-api-stub-remap",
+      "name_ko": "@RefineAs로 숨겨진 API 스텁을 실제 클래스로 리매핑 (hidden API 직접 컴파일)",
+      "name_en": "Compile against hidden APIs with @RefineAs stub remapping",
+      "synonyms": ["히든 API 컴파일", "hidden api stub 모듈", "PackageManagerHidden", "Refine.unsafeCast", "리플렉션 없이 숨은 API 호출", "compile hidden framework api", "dev.rikka.tools.refine"],
+      "keywords": ["@RefineAs", "RefineProcessor", "RefinePlugin", "transformClassesWith", "AsmClassVisitorFactory", "ClassRemapper", "Refine.unsafeCast", "InstrumentationScope.ALL", "compileOnly hidden-api"],
+      "category": "module-dev",
+      "vendors": ["all"],
+      "description": "Android 라이브러리 모듈에 'android.content.pm.PackageManagerHidden' 같은 스텁 클래스를 @RefineAs(PackageManager.class)로 선언하고 compileOnly로 의존하면, 앱 모듈 빌드 시 플러그인이 바이트코드의 클래스 참조를 실제 클래스명으로 바꾼다. 이로써 일부 멤버만 숨겨진 공개 클래스도 브리지 클래스 없이 호출할 수 있고, Kotlin/R8 문제를 피한다. Refine.unsafeCast는 R8에서 제거되는 캐스트 헬퍼.",
+      "mechanism": "RefineProcessor(APT)가 @RefineAs 클래스마다 '<Class>$RefineMetadata' 메타 클래스를 생성하고 Descriptor 어노테이션 + 'refine.<target>' 형태 어노테이션으로 대상 이름 기록. RefinePlugin.apply가 AndroidComponentsExtension.onVariants에서 instrumentation.transformClassesWith(RefineFactory, 라이브러리면 PROJECT, 앱이면 ALL 스코프). RefineFactory.createClassVisitor는 ASM ClassRemapper + RefineRemapper.map(typeName): ClassContext.loadClassData('<type>$RefineMetadata')가 있으면 대상 클래스명으로 치환, inner class '$' 처리.",
+      "approach": "build-system",
+      "alt_approaches": [
+        {"approach": "public-api", "how": "리플렉션(Class.forName/getMethod) + HiddenApiBypass", "tradeoff": "보일러플레이트 많고 시그니처 오류가 런타임에만 드러남"},
+        {"approach": "build-system", "how": "Java-only stub 모듈 compileOnly", "tradeoff": "부분적으로 숨겨진 클래스는 Bridge 클래스 필요, Kotlin이 stub 공개 클래스를 링크하려는 문제"}
+      ],
+      "code": [
+        {"path": "annotation/src/main/java/dev/rikka/tools/refine/RefineAs.java", "lines": "1-19", "symbols": ["RefineAs"], "role": "annotation"},
+        {"path": "annotation-processor/src/main/java/dev/rikka/tools/refine/RefineProcessor.java", "lines": "31-171", "symbols": ["RefineProcessor.process", "RefineProcessor.processElement", "RefineProcessor.writeRefineMetadata"], "role": "generate metadata classes"},
+        {"path": "gradle-plugin/src/main/java/dev/rikka/tools/refine/RefinePlugin.java", "lines": "17-36", "symbols": ["RefinePlugin.apply"], "role": "register AGP class transform"},
+        {"path": "gradle-plugin/src/main/java/dev/rikka/tools/refine/RefineRemapper.java", "lines": "7-43", "symbols": ["RefineRemapper.map", "RefineRemapper.mapInnerClassName"], "role": "rename types"},
+        {"path": "gradle-plugin/src/main/java/dev/rikka/tools/refine/RefineFactory.java", "lines": "15-26", "symbols": ["RefineFactory.createClassVisitor", "RefineFactory.isInstrumentable"], "role": "ASM visitor factory"},
+        {"path": "runtime/src/main/java/dev/rikka/tools/refine/Refine.java", "lines": "6-29", "symbols": ["Refine.unsafeCast"], "role": "zero-cost cast helper"}
+      ],
+      "call_flow": "javac + RefineProcessor -> XxxHidden$RefineMetadata; AGP transformClassesWith -> RefineFactory -> ClassRemapper(RefineRemapper) -> bytecode references XxxHidden -> Xxx",
+      "android_apis": [],
+      "permissions": [],
+      "root_requirement": "none",
+      "android_min": null,
+      "android_max": null,
+      "android_notes": "Linking only removes compile-time friction. In an ordinary app process, calls to blocklisted hidden members still fail on API 28+ unless exempted (HiddenApiBypass.addHiddenApiExemptions) - Shizuku itself and AppManager combine both.",
+      "vendor_notes": "",
+      "reuse": "copy",
+      "reuse_notes": "MIT. Use the published plugin; apply to every module using hidden APIs (subprojects { plugins.withId('com.android.base') { apply refine } }).",
+      "license_note": "MIT",
+      "example": "// :hidden-api module (Android library)\n@RefineAs(PackageInstaller.SessionParams.class)\npublic class SessionParamsHidden { public int installFlags; public String installerPackageName; }\n// app: compileOnly(project(\":hidden-api\")); plugins { id(\"dev.rikka.tools.refine\") }\nRefine.<SessionParamsHidden>unsafeCast(params).installFlags |= 0x01000000;",
+      "test_method": "Build app, inspect classes.dex with apkanalyzer dex code: no references to *Hidden classes remain.",
+      "failure_modes": "Plugin not applied to a module -> NoClassDefFoundError for XxxHidden at runtime; 'Use deprecated refine class' when metadata from old processor version.",
+      "recovery": "Apply plugin to all modules; clean build.",
+      "related": ["appmanager:package-installer-session-flags", "shizukuapi:binder-wrapper-system-service"],
+      "confidence": "high"
+    }
+  ]
+}

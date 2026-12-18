@@ -1,0 +1,541 @@
+{
+ "project": "LuckyPray/DexKit",
+ "commit": "57701b7fb0c1d2c20e71c0e8d93ffadac393f145",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:xposed-domain",
+ "project_summary": {
+  "features_summary": "고성능 네이티브 DEX 분석 라이브러리: 난독화된 클래스/메서드/필드를 문자열·타입·호출관계 매처로 검색, 일괄 검색, 호출 그래프, descriptor 직렬화 및 버전별 캐시 브리지",
+  "android_versions": {
+   "min_api": 21,
+   "target_api": 36,
+   "notes": "dexkit-android minSdk 21; 데스크톱 JVM 지원"
+  },
+  "devices_roms": "모든 Android(또는 PC에서 APK 분석)",
+  "root_requirement": "none",
+  "permissions": [],
+  "dependencies": [
+   "libdexkit.so (C++ Core, LGPL-3.0)",
+   "FlatBuffers"
+  ],
+  "buildability": "Gradle + CMake/NDK; not built here",
+  "code_quality": 5,
+  "security_risk": "낮음(분석 전용); 네이티브 메모리 사용",
+  "reuse_value": 5,
+  "alternatives": [
+   "dexlib2/smali",
+   "EzXHelper Finder(이름 기반)"
+  ],
+  "key_paths": {
+   "bridge": "dexkit/src/main/java/org/luckypray/dexkit/DexKitBridge.kt",
+   "matchers": "dexkit/src/main/java/org/luckypray/dexkit/query/matchers/",
+   "cache": "dexkit/src/main/java/org/luckypray/dexkit/DexKitCacheBridge.kt",
+   "docs": "doc-source/src/en/guide/"
+  }
+ },
+ "features": [
+  {
+   "id": "dexkit:bridge-create-lifecycle",
+   "name_ko": "DexKitBridge 생성·수명주기 (APK 경로/ClassLoader/메모리 DEX, close, 스레드 수)",
+   "name_en": "DexKitBridge creation and lifecycle",
+   "synonyms": [
+    "DexKit 시작하기",
+    "DexKitBridge.create",
+    "난독화 앱 분석 준비",
+    "dexkit close",
+    "System.loadLibrary dexkit"
+   ],
+   "keywords": [
+    "DexKitBridge.create",
+    "apkPath",
+    "ClassLoader",
+    "useMemoryDexFile",
+    "close",
+    "initFullCache",
+    "setThreadNum",
+    "System.loadLibrary(\"dexkit\")"
+   ],
+   "description": "DexKit은 네이티브 C++ DEX 파서로 대상 앱 DEX를 직접 분석한다. Xposed 모듈에서는 System.loadLibrary(\"dexkit\") 후 DexKitBridge.create(lpparam.appInfo.sourceDir 또는 classLoader, useMemoryDexFile)로 브리지를 만들고, 검색 후 반드시 close()로 네이티브 메모리를 해제한다.",
+   "mechanism": "create(apkPath)는 APK zip의 classes*.dex를 mmap, create(dexBytesArray)는 바이트 배열, create(loader, useMemoryDexFile)는 ClassLoader의 DexPathList/cookie에서 DEX(메모리 DEX 포함) 획득. 내부 token(네이티브 포인터)으로 JNI 호출. initFullCache로 전체 인덱스 선빌드, setThreadNum으로 병렬도. Closeable이므로 use {} 권장.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "dexlib2/baksmali로 직접 파싱",
+     "tradeoff": "순수 Java지만 느리고 메모리 큼"
+    }
+   ],
+   "code": [
+    {
+     "path": "dexkit/src/main/java/org/luckypray/dexkit/DexKitBridge.kt",
+     "lines": "95-140",
+     "symbols": [
+      "close",
+      "initFullCache",
+      "setThreadNum"
+     ],
+     "role": "수명주기"
+    },
+    {
+     "path": "dexkit/src/main/java/org/luckypray/dexkit/DexKitBridge.kt",
+     "lines": "630-690",
+     "symbols": [
+      "create"
+     ],
+     "role": "팩토리"
+    }
+   ],
+   "call_flow": "System.loadLibrary(\"dexkit\") → DexKitBridge.create(apkPath) → find* → close()",
+   "android_apis": [
+    "dalvik.system.BaseDexClassLoader"
+   ],
+   "android_notes": "dexkit-android minSdk 21. 데스크톱 JVM에서도 실행 가능(run-on-desktop 문서).",
+   "example": "System.loadLibrary(\"dexkit\")\nDexKitBridge.create(lp.appInfo.sourceDir).use { bridge ->\n  val m = bridge.findMethod { matcher { usingStrings(\"vip_expired\") } }.single()\n  hook(m.getMethodInstance(lp.classLoader))\n}",
+   "test_method": "검색 결과 개수/descriptor 로그",
+   "failure_modes": "loadLibrary 누락 시 UnsatisfiedLinkError; close 누락 시 메모리 누수; 메인스레드 장시간 검색",
+   "recovery": "해당 없음",
+   "related": [
+    "dexkit:find-method-matchers",
+    "dexkit:cache-bridge-app-version"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0 (Core/ 네이티브는 LGPL-3.0; Kotlin 파일 헤더에 LGPL 문구 잔존)",
+   "reuse": "adapt",
+   "reuse_notes": "라이브러리(Maven org.luckypray:dexkit)로 의존 권장. Core/ C++ 소스는 LGPL-3.0 — 동적 링크(libdexkit.so) 유지.",
+   "root_requirement": "none",
+   "approach": "native",
+   "category": "module-dev",
+   "android_min": 21,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "dexkit:find-method-matchers",
+   "name_ko": "DexKit findMethod/findClass 매처로 난독화된 메서드 찾기 (usingStrings, paramTypes, invokeMethods)",
+   "name_en": "Finding obfuscated methods with DexKit matchers",
+   "synonyms": [
+    "난독화 메서드 찾기",
+    "문자열로 메서드 찾기",
+    "usingStrings",
+    "MethodMatcher",
+    "ProGuard 이름 대응",
+    "obfuscated class find"
+   ],
+   "keywords": [
+    "findMethod",
+    "findClass",
+    "findField",
+    "FindMethod",
+    "MethodMatcher",
+    "usingStrings",
+    "usingEqStrings",
+    "usingNumbers",
+    "paramTypes",
+    "returnType",
+    "invokeMethods",
+    "searchPackages",
+    "declaredClass"
+   ],
+   "description": "이름이 a.b.c처럼 바뀐 클래스/메서드를 내부에서 쓰는 문자열 상수, 숫자, 파라미터/반환 타입, 호출하는 다른 메서드, 접근 플래그 등 '구조적 특징'으로 찾는다. searchPackages/excludePackages로 범위를 줄이면 빨라진다.",
+   "mechanism": "Kotlin DSL이 FlatBuffers 쿼리로 직렬화되어 네이티브로 전달 → C++ Core가 DEX 코드 아이템을 스캔(문자열 인덱스, 호출 그래프, 타입 매칭) → MethodData/ClassData 컬렉션 반환. MethodMatcher: declaredClass, name, modifiers, returnType, paramTypes/paramCount, usingStrings(StringMatchType Contains/Equals...), usingNumbers, invokeMethods/addInvoke, callerMethods, usingFields. 결과 컬렉션 single()/firstOrNull().",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "EzXHelper/XposedHelpers 이름 기반 검색",
+     "tradeoff": "간단하지만 난독화 버전 변경마다 깨짐"
+    }
+   ],
+   "code": [
+    {
+     "path": "dexkit/src/main/java/org/luckypray/dexkit/DexKitBridge.kt",
+     "lines": "200-380",
+     "symbols": [
+      "findClass",
+      "findMethod",
+      "findField"
+     ],
+     "role": "검색 API"
+    },
+    {
+     "path": "dexkit/src/main/java/org/luckypray/dexkit/query/FindMethod.kt",
+     "lines": "85-200",
+     "symbols": [
+      "searchPackages",
+      "excludePackages",
+      "searchInClass",
+      "matcher"
+     ],
+     "role": "검색 범위"
+    },
+    {
+     "path": "dexkit/src/main/java/org/luckypray/dexkit/query/matchers/MethodMatcher.kt",
+     "lines": "430-1180",
+     "symbols": [
+      "declaredClass",
+      "returnType",
+      "paramTypes",
+      "usingStrings",
+      "usingEqStrings",
+      "usingNumbers",
+      "invokeMethods",
+      "addInvoke"
+     ],
+     "role": "조건"
+    },
+    {
+     "path": "dexkit/src/main/java/org/luckypray/dexkit/result/DataCollections.kt",
+     "lines": "40-140",
+     "symbols": [
+      "firstOrNull",
+      "single",
+      "singleOrNull"
+     ],
+     "role": "결과"
+    }
+   ],
+   "call_flow": "bridge.findMethod { searchPackages(\"com.target\"); matcher { usingStrings(...); paramCount = 1 } } → MethodDataList → getMethodInstance(classLoader)",
+   "android_apis": [],
+   "android_notes": "",
+   "example": "val m = bridge.findMethod {\n  searchPackages(\"com.target\")\n  matcher {\n    usingStrings(\"isVipUser\", \"expire_time\")\n    returnType = \"boolean\"; paramCount = 0\n  }\n}.single().getMethodInstance(classLoader)",
+   "test_method": "여러 앱 버전에서 single()이 예외 없이 1개를 찾는지",
+   "failure_modes": "조건이 느슨하면 다중 매칭(single 예외), 앱이 문자열을 변경하면 실패",
+   "recovery": "조건 보강/fallback 매처",
+   "related": [
+    "dexkit:batch-using-strings",
+    "dexkit:cache-bridge-app-version",
+    "xposedbridge:xposed-helpers-reflection"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0 (Core/ 네이티브는 LGPL-3.0; Kotlin 파일 헤더에 LGPL 문구 잔존)",
+   "reuse": "adapt",
+   "reuse_notes": "라이브러리(Maven org.luckypray:dexkit)로 의존 권장. Core/ C++ 소스는 LGPL-3.0 — 동적 링크(libdexkit.so) 유지.",
+   "root_requirement": "none",
+   "approach": "native",
+   "category": "module-dev",
+   "android_min": 21,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "dexkit:batch-using-strings",
+   "name_ko": "batchFindMethodUsingStrings / batchFindClassUsingStrings 일괄 검색",
+   "name_en": "Batch find by strings",
+   "synonyms": [
+    "여러 메서드 한 번에 찾기",
+    "batch find",
+    "문자열 그룹 검색"
+   ],
+   "keywords": [
+    "batchFindMethodUsingStrings",
+    "batchFindClassUsingStrings",
+    "groups",
+    "addSearchGroup"
+   ],
+   "description": "키별 문자열 그룹 여러 개를 한 번의 DEX 스캔으로 검색해 Map<그룹키, 결과 리스트>를 돌려준다. 후킹 지점이 많을 때 개별 findMethod 반복보다 훨씬 빠르다.",
+   "mechanism": "BatchFindMethodUsingStrings.groups(map)/addSearchGroup(key, strings, matchType)로 쿼리 구성 → 네이티브가 문자열 인덱스를 한 번 순회하며 모든 그룹 매칭.",
+   "alt_approaches": [],
+   "code": [
+    {
+     "path": "dexkit/src/main/java/org/luckypray/dexkit/DexKitBridge.kt",
+     "lines": "175-200",
+     "symbols": [
+      "batchFindClassUsingStrings",
+      "batchFindMethodUsingStrings"
+     ],
+     "role": "API"
+    },
+    {
+     "path": "dexkit/src/main/java/org/luckypray/dexkit/query/BatchFindMethodUsingStrings.kt",
+     "lines": "170-230",
+     "symbols": [
+      "groups",
+      "addSearchGroup"
+     ],
+     "role": "쿼리"
+    }
+   ],
+   "call_flow": "bridge.batchFindMethodUsingStrings { addSearchGroup(\"vip\", listOf(...)) } → Map<String, MethodDataList>",
+   "android_apis": [],
+   "android_notes": "",
+   "example": "val r = bridge.batchFindMethodUsingStrings {\n  addSearchGroup(\"vip\", listOf(\"isVipUser\"))\n  addSearchGroup(\"ads\", listOf(\"ad_banner_show\"))\n}\nval vip = r[\"vip\"]!!.single()",
+   "test_method": "각 그룹 결과 개수 로그",
+   "failure_modes": "그룹별 결과가 비거나 다중일 수 있어 개별 검증 필요",
+   "recovery": "해당 없음",
+   "related": [
+    "dexkit:find-method-matchers"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0 (Core/ 네이티브는 LGPL-3.0; Kotlin 파일 헤더에 LGPL 문구 잔존)",
+   "reuse": "adapt",
+   "reuse_notes": "라이브러리(Maven org.luckypray:dexkit)로 의존 권장. Core/ C++ 소스는 LGPL-3.0 — 동적 링크(libdexkit.so) 유지.",
+   "root_requirement": "none",
+   "approach": "native",
+   "category": "module-dev",
+   "android_min": 21,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "dexkit:descriptor-serialization",
+   "name_ko": "검색 결과 descriptor 직렬화(DexMethod)로 앱 버전별 캐싱",
+   "name_en": "Caching results via DexMethod descriptor serialization",
+   "synonyms": [
+    "DexKit 결과 캐시",
+    "descriptor 저장",
+    "앱 업데이트 대응 캐시",
+    "toDexMethod",
+    "매번 검색 느림"
+   ],
+   "keywords": [
+    "MethodData.descriptor",
+    "toDexMethod",
+    "DexMethod",
+    "deserialize",
+    "getMethodInstance",
+    "versionCode"
+   ],
+   "description": "검색은 수백 ms~수 초가 걸리므로, 결과 MethodData.descriptor(Lcom/a/b;->c(I)Z 형식)를 대상 앱 versionCode/lastUpdateTime과 함께 저장해 두고, 다음 실행부터는 DexMethod(descriptor).getMethodInstance(classLoader)로 즉시 복원한다. 앱이 업데이트되면 키가 바뀌어 재검색.",
+   "mechanism": "MethodData.descriptor / toDexMethod(); DexMethod.deserialize(문자열) → getMethodInstance(loader)는 클래스 로드 후 이름·파라미터 타입으로 리플렉션 조회. 저장소는 모듈이 선택(SharedPreferences, 파일, remote prefs 등).",
+   "alt_approaches": [
+    {
+     "approach": "other",
+     "how": "DexKitCacheBridge(실험적) 사용",
+     "tradeoff": "자동 캐시·브리지 재사용"
+    }
+   ],
+   "code": [
+    {
+     "path": "dexkit/src/main/java/org/luckypray/dexkit/result/MethodData.kt",
+     "lines": "50-360",
+     "symbols": [
+      "descriptor",
+      "getMethodInstance",
+      "toDexMethod"
+     ],
+     "role": "결과 → descriptor"
+    },
+    {
+     "path": "dexkit/src/main/java/org/luckypray/dexkit/wrap/DexMethod.kt",
+     "lines": "30-170",
+     "symbols": [
+      "DexMethod",
+      "deserialize",
+      "getMethodInstance",
+      "getConstructorInstance"
+     ],
+     "role": "복원"
+    }
+   ],
+   "call_flow": "첫 실행: findMethod → descriptor 저장(key=pkg+versionCode) / 이후: DexMethod(desc).getMethodInstance(cl)",
+   "android_apis": [
+    "android.content.pm.PackageInfo.getLongVersionCode"
+   ],
+   "android_notes": "",
+   "example": "val key = \"vip@${pkgInfo.longVersionCode}\"\nval desc = cache.getString(key, null) ?: bridge.findMethod { matcher { usingStrings(\"isVipUser\") } }\n  .single().descriptor.also { cache.edit().putString(key, it).apply() }\nval m = DexMethod(desc).getMethodInstance(classLoader)",
+   "test_method": "두 번째 실행에서 DexKit 로드 없이 후킹되는지",
+   "failure_modes": "같은 versionCode로 재빌드된 앱(테스트 빌드) 캐시 오염",
+   "recovery": "캐시 키에 lastUpdateTime 포함 또는 캐시 삭제",
+   "related": [
+    "dexkit:cache-bridge-app-version",
+    "dexkit:find-method-matchers"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0 (Core/ 네이티브는 LGPL-3.0; Kotlin 파일 헤더에 LGPL 문구 잔존)",
+   "reuse": "adapt",
+   "reuse_notes": "라이브러리(Maven org.luckypray:dexkit)로 의존 권장. Core/ C++ 소스는 LGPL-3.0 — 동적 링크(libdexkit.so) 유지.",
+   "root_requirement": "none",
+   "approach": "native",
+   "category": "module-dev",
+   "android_min": 21,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "dexkit:cache-bridge-app-version",
+   "name_ko": "DexKitCacheBridge: appTag(패키지+버전) 네임스페이스 결과 캐시와 브리지 재사용",
+   "name_en": "DexKitCacheBridge with versioned appTag namespaces",
+   "synonyms": [
+    "DexKit 캐시 브리지",
+    "앱 업데이트 시 캐시 무효화",
+    "appTag versionCode",
+    "RecyclableBridge"
+   ],
+   "keywords": [
+    "DexKitCacheBridge",
+    "CachePolicy",
+    "init",
+    "create",
+    "appTag",
+    "clearCache",
+    "Cache",
+    "RecyclableBridge",
+    "getMethod",
+    "getMethodOrNull",
+    "idleTimeoutMillis"
+   ],
+   "description": "@DexKitExperimentalApi DexKitCacheBridge는 사용자 제공 Cache 구현(키-값 저장)에 검색 결과를 'dkcb:<appTag>:' 접두어로 저장하고, 캐시 미스 때만 DexKitBridge를 열어(유휴 5초 후 자동 close) 검색한다. appTag에 호스트 패키지명+versionName/versionCode를 넣으면 앱 업데이트 시 자동으로 새 네임스페이스가 된다.",
+   "mechanism": "init(cache)로 저장소 등록 → create(appTag, apkPath|dexArray|classLoader)가 RecyclableBridge 반환 → getMethod(key){ matcher } / getMethodOrNull: 캐시 조회 → 미스면 브리지 생성·검색·descriptor 저장. CacheBridgeKeys.cachePrefixOf/cacheKeyOf로 키 생성. 캐시는 프로세스 로컬이므로 멀티 프로세스는 MMKV/ContentProvider 등 공유 저장소 필요(문서).",
+   "alt_approaches": [
+    {
+     "approach": "other",
+     "how": "수동 descriptor 캐시",
+     "tradeoff": "실험적 API 의존 없음"
+    }
+   ],
+   "code": [
+    {
+     "path": "dexkit/src/main/java/org/luckypray/dexkit/DexKitCacheBridge.kt",
+     "lines": "50-440",
+     "symbols": [
+      "DexKitCacheBridge",
+      "CachePolicy",
+      "init",
+      "create",
+      "clearCache",
+      "Cache",
+      "RecyclableBridge",
+      "getMethod",
+      "getMethodOrNull"
+     ],
+     "role": "구현"
+    },
+    {
+     "path": "dexkit/src/main/java/org/luckypray/dexkit/cache/CacheBridgeKeys.kt",
+     "lines": "50-70",
+     "symbols": [
+      "cachePrefixOf",
+      "cacheKeyOf"
+     ],
+     "role": "키"
+    },
+    {
+     "path": "doc-source/src/en/guide/cache-bridge.md",
+     "lines": "150-190",
+     "symbols": [
+      "appTag"
+     ],
+     "role": "버전 네임스페이스 가이드"
+    }
+   ],
+   "call_flow": "DexKitCacheBridge.init(cache) → create(\"$pkg@$versionCode\", apk) → getMethod(\"vip\") { matcher {...} } → (miss) DexKitBridge 검색 → cache.put",
+   "android_apis": [],
+   "android_notes": "",
+   "example": "DexKitCacheBridge.init(MyPrefsCache(ctx))\nval b = DexKitCacheBridge.create(\"${lp.packageName}@$versionCode\", lp.appInfo.sourceDir)\nval m = b.getMethod(\"vip\") { matcher { usingStrings(\"isVipUser\") } }",
+   "test_method": "두 번째 실행 시 네이티브 브리지 미생성 확인(로그)",
+   "failure_modes": "실험적 API 변경 가능; appTag에 버전 누락 시 업데이트 후 잘못된 메서드",
+   "recovery": "DexKitCacheBridge.clearCache(appTag)",
+   "related": [
+    "dexkit:descriptor-serialization"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0 (Core/ 네이티브는 LGPL-3.0; Kotlin 파일 헤더에 LGPL 문구 잔존)",
+   "reuse": "adapt",
+   "reuse_notes": "라이브러리(Maven org.luckypray:dexkit)로 의존 권장. Core/ C++ 소스는 LGPL-3.0 — 동적 링크(libdexkit.so) 유지.",
+   "root_requirement": "none",
+   "approach": "native",
+   "category": "module-dev",
+   "android_min": 21,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "dexkit:callers-invokes-graph",
+   "name_ko": "호출 그래프 조회 (getCallMethods/getInvokeMethods, MethodData.callers) — deoptimize 대상 찾기",
+   "name_en": "Call graph queries (callers/invokes) for deoptimization",
+   "synonyms": [
+    "호출자 찾기",
+    "누가 이 메서드를 부르나",
+    "callers",
+    "deoptimize 대상",
+    "인라인 호출자"
+   ],
+   "keywords": [
+    "getCallMethods",
+    "getInvokeMethods",
+    "MethodData.callers",
+    "MethodData.invokes",
+    "getMethodData"
+   ],
+   "description": "특정 메서드를 호출하는 모든 메서드(callers)와 그 메서드가 호출하는 메서드(invokes)를 조회한다. 후킹한 짧은 메서드가 인라인되어 후크가 안 불릴 때 callers 전부를 XposedInterface.deoptimize에 넘기는 용도로 유용.",
+   "mechanism": "getMethodData(descriptor|Method)로 MethodData 얻은 후 .callers/.invokes(내부적으로 getCallMethods/getInvokeMethods 네이티브 호출, 코드 아이템의 invoke-* 명령 역색인).",
+   "alt_approaches": [
+    {
+     "approach": "root-shell",
+     "how": "dex2oat 인라이닝 전역 비활성",
+     "tradeoff": "프레임워크 기능 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "dexkit/src/main/java/org/luckypray/dexkit/DexKitBridge.kt",
+     "lines": "270-310",
+     "symbols": [
+      "getMethodData"
+     ],
+     "role": "MethodData 획득"
+    },
+    {
+     "path": "dexkit/src/main/java/org/luckypray/dexkit/DexKitBridge.kt",
+     "lines": "545-565",
+     "symbols": [
+      "getCallMethods",
+      "getInvokeMethods"
+     ],
+     "role": "그래프 API"
+    },
+    {
+     "path": "dexkit/src/main/java/org/luckypray/dexkit/result/MethodData.kt",
+     "lines": "235-255",
+     "symbols": [
+      "callers",
+      "invokes"
+     ],
+     "role": "편의 속성"
+    }
+   ],
+   "call_flow": "bridge.getMethodData(target).callers → forEach { deoptimize(it.getMethodInstance(cl)) }",
+   "android_apis": [],
+   "android_notes": "",
+   "example": "bridge.getMethodData(targetMethod)?.callers?.forEach {\n  deoptimize(it.getMethodInstance(classLoader))\n}",
+   "test_method": "deoptimize 후 후크 호출 빈도 비교",
+   "failure_modes": "리플렉션/람다 경유 호출은 그래프에 안 잡힘",
+   "recovery": "해당 없음",
+   "related": [
+    "lxapi:deoptimize",
+    "vector:deopt-inlined-callers"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0 (Core/ 네이티브는 LGPL-3.0; Kotlin 파일 헤더에 LGPL 문구 잔존)",
+   "reuse": "adapt",
+   "reuse_notes": "라이브러리(Maven org.luckypray:dexkit)로 의존 권장. Core/ C++ 소스는 LGPL-3.0 — 동적 링크(libdexkit.so) 유지.",
+   "root_requirement": "none",
+   "approach": "native",
+   "category": "module-dev",
+   "android_min": 21,
+   "android_max": null,
+   "permissions": [],
+   "vendor_notes": ""
+  }
+ ]
+}

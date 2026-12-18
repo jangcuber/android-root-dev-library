@@ -1,0 +1,52 @@
+{
+  "slug": "M66B/XPrivacyLua",
+  "url": "https://github.com/M66B/XPrivacyLua",
+  "description": "Really simple to use privacy manager for Android 6.0 Marshmallow and later",
+  "language": "Java",
+  "license": "GPL-3.0",
+  "license_class": "copyleft",
+  "stars": 559,
+  "forks": 178,
+  "archived": true,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2022-11-25T21:38:25Z",
+  "latest_release": "1.34",
+  "latest_release_at": "2022-09-16T17:22:35Z",
+  "topics": [
+    "android-app",
+    "privacy-protection"
+  ],
+  "maintenance": "archived",
+  "categories": [
+    "privacy-security"
+  ],
+  "score": -1.3,
+  "tier": "deep",
+  "via": [
+    "xposed-modules-repo",
+    "deep-pick"
+  ],
+  "xposed_package": "eu.faircode.xlua",
+  "fdroid_id": null,
+  "default_branch": "master",
+  "remote_head": "85a1e498d5a9dbb902ca3d83e987ae6eec377d7a",
+  "reuse_value": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "alternatives": null,
+  "root_requirement": null,
+  "notes": null,
+  "buildability": null,
+  "analyzed_commit": null,
+  "dependencies": null,
+  "security_risk": null,
+  "key_paths": null,
+  "code_quality": null,
+  "analysis_status": null,
+  "android_versions": null,
+  "permissions": null,
+  "refreshed_at": "2026-12-18T01:57:53Z",
+  "alias": null,
+  "aliases": []
+}

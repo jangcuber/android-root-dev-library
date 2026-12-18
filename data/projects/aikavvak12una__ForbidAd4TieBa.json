@@ -1,0 +1,52 @@
+{
+  "slug": "aikavvak12una/ForbidAd4TieBa",
+  "url": "https://github.com/aikavvak12una/ForbidAd4TieBa",
+  "description": "贴吧净化 Xposed 模块，用于自定义信息流推荐内容并提供一些扩展功能",
+  "language": "Kotlin",
+  "license": "GPL-3.0",
+  "license_class": "copyleft",
+  "stars": 309,
+  "forks": 7,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-12-15T00:59:58Z",
+  "latest_release": "51-26120901",
+  "latest_release_at": "2026-12-09T15:14:09Z",
+  "topics": [
+    "lsposed",
+    "xposed"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "xposed-framework"
+  ],
+  "score": 13.88,
+  "tier": "curated",
+  "via": [
+    "search:topic:lsposed",
+    "search:topic:xposed",
+    "xposed-modules-repo"
+  ],
+  "xposed_package": "com.forbidad4tieba.hook",
+  "fdroid_id": null,
+  "default_branch": "main",
+  "remote_head": "c15c08eb242ac83b2387717c1edc760a71b1512d",
+  "aliases": [],
+  "android_versions": null,
+  "code_quality": null,
+  "root_requirement": null,
+  "security_risk": null,
+  "reuse_value": null,
+  "key_paths": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "analyzed_commit": null,
+  "permissions": null,
+  "buildability": null,
+  "notes": null,
+  "dependencies": null,
+  "analysis_status": null,
+  "refreshed_at": "2026-12-18T01:57:53Z"
+}

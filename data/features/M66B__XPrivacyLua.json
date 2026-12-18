@@ -1,0 +1,636 @@
+{
+ "project": "M66B/XPrivacyLua",
+ "commit": "85a1e498d5a9dbb902ca3d83e987ae6eec377d7a",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:input-domain",
+ "project_summary": {
+  "features_summary": "Xposed 기반 앱별 프라이버시 훅: JSON 정의 + Lua 스크립트 런타임, SettingsProvider IPC, 식별자/위치/앱목록 위조 / Per-app privacy hooks with JSON+Lua runtime",
+  "android_versions": {
+   "min_api": 23,
+   "target_api": 30,
+   "notes": "Android 6~14 대상(API 33 진입점 분기). LSPosed 스코프: 대상 앱 + android + com.android.providers.settings"
+  },
+  "devices_roms": "AOSP/OEM 무관(공개 API 훅 위주)",
+  "root_requirement": "xposed",
+  "permissions": [],
+  "dependencies": [
+   "Xposed API 82 (compileOnly)",
+   "LuaJ (bundled sources)"
+  ],
+  "buildability": "Gradle Android 앱. not built here (unverified)",
+  "code_quality": 4,
+  "security_risk": "모든 앱 프로세스와 system uid SettingsProvider 에 코드 주입; 사용자 정의 Lua 가 임의 코드 실행 가능(luajava). 프로 기능 지문 검사 존재",
+  "reuse_value": 4,
+  "alternatives": [
+   "Dr-TSNG/Hide-My-Applist",
+   "rovo89/XposedAppSettings",
+   "M66B/XPrivacy (legacy)"
+  ],
+  "key_paths": {
+   "xposed entry": "app/src/main/java/eu/faircode/xlua/XLua.java",
+   "hook model": "app/src/main/java/eu/faircode/xlua/XHook.java",
+   "IPC/DB": "app/src/main/java/eu/faircode/xlua/XProvider.java",
+   "Lua param API": "app/src/main/java/eu/faircode/xlua/XParam.java",
+   "definitions": "app/src/main/assets/hooks.json"
+  }
+ },
+ "features": [
+  {
+   "id": "xlua:declarative-hook-definitions",
+   "name_ko": "선언적 훅 정의 (hooks.json: 클래스/메서드/Lua 스크립트)",
+   "name_en": "Declarative hook definitions in JSON with Lua scripts",
+   "synonyms": [
+    "모듈 개발 없이 Xposed 훅 추가",
+    "hook definition json",
+    "custom hook xprivacylua",
+    "런타임 훅 정의"
+   ],
+   "keywords": [
+    "hooks.json",
+    "XHook.readHooks",
+    "luaScript",
+    "className",
+    "methodName",
+    "parameterTypes",
+    "minSdk",
+    "optional",
+    "resolveClassName"
+   ],
+   "category": "privacy-security",
+   "description": "훅을 코드가 아닌 데이터로 정의: collection/group/name/className/methodName/parameterTypes/returnType/minSdk/maxSdk/optional/luaScript 필드. 기본 190여 개 훅이 APK assets/hooks.json 에 있고 '@이름' 은 assets/이름.lua 로 치환. className 은 TelephonyManager 같은 공개 클래스명을 실제 시스템 서비스 구현 클래스로 해석(resolveClassName). 사용자 정의 훅은 DB 에 저장되어 재부팅 없이 앱 재시작만으로 적용.",
+   "mechanism": "XHook.readHooks 가 APK zip 에서 hooks.json(주석 허용) 파싱 -> XHook.fromJSONObject -> validate; XProvider.loadHooks 가 builtins + DB 사용자 훅 병합.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "LSPosed 모듈에 훅을 하드코딩",
+     "tradeoff": "단순·빠름, 변경 시 재빌드/재부팅"
+    },
+    {
+     "approach": "other",
+     "how": "Frida 스크립트(JS) 를 frida-gadget/zygisk-frida 로 주입",
+     "tradeoff": "더 유연하나 탐지되기 쉽고 상주형 아님"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/eu/faircode/xlua/XHook.java",
+     "lines": "180-227",
+     "symbols": [
+      "resolveClassName"
+     ],
+     "role": "public -> impl class mapping"
+    },
+    {
+     "path": "app/src/main/java/eu/faircode/xlua/XHook.java",
+     "lines": "230-260",
+     "symbols": [
+      "XHook.readHooks",
+      "hooks.json"
+     ],
+     "role": "load builtin definitions"
+    },
+    {
+     "path": "app/src/main/java/eu/faircode/xlua/XHook.java",
+     "lines": "348-420",
+     "symbols": [
+      "fromJSONObject",
+      "validate"
+     ],
+     "role": "parse/validate"
+    },
+    {
+     "path": "app/src/main/assets/hooks.json",
+     "lines": "1-80",
+     "symbols": [
+      "luaScript",
+      "methodName"
+     ],
+     "role": "builtin hook data"
+    },
+    {
+     "path": "app/src/main/java/eu/faircode/xlua/XProvider.java",
+     "lines": "1119-1163",
+     "symbols": [
+      "loadHooks"
+     ],
+     "role": "merge builtin + user hooks"
+    }
+   ],
+   "call_flow": "XProvider.loadHooks -> XHook.readHooks(apk assets) -> per hook validate -> stored map; app process queries getAssignedHooks2",
+   "android_apis": [
+    "XposedBridge.hookMethod"
+   ],
+   "android_notes": "minSdk 23, targetSdk 30. 각 훅에 minSdk/maxSdk 필드로 버전별 분기(예: getInstalledPackages.33 은 API 33 의 PackageInfoFlags 오버로드).",
+   "example": "{\"collection\":\"Privacy\",\"group\":\"Read.Telephony\",\"name\":\"TelephonyManager/getImei\",\"className\":\"android.telephony.TelephonyManager\",\"methodName\":\"getImei\",\"parameterTypes\":[],\"returnType\":\"java.lang.String\",\"minSdk\":26,\"luaScript\":\"@value_imei\"}",
+   "test_method": "adb logcat -s XLua (훅 로드/적용 로그); XPrivacyLua 앱에서 정의 토글 후 대상 앱 강제종료/재실행",
+   "failure_modes": "메서드 시그니처 불일치 시 해당 훅만 예외로 보고(optional=true 는 무시)",
+   "related": [
+    "xlua:lua-hook-runtime"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 그대로 복사하면 결과물도 GPL-3.0. 구조(선언적 훅 JSON + Lua 스크립트 + SettingsProvider 경유 IPC)만 참고해 재구현 권장",
+   "license_note": "GPL-3.0 (LuaJ 는 MIT 계열 별도 라이선스, assets 스크립트도 GPL)",
+   "approach": "xposed",
+   "root_requirement": "xposed",
+   "android_min": 23,
+   "android_max": null,
+   "recovery": "LSPosed 에서 XPrivacyLua 모듈 비활성화 후 재부팅; 문제 앱만이면 XPrivacyLua 에서 해당 앱 훅 해제 후 강제 종료. 최후수단: adb shell rm -r /data/system/xlua (root)",
+   "vendor_notes": "",
+   "permissions": []
+  },
+  {
+   "id": "xlua:lua-hook-runtime",
+   "name_ko": "Lua 스크립트 기반 Xposed 훅 런타임 (before/after, 인자·반환값 조작)",
+   "name_en": "Lua-scripted Xposed hook runtime with before/after callbacks",
+   "synonyms": [
+    "LuaJ xposed",
+    "스크립트로 반환값 바꾸기",
+    "훅 런타임 엔진",
+    "param:setResult"
+   ],
+   "keywords": [
+    "LuaC.instance.compile",
+    "JsePlatform.standardGlobals",
+    "XParam",
+    "getArgument",
+    "setResult",
+    "getSetting",
+    "makeApplication",
+    "newApplication"
+   ],
+   "category": "privacy-security",
+   "description": "모든 앱 프로세스에서 LoadedApk.makeApplication(API 33+ Instrumentation.newApplication) 직후 자기 패키지에 할당된 훅 목록과 설정을 XPrivacyLua 콘텐츠 프로바이더로 조회하고, Lua 스크립트를 LuaC 로 컴파일(스크립트별 캐시)한 뒤 XposedBridge.hookMethod 로 before/after 콜백에서 Lua 함수 before(hook,param)/after(hook,param) 를 호출. 스레드별 Globals, param 객체(XParam)로 this/인자/결과/설정 접근, 반환 true 이면 사용(restricted) 이벤트를 보고. 필드 훅('#필드명')도 지원. isolated uid(99000-99999) 는 건너뜀.",
+   "mechanism": "XLua.handleLoadPackage -> hookApplication -> hookPackage: query xlua.getAssignedHooks2/getSettings -> resolveClass/resolveMember -> XposedBridge.hookMethod(XC_MethodHook{ execute(param,'before'|'after') }) -> globals.get(fn).invoke(hook, XParam)",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "Kotlin/Java 하드코딩 훅 (XC_MethodReplacement)",
+     "tradeoff": "성능 우수, 동적 변경 불가"
+    },
+    {
+     "approach": "zygisk",
+     "how": "Zygisk + LSPlant/Pine 로 ART 메서드 훅",
+     "tradeoff": "Xposed 프레임워크 불필요, 구현 난이도 높음"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/eu/faircode/xlua/XLua.java",
+     "lines": "83-97",
+     "symbols": [
+      "XLua.handleLoadPackage"
+     ],
+     "role": "dispatch by package"
+    },
+    {
+     "path": "app/src/main/java/eu/faircode/xlua/XLua.java",
+     "lines": "242-275",
+     "symbols": [
+      "hookApplication",
+      "makeApplication",
+      "newApplication"
+     ],
+     "role": "app entry"
+    },
+    {
+     "path": "app/src/main/java/eu/faircode/xlua/XLua.java",
+     "lines": "277-600",
+     "symbols": [
+      "hookPackage",
+      "getAssignedHooks2",
+      "LuaC",
+      "hookMethod"
+     ],
+     "role": "compile + install hooks"
+    },
+    {
+     "path": "app/src/main/java/eu/faircode/xlua/XLua.java",
+     "lines": "780-830",
+     "symbols": [
+      "getGlobals",
+      "standardGlobals"
+     ],
+     "role": "Lua env"
+    },
+    {
+     "path": "app/src/main/java/eu/faircode/xlua/XParam.java",
+     "lines": "98-190",
+     "symbols": [
+      "getThis",
+      "getArgument",
+      "setArgument",
+      "getResult",
+      "setResult",
+      "getSetting"
+     ],
+     "role": "API exposed to Lua"
+    }
+   ],
+   "call_flow": "Zygote -> app: LoadedApk.makeApplication (after) -> ContentResolver.query(xlua getAssignedHooks2) -> compile Lua -> XposedBridge.hookMethod -> on call: Lua before/after -> report(use) via SettingsProvider call",
+   "android_apis": [
+    "XposedBridge.hookMethod",
+    "ContentResolver.query/call"
+   ],
+   "android_notes": "Android 13(API 33) 부터 앱 진입 훅 지점을 Instrumentation.newApplication 으로 변경. LSPosed 스코프에 대상 앱과 'android', 'com.android.providers.settings' 필요.",
+   "example": "-- Lua (원저작 아닌 요지)\nfunction after(hook, param)\n  local r = param:getResult()\n  if r == nil then return false end\n  param:setResult(param:getSetting('value.serial') or 'unknown')\n  return true\nend",
+   "test_method": "adb logcat | grep -i xlua; 대상 앱 강제종료 후 재실행: adb shell am force-stop <pkg> && adb shell monkey -p <pkg> 1",
+   "failure_modes": "Lua 예외 시 훅 단위로 보고 후 원래 동작; 스크립트 루프는 앱 ANR 유발 가능",
+   "related": [
+    "xlua:declarative-hook-definitions",
+    "xlua:settingsprovider-ipc-bridge"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 그대로 복사하면 결과물도 GPL-3.0. 구조(선언적 훅 JSON + Lua 스크립트 + SettingsProvider 경유 IPC)만 참고해 재구현 권장",
+   "license_note": "GPL-3.0 (LuaJ 는 MIT 계열 별도 라이선스, assets 스크립트도 GPL)",
+   "approach": "xposed",
+   "root_requirement": "xposed",
+   "android_min": 23,
+   "android_max": null,
+   "recovery": "LSPosed 에서 XPrivacyLua 모듈 비활성화 후 재부팅; 문제 앱만이면 XPrivacyLua 에서 해당 앱 훅 해제 후 강제 종료. 최후수단: adb shell rm -r /data/system/xlua (root)",
+   "vendor_notes": "",
+   "permissions": []
+  },
+  {
+   "id": "xlua:settingsprovider-ipc-bridge",
+   "name_ko": "SettingsProvider 훅을 이용한 system 권한 IPC·설정 DB (/data/system/xlua)",
+   "name_en": "IPC and storage via hooked SettingsProvider call/query (DB in /data/system/xlua)",
+   "synonyms": [
+    "모듈 앱과 대상 앱 통신",
+    "XSharedPreferences 대체",
+    "xposed module ipc",
+    "/data/system 에 설정 저장"
+   ],
+   "keywords": [
+    "SettingsProvider",
+    "XProvider.call",
+    "XProvider.query",
+    "xlua.getAssignedHooks2",
+    "enforcePermission",
+    "xlua.db",
+    "Settings.System CONTENT_URI"
+   ],
+   "category": "privacy-security",
+   "description": "com.android.providers.settings 프로세스(system uid)의 SettingsProvider.call/query 를 훅해 method 'xlua' 또는 projection 'xlua.*' 요청을 XProvider 로 우회한다. 모든 앱이 이미 접근 가능한 settings 프로바이더를 통로로 써서 별도 서비스·world-readable 파일 없이 훅 목록/설정/사용로그를 주고받고, 데이터는 /data/system/xlua/xlua.db(SQLite)에 저장. 쓰기 계열은 enforcePermission 으로 호출자 uid(system 또는 XPrivacyLua 와 같은 서명)를 검사.",
+   "mechanism": "XLua.hookSettings: XposedBridge.hookMethod(SettingsProvider.call) before -> if 'xlua'.equals(method) XProvider.call(...) setResult; hookMethod(query) projection[0] startsWith 'xlua.' -> XProvider.query. XProvider.getDatabase 는 Environment.getDataDirectory()/system/xlua/xlua.db.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "LSPosed new XSharedPreferences / remote preferences (LSPosed API 93+)",
+     "tradeoff": "공식 지원, LSPosed 의존"
+    },
+    {
+     "approach": "xposed",
+     "how": "system_server 에 ServiceManager.addService 로 커스텀 바인더 등록",
+     "tradeoff": "SELinux 정책/서비스 등록 제한(Android 8+)"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/eu/faircode/xlua/XLua.java",
+     "lines": "175-240",
+     "symbols": [
+      "hookSettings",
+      "XProvider.call",
+      "XProvider.query"
+     ],
+     "role": "SettingsProvider hooks"
+    },
+    {
+     "path": "app/src/main/java/eu/faircode/xlua/XProvider.java",
+     "lines": "96-200",
+     "symbols": [
+      "XProvider.call",
+      "XProvider.query",
+      "getAssignedHooks2"
+     ],
+     "role": "IPC dispatcher"
+    },
+    {
+     "path": "app/src/main/java/eu/faircode/xlua/XProvider.java",
+     "lines": "1083-1117",
+     "symbols": [
+      "enforcePermission"
+     ],
+     "role": "caller check"
+    },
+    {
+     "path": "app/src/main/java/eu/faircode/xlua/XProvider.java",
+     "lines": "1165-1185",
+     "symbols": [
+      "getDatabase",
+      "xlua.db",
+      "isVirtualXposed"
+     ],
+     "role": "DB location"
+    }
+   ],
+   "call_flow": "module/app -> ContentResolver.call(content://settings/system, 'xlua', method, extras) -> SettingsProvider.call (hooked, system uid) -> XProvider.call -> SQLite /data/system/xlua/xlua.db",
+   "android_apis": [
+    "ContentResolver.call",
+    "SettingsProvider.call (internal)",
+    "SQLiteDatabase.openOrCreateDatabase"
+   ],
+   "android_notes": "system uid 프로세스라 /data/system 쓰기 가능. VirtualXposed 에서는 앱 filesDir 로 대체. Android 14+ 에서도 SettingsProvider 구조 유지.",
+   "example": "val b = contentResolver.call(Settings.System.CONTENT_URI, \"xlua\", \"getSetting\", Bundle().apply{ putInt(\"user\",0); putString(\"category\",\"global\"); putString(\"name\",\"x\") })",
+   "test_method": "adb shell su -c 'ls -l /data/system/xlua/'; adb shell su -c 'sqlite3 /data/system/xlua/xlua.db .tables'",
+   "failure_modes": "'com.android.providers.settings' 스코프 누락 시 모든 앱 훅 미적용; DB 손상 시 설정 초기화",
+   "related": [
+    "xlua:lua-hook-runtime"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 그대로 복사하면 결과물도 GPL-3.0. 구조(선언적 훅 JSON + Lua 스크립트 + SettingsProvider 경유 IPC)만 참고해 재구현 권장",
+   "license_note": "GPL-3.0 (LuaJ 는 MIT 계열 별도 라이선스, assets 스크립트도 GPL)",
+   "approach": "xposed",
+   "root_requirement": "xposed",
+   "android_min": 23,
+   "android_max": null,
+   "recovery": "LSPosed 에서 XPrivacyLua 모듈 비활성화 후 재부팅; 문제 앱만이면 XPrivacyLua 에서 해당 앱 훅 해제 후 강제 종료. 최후수단: adb shell rm -r /data/system/xlua (root)",
+   "vendor_notes": "",
+   "permissions": []
+  },
+  {
+   "id": "xlua:fake-device-identifiers",
+   "name_ko": "기기 식별자 위조 (IMEI, 시리얼, ANDROID_ID, 광고 ID, 시스템 속성)",
+   "name_en": "Spoofing device identifiers (IMEI, serial, ANDROID_ID, advertising ID, system properties)",
+   "synonyms": [
+    "IMEI 위조",
+    "안드로이드 ID 변경",
+    "device id spoof",
+    "광고 ID 숨기기",
+    "ro.serialno 위조"
+   ],
+   "keywords": [
+    "TelephonyManager.getImei",
+    "getDeviceId",
+    "Build.getSerial",
+    "Settings.Secure.getString android_id",
+    "AdvertisingIdClient$Info.getId",
+    "SystemProperties.get",
+    "value.imei"
+   ],
+   "category": "privacy-security",
+   "description": "Read.Identifiers/Read.Telephony 그룹 훅의 after 스크립트가 반환값을 설정값(value.imei, value.serial, value.android_id 등) 또는 기본 가짜값으로 치환. Settings.Secure.getString 은 name 이 android_id 일 때만, SystemProperties.get 은 시리얼 등 민감 키만 바꾼다. 전화 기능 유무(getPhoneType) 확인 후 처리.",
+   "mechanism": "hooks.json 정의(TelephonyManager/Build/Settings.Secure/SystemProperties/AdvertisingIdClient) + assets value_imei.lua, value_serial.lua, settingssecure_getstring.lua, systemproperties_get.lua, advertisingidclient$info_getid.lua -> param:getSetting -> param:setResult.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "Android 8+ 는 ANDROID_ID 가 앱 서명별로 분리, Android 10+ 는 IMEI/시리얼 접근 자체가 제한(READ_PRIVILEGED_PHONE_STATE)",
+     "tradeoff": "OS 기본 보호로 상당 부분 해결"
+    },
+    {
+     "approach": "magisk-module",
+     "how": "resetprop ro.serialno 등 속성 변경",
+     "tradeoff": "전역 적용, 앱별 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/assets/value_imei.lua",
+     "lines": "1-38",
+     "symbols": [
+      "getPhoneType",
+      "value.imei",
+      "setResult"
+     ],
+     "role": "IMEI after-hook"
+    },
+    {
+     "path": "app/src/main/assets/value_serial.lua",
+     "lines": "1-31",
+     "symbols": [
+      "setResult"
+     ],
+     "role": "serial"
+    },
+    {
+     "path": "app/src/main/assets/settingssecure_getstring.lua",
+     "lines": "18-50",
+     "symbols": [
+      "value.android_id",
+      "setResult"
+     ],
+     "role": "ANDROID_ID"
+    },
+    {
+     "path": "app/src/main/assets/systemproperties_get.lua",
+     "lines": "1-63",
+     "symbols": [
+      "setResult"
+     ],
+     "role": "system properties"
+    },
+    {
+     "path": "app/src/main/assets/hooks.json",
+     "lines": "1-2943",
+     "symbols": [
+      "Read.Identifiers",
+      "Read.Telephony"
+     ],
+     "role": "hook definitions"
+    }
+   ],
+   "call_flow": "app -> TelephonyManager.getImei() -> (after hook) value_imei.lua after(hook,param) -> param:setResult(fake)",
+   "android_apis": [
+    "TelephonyManager.getImei",
+    "Build.getSerial",
+    "Settings.Secure.ANDROID_ID",
+    "android.os.SystemProperties.get"
+   ],
+   "android_notes": "Android 10+ 일반 앱은 IMEI/시리얼 접근 불가라 효과는 시스템/특권 앱·구버전에서 주로 의미. ANDROID_ID 는 8+ 앱별 값.",
+   "example": "adb shell settings get secure android_id   # 실제 값 비교용(셸 uid 값)",
+   "test_method": "Device Info 류 앱에서 IMEI/ANDROID_ID 확인 -> XPrivacyLua 에서 Read.Identifiers 적용 -> adb shell am force-stop <pkg> 후 재확인; adb logcat | grep -i xlua",
+   "failure_modes": "네이티브(__system_property_get) 경로나 /proc, getprop 셸 호출은 우회 못함",
+   "related": [
+    "xlua:lua-hook-runtime"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 그대로 복사하면 결과물도 GPL-3.0. 구조(선언적 훅 JSON + Lua 스크립트 + SettingsProvider 경유 IPC)만 참고해 재구현 권장",
+   "license_note": "GPL-3.0 (LuaJ 는 MIT 계열 별도 라이선스, assets 스크립트도 GPL)",
+   "approach": "xposed",
+   "root_requirement": "xposed",
+   "android_min": 23,
+   "android_max": null,
+   "recovery": "LSPosed 에서 XPrivacyLua 모듈 비활성화 후 재부팅; 문제 앱만이면 XPrivacyLua 에서 해당 앱 훅 해제 후 강제 종료. 최후수단: adb shell rm -r /data/system/xlua (root)",
+   "vendor_notes": "",
+   "permissions": []
+  },
+  {
+   "id": "xlua:fake-location",
+   "name_ko": "위치 위조/흐리기 (Location.createFromParcel 훅)",
+   "name_en": "Location spoofing / coarsening via Location.createFromParcel hook",
+   "synonyms": [
+    "가짜 GPS xposed",
+    "위치 흐리게",
+    "fake location per app",
+    "mock location 없이 위치 변경"
+   ],
+   "keywords": [
+    "Location.createFromParcel",
+    "location.type",
+    "coarse",
+    "set",
+    "randomoffset",
+    "Get.Location",
+    "getLastKnownLocation"
+   ],
+   "category": "privacy-security",
+   "description": "앱 프로세스로 넘어오는 모든 Location 객체(Binder Parcel 역직렬화 시점)를 after 훅에서 수정: location.type 설정이 'set' 이면 지정 위도/경도, 'coarse' 면 정확도에 따라 랜덤 오프셋을 더해 흐림. 개별 API(getLastKnownLocation, 리스너, FusedLocation) 대신 Parcel 진입점 하나로 대부분 경로를 덮는다.",
+   "mechanism": "hooks.json Get.Location 그룹 + location_createfromparcel.lua: param:getResult() -> setLatitude/setLongitude, accuracy 조정.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "개발자 옵션 모의 위치 앱 + LocationManager.addTestProvider",
+     "tradeoff": "전역, 앱이 isFromMockProvider 로 탐지 가능"
+    },
+    {
+     "approach": "xposed",
+     "how": "LocationManagerService(system_server) 에서 앱 uid 별 위치 치환",
+     "tradeoff": "앱 측 훅 회피 불가하나 버전 의존"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/assets/location_createfromparcel.lua",
+     "lines": "1-73",
+     "symbols": [
+      "location.type",
+      "coarse",
+      "setLatitude"
+     ],
+     "role": "location rewrite"
+    },
+    {
+     "path": "app/src/main/assets/hooks.json",
+     "lines": "610-720",
+     "symbols": [
+      "Get.Location",
+      "Location.createFromParcel"
+     ],
+     "role": "definitions"
+    }
+   ],
+   "call_flow": "LocationManagerService -> Binder -> app Parcel -> Location$1.createFromParcel (after hook) -> Lua rewrite -> app callback",
+   "android_apis": [
+    "android.location.Location",
+    "Parcelable.Creator.createFromParcel"
+   ],
+   "android_notes": "Android 12+ 정밀/대략 위치 권한 분리로 OS 차원 coarse 가능. Google Play services Fused 위치도 Parcel 경유라 대체로 적용.",
+   "example": "adb shell cmd location set-location-enabled true; adb shell dumpsys location | grep -i 'last location'",
+   "test_method": "지도 앱에서 위치 확인 -> Get.Location 적용 + location.type=set 설정 -> 강제종료 후 재실행; adb logcat | grep -i xlua",
+   "failure_modes": "IP 기반·Wi-Fi 스캔·셀 정보 경로는 별도 그룹 필요; 네이티브 GNSS 직접 접근 불가",
+   "related": [
+    "xlua:fake-device-identifiers"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 그대로 복사하면 결과물도 GPL-3.0. 구조(선언적 훅 JSON + Lua 스크립트 + SettingsProvider 경유 IPC)만 참고해 재구현 권장",
+   "license_note": "GPL-3.0 (LuaJ 는 MIT 계열 별도 라이선스, assets 스크립트도 GPL)",
+   "approach": "xposed",
+   "root_requirement": "xposed",
+   "android_min": 23,
+   "android_max": null,
+   "recovery": "LSPosed 에서 XPrivacyLua 모듈 비활성화 후 재부팅; 문제 앱만이면 XPrivacyLua 에서 해당 앱 훅 해제 후 강제 종료. 최후수단: adb shell rm -r /data/system/xlua (root)",
+   "vendor_notes": "",
+   "permissions": []
+  },
+  {
+   "id": "xlua:filter-installed-apps",
+   "name_ko": "설치된 앱 목록 숨기기 (자기 자신만 보이게 필터)",
+   "name_en": "Hiding installed apps by filtering PackageManager results to caller uid",
+   "synonyms": [
+    "설치 앱 목록 숨김",
+    "루팅 앱 탐지 회피",
+    "app list hide",
+    "getInstalledPackages 필터"
+   ],
+   "keywords": [
+    "generic_filter_by_uid",
+    "getInstalledPackages",
+    "getInstalledApplications",
+    "queryIntentActivities",
+    "Get.Applications",
+    "applicationInfo.uid"
+   ],
+   "category": "privacy-security",
+   "description": "Get.Applications 그룹(23개 훅: getInstalledPackages/Applications, queryIntent*, getPackagesForUid 등, API 33 Flags 오버로드 포함)의 after 스크립트가 결과 List 를 순회하며 PackageInfo/ResolveInfo 의 uid 가 호출 앱 uid 와 다른 항목을 제거해 앱이 자기 자신만 보게 한다.",
+   "mechanism": "generic_filter_by_uid.lua: cuid = param:getUid(); result list 에서 item.applicationInfo.uid 또는 activityInfo/serviceInfo/providerInfo.applicationInfo.uid 비교 후 remove.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "Android 11+ 패키지 가시성(queries) 기본 필터링",
+     "tradeoff": "QUERY_ALL_PACKAGES 권한 앱은 여전히 전체 조회"
+    },
+    {
+     "approach": "zygisk",
+     "how": "Shamiko/HMA(Hide My Applist, system_server AppsFilter 훅)",
+     "tradeoff": "system_server 측이라 우회 어렵고 앱별 화이트리스트 제공"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/assets/generic_filter_by_uid.lua",
+     "lines": "18-58",
+     "symbols": [
+      "getUid",
+      "applicationInfo"
+     ],
+     "role": "list filter"
+    },
+    {
+     "path": "app/src/main/assets/hooks.json",
+     "lines": "185-280",
+     "symbols": [
+      "getInstalledPackages",
+      "generic_filter_by_uid"
+     ],
+     "role": "definitions"
+    }
+   ],
+   "call_flow": "app -> PackageManager.getInstalledPackages (ApplicationPackageManager) -> after hook -> generic_filter_by_uid.lua -> filtered list",
+   "android_apis": [
+    "PackageManager.getInstalledPackages",
+    "PackageManager.queryIntentActivities"
+   ],
+   "android_notes": "앱 프로세스 측 필터라 Binder 직접 호출(IPackageManager)이나 /data/app 스캔, pm list packages 셸 호출은 우회 못함.",
+   "example": "adb shell pm list packages | wc -l   # 비교 기준",
+   "test_method": "패키지 목록 앱에서 개수 확인 -> Get.Applications 적용 -> 강제종료/재실행 후 자기 자신만 표시되는지 확인",
+   "failure_modes": "앱이 다른 앱 존재를 필요로 하는 기능(공유, 연동) 깨짐",
+   "related": [
+    "xlua:lua-hook-runtime"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 그대로 복사하면 결과물도 GPL-3.0. 구조(선언적 훅 JSON + Lua 스크립트 + SettingsProvider 경유 IPC)만 참고해 재구현 권장",
+   "license_note": "GPL-3.0 (LuaJ 는 MIT 계열 별도 라이선스, assets 스크립트도 GPL)",
+   "approach": "xposed",
+   "root_requirement": "xposed",
+   "android_min": 23,
+   "android_max": null,
+   "recovery": "LSPosed 에서 XPrivacyLua 모듈 비활성화 후 재부팅; 문제 앱만이면 XPrivacyLua 에서 해당 앱 훅 해제 후 강제 종료. 최후수단: adb shell rm -r /data/system/xlua (root)",
+   "vendor_notes": "",
+   "permissions": []
+  }
+ ]
+}

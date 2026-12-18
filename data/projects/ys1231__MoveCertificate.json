@@ -1,0 +1,53 @@
+{
+  "slug": "ys1231/MoveCertificate",
+  "url": "https://github.com/ys1231/MoveCertificate",
+  "description": "支持Android7-17移动证书，兼容magiskv20.4+/kernelsu/APatch, Support Android7-17, compatible with magiskv20.4+/kernelsu/APatch",
+  "language": "TypeScript",
+  "license": "Apache-2.0",
+  "license_class": "permissive",
+  "stars": 2057,
+  "forks": 196,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-12-07T15:58:54Z",
+  "latest_release": "v1.6.2",
+  "latest_release_at": "2026-09-02T13:23:27Z",
+  "topics": [
+    "android14",
+    "movecert",
+    "movecertificate",
+    "module"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "root-solution"
+  ],
+  "score": 15.33,
+  "tier": "curated",
+  "via": [
+    "awesome:docs/apps-and-modules/security.md"
+  ],
+  "xposed_package": null,
+  "fdroid_id": null,
+  "default_branch": "main",
+  "remote_head": "aba8e470dd318ee889c12cbfe79f7f7c899c4209",
+  "analyzed_commit": null,
+  "security_risk": null,
+  "key_paths": null,
+  "reuse_value": null,
+  "permissions": null,
+  "analysis_status": null,
+  "notes": null,
+  "features_summary": null,
+  "buildability": null,
+  "root_requirement": null,
+  "dependencies": null,
+  "android_versions": null,
+  "code_quality": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "refreshed_at": "2026-12-18T01:57:53Z",
+  "alias": null,
+  "aliases": []
+}

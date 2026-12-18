@@ -1,0 +1,53 @@
+{
+  "slug": "ravindu644/VirtualAP",
+  "url": "https://github.com/ravindu644/VirtualAP",
+  "description": "Turn your rooted Android phone into a real router - hostapd-powered hotspot with VPN tunneling, Wi-Fi repeater mode, and a static gateway, all from a 7MB APK",
+  "language": "C",
+  "license": "GPL-3.0",
+  "license_class": "copyleft",
+  "stars": 176,
+  "forks": 28,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-12-17T06:58:51Z",
+  "latest_release": "v3.1.0",
+  "latest_release_at": "2026-12-06T09:04:42Z",
+  "topics": [
+    "droidspaces",
+    "hotspot",
+    "openwrt",
+    "wifi"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "app-management",
+    "network"
+  ],
+  "score": 13.5,
+  "tier": "curated",
+  "via": [
+    "awesome:docs/apps-and-modules/networking.md"
+  ],
+  "xposed_package": null,
+  "fdroid_id": null,
+  "default_branch": "main",
+  "remote_head": "c14770b91b0a5db569e91095db43cde8b47ddb89",
+  "aliases": [],
+  "android_versions": null,
+  "code_quality": null,
+  "root_requirement": null,
+  "security_risk": null,
+  "reuse_value": null,
+  "key_paths": null,
+  "alternatives": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "analyzed_commit": null,
+  "permissions": null,
+  "buildability": null,
+  "notes": null,
+  "dependencies": null,
+  "analysis_status": null,
+  "refreshed_at": "2026-12-18T01:57:53Z"
+}

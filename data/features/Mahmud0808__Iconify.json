@@ -1,0 +1,1325 @@
+{
+ "project": "Mahmud0808/Iconify",
+ "commit": "9a201683a6b108e4863e9943f76873f02bb099eb",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:systemui-domain",
+ "project_summary": {
+  "features_summary": "Pixel/AOSP용 루트 테마 앱: 기기 내 aapt2로 RRO 오버레이 컴파일·설치, cmd overlay fabricate, 런타임 Magisk 모듈 생성 + libxposed 기반 SystemUI 훅(QS 헤더/잠금화면 시계, QS 그리드·투명도, 배터리 스타일, 볼륨 패널 등).",
+  "android_versions": {
+   "min_api": 36,
+   "target_api": 36,
+   "notes": "beta 브랜치 v8.x는 Android 16 QPR1+ 전용(minSdk 36, customize.sh도 SDK<36 abort). A12~A16 non-QPR은 v7.3.0 태그. 버전 분기는 대부분 클래스 존재 여부와 aconfig scene_container 플래그(SceneContainer), 일부 SDK_INT<37 / >=TIRAMISU 분기."
+  },
+  "devices_roms": "Pixel stock / AOSP 기반 커스텀 ROM (SystemUI 클래스 경로 의존)",
+  "root_requirement": "root",
+  "permissions": [
+   "root (Magisk/KernelSU/APatch)",
+   "LSPosed (libxposed API 101+) — Xposed 기능용",
+   "POST_NOTIFICATIONS",
+   "RECEIVE_BOOT_COMPLETED"
+  ],
+  "dependencies": [
+   "libsu (core/service/nio)",
+   "libxposed api (compileOnly)",
+   "RemotePreferences",
+   "zip4j",
+   "BouncyCastle bcpkix",
+   "Hilt",
+   "Room",
+   "Jetpack Compose",
+   "bundled aapt2/zipalign (jniLibs)"
+  ],
+  "buildability": "Gradle Kotlin DSL, JDK 21, compileSdk 36, keystore.properties 필요; 빌드하지 않음(unverified)",
+  "code_quality": 4,
+  "security_risk": "중~높음: ModuleBase/customize.sh가 sqlite3로 magisk.db에 앱·SystemUI 루트 허용 삽입, LSPosed modules_config.db에 scope 직접 기록; SystemUI가 AIDL로 앱의 루트 셸을 호출(uid 화이트리스트로 제한); testkey로 서명한 오버레이 설치.",
+  "reuse_value": 5,
+  "alternatives": [
+   "siavash79/PixelXpert",
+   "Mahmud0808/ColorBlendr",
+   "zacharee/SystemUITuner2"
+  ],
+  "key_paths": {
+   "overlay compiler": "app/src/main/java/com/drdisagree/iconify/core/utils/overlay/compilers/OverlayCompiler.kt",
+   "overlay install": "app/src/main/java/com/drdisagree/iconify/core/utils/overlay/compilers/OverlayInstaller.kt",
+   "fabricated overlay": "app/src/main/java/com/drdisagree/iconify/core/utils/overlay/FabricatedUtils.kt",
+   "magisk module": "app/src/main/java/com/drdisagree/iconify/core/utils/ModuleUtils.kt",
+   "xposed entry": "app/src/main/java/com/drdisagree/iconify/xposed/IconifyModule.kt",
+   "xposed mod registry": "app/src/main/java/com/drdisagree/iconify/xposed/EntryList.kt",
+   "xposed modules": "app/src/main/java/com/drdisagree/iconify/xposed/modules/"
+  }
+ },
+ "features": [
+  {
+   "vendors": [
+    "all"
+   ],
+   "root_requirement": "root",
+   "approach": "root-shell",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 Iconify 모듈 비활성화/scope(com.android.systemui, system) 제거 후 재부팅. SystemUI 크래시 루프 시 앱 내장 BootLoopProtector가 40초 내 3회 로드 시 훅 로딩을 건너뜀. 부팅 불가 시 Magisk/KSU safe mode 또는 adb shell touch /data/adb/modules/Iconify/disable.",
+   "permissions": [
+    "root (su)"
+   ],
+   "confidence": "high",
+   "id": "iconify:runtime-overlay-compile-aapt2",
+   "name_ko": "기기에서 RRO 오버레이 APK 런타임 컴파일 (aapt2·zipalign·서명)",
+   "name_en": "On-device RRO overlay APK compilation (aapt2 + zipalign + v2 sign)",
+   "synonyms": [
+    "오버레이 apk 기기에서 빌드",
+    "런타임 오버레이 생성",
+    "aapt2 on device",
+    "compile overlay at runtime",
+    "RRO 직접 만들기",
+    "테마 오버레이 컴파일"
+   ],
+   "keywords": [
+    "aapt2 compile",
+    "aapt2 link",
+    "--auto-add-overlay",
+    "zipalign 4",
+    "SignAPK",
+    "testkey.pk8",
+    "libaapt2.so",
+    "nativeLibraryDir",
+    "framework-res.apk"
+   ],
+   "category": "theming",
+   "description": "앱 assets에 들어 있는 res/ 템플릿을 사용자 선택값으로 채운 뒤, APK에 jniLibs로 동봉한 aapt2·zipalign 바이너리를 루트 셸로 실행해 RRO 오버레이 APK를 기기에서 직접 빌드한다. 매니페스트는 DOM으로 생성(<overlay android:targetPackage isStatic=false priority=1>), 서명은 AOSP testkey로 Java 코드(SignAPK/ApkSignerV2)에서 수행.",
+   "mechanism": "CompilerUtils.createManifestContent가 package=IconifyComponent<Name>.overlay, uses-sdk min=BuildConfig.MIN_SDK target=Build.VERSION.SDK_INT, <overlay android:category=... targetPackage=...> 매니페스트를 생성 → OverlayCompiler.runAapt가 `aapt2 compile --dir res -o compiled && aapt2 link -o out.apk -I /system/framework/framework-res.apk -I <target split APKs> --manifest ... --auto-add-overlay`를 libsu Shell.cmd로 실행(실패 시 colorSurfaceHeader 속성 줄을 sed로 지우고 1회 재시도) → zipAlign이 `zipalign 4` 실행 → apkSigner가 assets/Keystore/testkey.pk8 + x509.pem으로 SignAPK.sign. 바이너리는 Dynamic.AAPT2 = nativeLibraryDir/libaapt2.so 로 패키징되어 extractNativeLibs로 실행 가능하게 풀림(BinaryInstaller.symLinkBinaries가 `aapt2 version`으로 동작 확인).",
+   "alt_approaches": [
+    {
+     "approach": "overlay-rro",
+     "how": "PC에서 미리 빌드한 오버레이 APK를 Magisk 모듈 system/product/overlay에 넣기",
+     "tradeoff": "값이 고정됨, 사용자 색/크기 선택 불가"
+    },
+    {
+     "approach": "public-api",
+     "how": "Android 12+ FabricatedOverlay(cmd overlay fabricate / OverlayManagerTransaction)",
+     "tradeoff": "APK 불필요하고 빠르지만 color/bool/integer 등 단순 값만, 레이아웃·드로어블 교체 불가, A14+ dimen 제약"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/core/utils/overlay/compilers/OverlayCompiler.kt",
+     "lines": "53-145",
+     "symbols": [
+      "OverlayCompiler.runAapt",
+      "OverlayCompiler.runAaptCommand",
+      "OverlayCompiler.getAAPT2Command"
+     ],
+     "role": "aapt2 compile/link 명령 조립·실행, 실패 자가복구"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/core/utils/overlay/compilers/OverlayCompiler.kt",
+     "lines": "147-256",
+     "symbols": [
+      "OverlayCompiler.zipAlign",
+      "OverlayCompiler.apkSigner",
+      "OverlayCompiler.buildOverlayApk"
+     ],
+     "role": "zipalign → 서명 → 전체 사다리"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/core/utils/overlay/compilers/CompilerUtils.kt",
+     "lines": "24-134",
+     "symbols": [
+      "CompilerUtils.createManifestContent",
+      "CompilerUtils.getCategory"
+     ],
+     "role": "오버레이 AndroidManifest 생성"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/helpers/BinaryInstaller.kt",
+     "lines": "14-33",
+     "symbols": [
+      "BinaryInstaller.symLinkBinaries"
+     ],
+     "role": "aapt2/zipalign 존재·동작 확인"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/data/common/Dynamic.kt",
+     "lines": "6-13",
+     "symbols": [
+      "AAPT2",
+      "ZIPALIGN"
+     ],
+     "role": "nativeLibraryDir 안의 libaapt2.so/libzipalign.so 경로"
+    }
+   ],
+   "call_flow": "OnDemandCompiler/DynamicCompiler → OverlayInstaller.prepareWorkspace(assets 추출) → writeResourceFile(res/values/*.xml) → OverlayCompiler.buildOverlayApk(createManifest → runAapt → zipAlign → apkSigner) → OverlayInstaller.deploy",
+   "android_apis": [
+    "ApplicationInfo.nativeLibraryDir",
+    "libsu Shell.cmd"
+   ],
+   "android_notes": "minSdk 36(Android 16 QPR1+)용 v8 브랜치. targetSdkVersion을 현재 SDK_INT로 넣어 OMS가 거부하지 않게 함. A12~A16 non-QPR은 v7.3.0 태그 참고.",
+   "vendor_notes": "aapt2 link 시 대상 앱의 split APK(getSplitLocations)도 -I로 넣어야 리소스 참조가 해석됨. 일부 ROM의 theme 속성(colorSurfaceHeader) 부재 시 링크 실패 → 해당 줄 삭제 후 재시도.",
+   "example": "// 개념 스케치\nval cmd = \"$aapt2 compile --dir $src/res -o $src/compiled && \" +\n  \"$aapt2 link -o $out -I /system/framework/framework-res.apk --manifest $src/AndroidManifest.xml $src/compiled/* --auto-add-overlay\"\nShell.cmd(\"{ $cmd ; } 2>&1\").exec()\nShell.cmd(\"$zipalign 4 $out $aligned\").exec()\napksigSign(aligned, testKey)  // v2 서명 (testkey면 충분: RRO는 서명 검증 대상 아님)",
+   "test_method": "앱에서 오버레이 적용 후 adb shell cmd overlay list | grep IconifyComponent; 실패 시 앱 내부 CompilerErrorStore/로그(Logger.writeLog) 확인",
+   "failure_modes": "aapt2 바이너리 ABI 불일치(x86_64 미동봉), noexec 마운트, 대상 앱 리소스 이름 변경으로 링크 실패, SELinux가 app_data_file 실행 차단(루트 셸이라 보통 우회)",
+   "related": [
+    "iconify:overlay-install-enable",
+    "iconify:magisk-module-packaging"
+   ]
+  },
+  {
+   "vendors": [
+    "all"
+   ],
+   "root_requirement": "root",
+   "approach": "root-shell",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 31,
+   "android_max": null,
+   "recovery": "adb shell cmd overlay disable --user current <IconifyComponentXXX.overlay>; 전체 해제는 adb shell touch /data/adb/modules/Iconify/disable (또는 rm -rf /data/adb/modules/Iconify) 후 재부팅, pm uninstall IconifyComponentXXX.overlay.",
+   "permissions": [
+    "root (su)"
+   ],
+   "confidence": "high",
+   "id": "iconify:overlay-install-enable",
+   "name_ko": "오버레이 설치·활성화·우선순위 (pm install + cmd overlay enable/set-priority)",
+   "name_en": "Overlay install, enable and priority via pm/cmd overlay",
+   "synonyms": [
+    "오버레이 활성화",
+    "cmd overlay enable",
+    "오버레이 우선순위 highest",
+    "RRO 켜기 끄기",
+    "enable-exclusive category",
+    "overlay 목록 확인"
+   ],
+   "keywords": [
+    "cmd overlay enable --user current",
+    "cmd overlay set-priority highest",
+    "enable-exclusive --category",
+    "cmd overlay list",
+    "pm install -r",
+    "/system/product/overlay",
+    "mount -o remount,rw"
+   ],
+   "category": "theming",
+   "description": "빌드된 오버레이 APK를 ① Magisk 모듈 디렉터리(/data/adb/modules/Iconify/system/product/overlay)에 복사(재부팅 후 영구), ② 즉시 반영을 위해 pm install -r로 설치하고 /system/product/overlay에도 rw 리마운트 후 복사, ③ cmd overlay enable + set-priority highest로 켠다. 상태 조회는 cmd overlay list 출력의 [x]/[ ] 마커를 grep.",
+   "mechanism": "OverlayInstaller.deploy(force=true): copyToModule(cp + chmod 644) → installFromData(`pm install -r $DATA_DIR/x.apk`) → SystemUtils.mountRW(`mount -o remount,rw /`, magisk_overlayfs면 `-mm -c magic_remount_rw`, overlayfs 모듈이면 overlayrw -rw) → copyToSystem → mountRO → OverlayUtils.enableOverlays가 `cmd overlay enable --user current pkg; cmd overlay set-priority pkg highest` 묶음을 Shell.submit(). 같은 카테고리 중 하나만 켜는 경우 `cmd overlay enable-exclusive --user current --category pkg`. isOverlayEnabled는 `cmd overlay list | grep -o '\\[x\\] pkg'`.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "OverlayManager.setEnabled / OverlayManagerTransaction (CHANGE_OVERLAY_PACKAGES 권한, signature|privileged)",
+     "tradeoff": "일반 앱은 권한 불가 → 루트/Shizuku(shell uid는 cmd overlay 가능) 필요"
+    },
+    {
+     "approach": "shizuku",
+     "how": "Shizuku newProcess로 cmd overlay enable 실행",
+     "tradeoff": "루트 없이 가능하나 pm install된 비시스템 오버레이는 A12+에서 서명/파티션 정책에 따라 거부될 수 있음"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/core/utils/overlay/compilers/OverlayInstaller.kt",
+     "lines": "55-171",
+     "symbols": [
+      "OverlayInstaller.prepareWorkspace",
+      "OverlayInstaller.deploy",
+      "OverlayInstaller.copyToModule",
+      "OverlayInstaller.installFromData",
+      "OverlayInstaller.copyToSystem"
+     ],
+     "role": "모듈/시스템 경로 배포 + pm install"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/core/utils/overlay/OverlayUtils.kt",
+     "lines": "15-133",
+     "symbols": [
+      "OverlayUtils.isOverlayEnabled",
+      "OverlayUtils.enableOverlay",
+      "OverlayUtils.enableOverlayExclusiveInCategory",
+      "OverlayUtils.disableOverlays",
+      "OverlayUtils.changeOverlayState"
+     ],
+     "role": "cmd overlay 래퍼"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/core/utils/SystemUtils.kt",
+     "lines": "125-143",
+     "symbols": [
+      "SystemUtils.mountRW",
+      "SystemUtils.mountRO"
+     ],
+     "role": "/ rw 리마운트(overlayfs 모듈 대응)"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/core/utils/SystemUtils.kt",
+     "lines": "41-57",
+     "symbols": [
+      "SystemUtils.restartSystemUI"
+     ],
+     "role": "killall com.android.systemui (BootLoopProtector 카운터 리셋 후)"
+    }
+   ],
+   "call_flow": "OnDemandCompiler.buildOverlay → OverlayCompiler.buildOverlayApk → OverlayInstaller.deploy → OverlayUtils.enableOverlays → (필요 시) SystemUtils.restartSystemUI / doubleToggleDarkMode(cmd uimode night 토글로 리소스 재로드)",
+   "android_apis": [
+    "cmd overlay",
+    "pm install"
+   ],
+   "android_notes": "cmd overlay set-priority/enable-exclusive --category는 Android 10+; --user current 사용.",
+   "vendor_notes": "Samsung/MIUI 등 OEM은 OMS 정책·오버레이 파티션 정책이 달라 /system/product/overlay 외 경로가 무시될 수 있음.",
+   "example": "fun enable(pkg: String) = Shell.cmd(\n  \"cmd overlay enable --user current $pkg\",\n  \"cmd overlay set-priority $pkg highest\").submit()\nfun isEnabled(pkg: String) = Shell.cmd(\"cmd overlay list | grep -q '\\\\[x\\\\] $pkg' && echo 1\").exec().out.firstOrNull() == \"1\"",
+   "test_method": "adb shell cmd overlay list com.android.systemui; adb shell cmd overlay dump <pkg>",
+   "failure_modes": "/ remount 실패(dm-verity, EROFS) → 모듈 경로만 남고 재부팅 후 반영; 동일 리소스를 덮는 다른 오버레이와 우선순위 충돌",
+   "related": [
+    "iconify:runtime-overlay-compile-aapt2",
+    "iconify:fabricated-overlay-cmd"
+   ]
+  },
+  {
+   "vendors": [
+    "all"
+   ],
+   "root_requirement": "root",
+   "approach": "root-shell",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 31,
+   "android_max": null,
+   "recovery": "adb shell cmd overlay disable --user current com.android.shell:IconifyComponent<Name>; 영구 제거는 /data/adb/modules/Iconify/post-exec.sh 해당 줄 삭제",
+   "permissions": [
+    "root (su) 또는 shell(adb)"
+   ],
+   "confidence": "high",
+   "id": "iconify:fabricated-overlay-cmd",
+   "name_ko": "Fabricated Overlay로 리소스 값 즉시 변경 (cmd overlay fabricate) + 부팅 시 재적용",
+   "name_en": "Fabricated overlays via `cmd overlay fabricate` with boot-time persistence",
+   "synonyms": [
+    "fabricated overlay",
+    "cmd overlay fabricate",
+    "apk 없이 리소스 변경",
+    "시스템 색상 값 바꾸기",
+    "bool 리소스 오버레이",
+    "패브리케이티드 오버레이"
+   ],
+   "keywords": [
+    "cmd overlay fabricate --target",
+    "com.android.shell:IconifyComponent",
+    "0x1c color",
+    "0x12 bool",
+    "0x10 integer",
+    "0x05 dimen",
+    "post-exec.sh",
+    "TypedValue.createComplexDimension"
+   ],
+   "category": "theming",
+   "description": "APK 빌드 없이 `cmd overlay fabricate`로 단일 리소스(color/bool/integer)를 덮는 Fabricated RRO를 만들어 즉시 활성화하고, 같은 명령을 모듈의 post-exec.sh에 기록해 service.sh가 부팅 완료 후 다시 실행하도록 한다(fabricated overlay는 재부팅 시 유지되지 않는 경우 대비). Android 14+에서 dimen fabricated는 막혀 있어 require()로 거부.",
+   "mechanism": "FabricatedUtils.buildCommands → `cmd overlay fabricate --target <pkg> --name IconifyComponent<Name> <pkg>:<type>/<res> <hexType> <value>` + `cmd overlay enable --user current com.android.shell:IconifyComponent<Name>` (shell이 소유자라 overlay id 접두사가 com.android.shell:). dimen 값은 TypedValue.createComplexDimension으로 complex 인코딩. buildAndEnableOverlay가 Room DB 저장 + `echo ... >> /data/adb/modules/Iconify/post-exec.sh` + 즉시 실행. 해제 시 grep -v로 post-exec.sh에서 해당 줄 삭제 후 cmd overlay disable. 부팅 시 raw/module_service.sh가 sys.boot_completed 대기 후 `sh $MODDIR/post-exec.sh`.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "FabricatedOverlay.Builder + OverlayManagerTransaction.registerFabricatedOverlay (hidden API, root/RootService에서 IOverlayManager 직접 호출) — ColorBlendr 방식",
+     "tradeoff": "셸 파싱 없이 다수 엔트리·config qualifier(A14+) 지정 가능, 대신 hidden API 접근 필요"
+    },
+    {
+     "approach": "overlay-rro",
+     "how": "정적 RRO APK",
+     "tradeoff": "레이아웃/드로어블도 교체 가능하지만 빌드·설치 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/core/utils/overlay/FabricatedUtils.kt",
+     "lines": "29-183",
+     "symbols": [
+      "FabricatedUtils.buildAndEnableOverlay",
+      "FabricatedUtils.buildAndEnableOverlays",
+      "FabricatedUtils.disableOverlay",
+      "FabricatedUtils.buildCommands"
+     ],
+     "role": "fabricate/enable 명령 생성·실행"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/core/utils/overlay/FabricatedUtils.kt",
+     "lines": "185-209",
+     "symbols": [
+      "FabricatedUtils.resolveDimenValue",
+      "FabricatedUtils.moduleCleanupCommand"
+     ],
+     "role": "dimen complex 인코딩, post-exec.sh 정리"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/core/utils/ModuleUtils.kt",
+     "lines": "103-121",
+     "symbols": [
+      "ModuleUtils.writePostExec"
+     ],
+     "role": "모듈 생성 시 DB의 fabricated 목록을 post-exec.sh로 직렬화"
+    },
+    {
+     "path": "app/src/main/res/raw/module_service.sh",
+     "lines": "1-12",
+     "symbols": [
+      "post-exec.sh"
+     ],
+     "role": "부팅 후 post-exec.sh 실행"
+    }
+   ],
+   "call_flow": "UI → FabricatedUtils.buildAndEnableOverlay → saveInDatabase + updateModuleScript + Shell.cmd(fabricate, enable); 부팅: service.sh → post-exec.sh",
+   "android_apis": [
+    "cmd overlay fabricate (Android 12+)",
+    "TypedValue.createComplexDimension"
+   ],
+   "android_notes": "cmd overlay fabricate는 Android 12(S)+; 코드 주석상 Android 14+는 dimen fabricated 미지원으로 차단.",
+   "vendor_notes": "shell uid로도 실행 가능하므로 Shizuku/adb 환경에서도 동일 명령 사용 가능.",
+   "example": "adb shell cmd overlay fabricate --target android --name MyAccent android:color/system_accent1_500 0x1c 0xFF3366FF\nadb shell cmd overlay enable --user current com.android.shell:MyAccent\n# 부팅 영구화: 모듈 service.sh에서 boot_completed 후 위 두 줄 재실행",
+   "test_method": "adb shell cmd overlay list android | grep com.android.shell:IconifyComponent; adb shell cmd overlay dump com.android.shell:IconifyComponentXXX",
+   "failure_modes": "리소스 이름 오타 시 조용히 무시, 일부 SystemUI 리소스는 프로세스 시작 시에만 읽어 SystemUI 재시작 필요",
+   "related": [
+    "iconify:overlay-install-enable",
+    "colorblendr:fabricated-overlay-transaction"
+   ]
+  },
+  {
+   "vendors": [
+    "all"
+   ],
+   "root_requirement": "root",
+   "approach": "magisk-module",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "adb shell touch /data/adb/modules/Iconify/disable 또는 rm -rf /data/adb/modules/Iconify 후 재부팅; Magisk safe mode(부팅 중 볼륨 다운)",
+   "permissions": [
+    "root (su)"
+   ],
+   "confidence": "high",
+   "id": "iconify:magisk-module-packaging",
+   "name_ko": "앱이 런타임에 Magisk/KSU/APatch 모듈을 생성·플래시 (오버레이 systemless 배포)",
+   "name_en": "Runtime Magisk/KernelSU/APatch module generation and flashing for overlays",
+   "synonyms": [
+    "앱에서 magisk 모듈 만들기",
+    "모듈 zip 생성 후 설치",
+    "magisk --install-module",
+    "ksud module install",
+    "systemless overlay",
+    "모듈 자동 설치",
+    "susfs 마운트 숨김"
+   ],
+   "keywords": [
+    "magisk --install-module",
+    "ksud module install",
+    "apd module install",
+    "module.prop",
+    "post-fs-data.sh",
+    "service.sh",
+    "update-binary",
+    "#MAGISK",
+    "auto_mount",
+    "system/product/overlay",
+    "ksu_susfs add_sus_mount",
+    "zip4j"
+   ],
+   "category": "module-dev",
+   "description": "앱이 raw 리소스 템플릿(module.prop, post-fs-data.sh, service.sh, action.sh, uninstall.sh, update-binary)으로 임시 디렉터리에 Magisk 모듈 구조를 만들고 zip4j로 압축해 루트 매니저 CLI로 설치한다. 오버레이 APK는 모듈의 system/product/overlay에 넣어 systemless로 마운트. KSU+SUSFS 환경이면 post-fs-data에서 직접 overlayfs 마운트 후 add_sus_mount로 숨김. 배포용 ModuleBase/customize.sh는 설치 시 APK 설치·루트 권한 DB 삽입·LSPosed scope 자동 활성화까지 수행.",
+   "mechanism": "ModuleUtils.installModule: readRawResource(R.raw.module_*)를 {{VERSION_NAME}} 등 치환해 TEMP_MODULE_DIR에 기록, system.prop/auto_mount 생성, META-INF/com/google/android/update-binary + updater-script(#MAGISK). createModule이 zip4j로 압축, flashModule이 `magisk --install-module` / `ksud module install` / `apd module install`(APatch는 setPermissionsRecursively) 중 감지된 것 실행. SUSFS 변형 post-fs-data는 KSU_MAGIC_MOUNT가 아니면 skip_mount 생성 후 /mnt(/vendor)/Iconify에 bind + `mount -t overlay -o lowerdir=...` + `ksu_susfs add_sus_mount`. ModuleBase/customize.sh: SDK<36 abort, getevent로 볼륨키 선택, pm install, sqlite3로 /data/adb/magisk.db policies에 root 허용 행 삽입(앱·SystemUI uid), /data/adb/lspd/config/modules_config.db에 modules/scope(android, systemui, launcher) 행 삽입.",
+   "alt_approaches": [
+    {
+     "approach": "overlay-rro",
+     "how": "오버레이를 /data/app에 pm install만 하고 cmd overlay enable",
+     "tradeoff": "A12+에서 비시스템 파티션 RRO가 일부 리소스(특히 framework)에 대해 정책 제한; 재부팅 후 유지 불확실"
+    },
+    {
+     "approach": "kernelsu-module",
+     "how": "KSU metamodule/magic mount 사용",
+     "tradeoff": "KSU 환경에 맞춰 mount 방식 분기 필요(코드에서 KSU_MAGIC_MOUNT 체크)"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/core/utils/ModuleUtils.kt",
+     "lines": "33-101",
+     "symbols": [
+      "ModuleUtils.handleModule",
+      "ModuleUtils.installModule",
+      "ModuleUtils.createMETAINF"
+     ],
+     "role": "모듈 트리 생성"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/core/utils/ModuleUtils.kt",
+     "lines": "127-189",
+     "symbols": [
+      "ModuleUtils.createModule",
+      "ModuleUtils.flashModule"
+     ],
+     "role": "zip 생성 + 루트 매니저별 설치"
+    },
+    {
+     "path": "app/src/main/res/raw/module_post_fs_data_susfs.sh",
+     "lines": "1-25",
+     "symbols": [
+      "add_sus_mount",
+      "KSU_MAGIC_MOUNT"
+     ],
+     "role": "KSU+SUSFS overlayfs 마운트·숨김"
+    },
+    {
+     "path": "ModuleBase/customize.sh",
+     "lines": "83-146",
+     "symbols": [
+      "grantRootUID",
+      "grantRootPkg",
+      "grantRootApps",
+      "activateModuleLSPD"
+     ],
+     "role": "magisk.db 루트 허용 삽입 + LSPosed DB scope 자동 등록 (보안 주의)"
+    }
+   ],
+   "call_flow": "온보딩 → ModuleUtils.handleModule → installModule → createMETAINF/writePostExec → createModule(zip) → flashModule → 재부팅",
+   "android_apis": [
+    "libsu Shell",
+    "zip4j"
+   ],
+   "android_notes": "customize.sh가 ro.build.version.sdk < 36이면 abort.",
+   "vendor_notes": "Magisk(minMagisk 25000)/KernelSU/APatch 감지(RootUtils.isMagiskInstalled 등)로 CLI 분기.",
+   "example": "# 개념: 앱에서 모듈 설치\nmkdir -p $T/system/product/overlay $T/META-INF/com/google/android\nprintf 'id=MyMod\\nname=MyMod\\nversion=1\\nversionCode=1\\n' > $T/module.prop\necho '#MAGISK' > $T/META-INF/com/google/android/updater-script\n(cd $T && zip -r /data/local/tmp/m.zip .)\nmagisk --install-module /data/local/tmp/m.zip || ksud module install /data/local/tmp/m.zip",
+   "test_method": "ls /data/adb/modules_update/Iconify; 재부팅 후 ls /data/adb/modules/Iconify/system/product/overlay; cmd overlay list",
+   "failure_modes": "루트 매니저 미감지 시 예외; magisk.db/LSPosed DB 스키마 변경 시 customize.sh SQL 실패; SUSFS 미설치 시 add_sus_mount 무효",
+   "security_note": "customize.sh가 사용자 확인 없이 magisk.db에 루트 허용(policy=2)과 LSPosed scope를 직접 써넣음 — 재사용 시 사용자 동의 절차 필요",
+   "related": [
+    "iconify:fabricated-overlay-cmd",
+    "iconify:overlay-install-enable"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 Iconify 모듈 비활성화/scope(com.android.systemui, system) 제거 후 재부팅. SystemUI 크래시 루프 시 앱 내장 BootLoopProtector가 40초 내 3회 로드 시 훅 로딩을 건너뜀. 부팅 불가 시 Magisk/KSU safe mode 또는 adb shell touch /data/adb/modules/Iconify/disable.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "iconify:qs-header-clock",
+   "name_ko": "QS(빠른설정) 헤더 커스텀 시계 삽입",
+   "name_en": "Custom QS header clock injection",
+   "synonyms": [
+    "빠른설정 시계 바꾸기",
+    "QS 헤더 시계",
+    "알림창 상단 시계 스타일",
+    "header clock",
+    "shade header clock",
+    "QS 시계 커스텀"
+   ],
+   "keywords": [
+    "NotificationPanelViewController.onFinishInflate",
+    "ShadeHeaderController.onInit",
+    "QSContainerImpl",
+    "setExpandedHeightInternal",
+    "batchApplyWindowLayoutParams",
+    "onPanelStateChanged",
+    "ShadeHeaderKt",
+    "Clock-",
+    "VariableDayDate",
+    "preview_header_clock_"
+   ],
+   "category": "statusbar-qs",
+   "description": "SystemUI 알림창(Shade)에 모듈 앱 리소스의 시계 레이아웃(preview_header_clock_N)을 inflate해 넣고, 기본 헤더 clock/date를 숨긴다. 패널 확장 정도에 맞춰 위치·알파를 갱신. Scene container(A17 QPR1 Compose shade)에서는 ShadeHeaderKt Composable 훅으로 대체 구현.",
+   "mechanism": "레거시 View shade: NotificationPanelViewController.after(onFinishInflate|reInflateViews)에서 mView(FrameLayout)에 컨테이너 addView; setExpandedHeightInternal을 intercept해 그 호출 동안만 NotificationShadeWindowController.batchApplyWindowLayoutParams를 임시 훅(mDeferWindowLayoutParams 조작)해 레이아웃 갱신을 묶음 처리 후 unhook; NotificationPanelViewController$ConfigurationListener.onConfigChanged / $ShadeLayoutChangeListener.onLayoutChange / onPanelStateChanged.* 로 상태 동기화; LargeScreenShadeHeaderController|ShadeHeaderController.onInit에서 clock/date TextView hideView. 레이아웃은 createPackageContext(모듈 패키지, CONTEXT_IGNORE_SECURITY)의 LayoutInflater로 inflate. Compose shade(HeaderClockCompose): ShadeHeaderKt의 Clock-*, VariableDayDate*, ShadeCarrierGroup, StatusIcons, BatteryInfo* Composable을 hookMethodMatchPattern으로 가로채 숨김, SceneContainer.panelExpansion(ShadeInteractorImpl의 StateFlow)로 확장도 계산.",
+   "alt_approaches": [
+    {
+     "approach": "overlay-rro",
+     "how": "SystemUI quick_qs_status_icons / shade_header 레이아웃 RRO",
+     "tradeoff": "Compose shade로 이전된 A16 QPR+에서는 레이아웃 RRO 효과 제한, 동적 시계 스타일 불가"
+    },
+    {
+     "approach": "public-api",
+     "how": "없음 (SystemUI 내부 UI)",
+     "tradeoff": "Xposed 또는 커스텀 ROM 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/quicksettings/HeaderClock.kt",
+     "lines": "202-360",
+     "symbols": [
+      "HeaderClock.handleLoadPackage",
+      "onFinishInflate",
+      "setExpandedHeightInternal",
+      "batchApplyWindowLayoutParams",
+      "onInit"
+     ],
+     "role": "View 기반 shade 훅"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/quicksettings/HeaderClock.kt",
+     "lines": "130-150",
+     "symbols": [
+      "HEADER_CLOCK_LAYOUT"
+     ],
+     "role": "모듈 리소스에서 시계 레이아웃 inflate"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/quicksettings/HeaderClockCompose.kt",
+     "lines": "100-198",
+     "symbols": [
+      "HeaderClockCompose",
+      "hookMethodMatchPattern",
+      "VariableDayDate"
+     ],
+     "role": "Compose ShadeHeader 훅(Scene container)"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/ModPack.kt",
+     "lines": "8-24",
+     "symbols": [
+      "ModPack.appContext"
+     ],
+     "role": "createPackageContext로 모듈 리소스 접근"
+    }
+   ],
+   "call_flow": "IconifyModule.onPackageReady(com.android.systemui) → HookEntry.loadModPacks → EntryList(sceneContainer ? HeaderClockCompose : HeaderClock).handleLoadPackage → NotificationPanelViewController.onFinishInflate after → updateClockView",
+   "android_apis": [
+    "Context.createPackageContext(CONTEXT_IGNORE_SECURITY)",
+    "LayoutInflater.inflate"
+   ],
+   "android_notes": "A16 QPR1+ 대상. SceneContainer.isEnabled(aconfig scene_container 플래그, 없으면 A17 QPR1+로 간주)일 때 Compose 구현으로 교체. SDK_INT 대신 클래스 존재 여부/플래그로 분기.",
+   "vendor_notes": "Pixel/AOSP SystemUI 클래스명 기준. OEM SystemUI(One UI/HyperOS)에는 해당 없음.",
+   "example": "// libxposed 스타일 스케치\nval npvc = cl.loadClass(\"com.android.systemui.shade.NotificationPanelViewController\")\nhookAfter(npvc, \"onFinishInflate\") { p ->\n  val root = getField(p.thisObject, \"mView\") as FrameLayout\n  val v = LayoutInflater.from(moduleCtx).inflate(R.layout.my_clock, null)\n  root.addView(v)\n}\nhookAfter(shadeHeaderCtrl, \"onInit\") { (getField(it.thisObject, \"clock\") as View).visibility = GONE }",
+   "test_method": "LSPosed 로그에서 'Hooked com.android.systemui' 확인 후 알림창 내리기; adb shell killall com.android.systemui로 재적용",
+   "failure_modes": "클래스/필드명 변경(mView, clock, date) 시 NoSuchField → 해당 ModPack만 실패; Compose 전환 기기에서 레거시 훅 무효",
+   "related": [
+    "iconify:lockscreen-clock",
+    "iconify:libxposed-modpack-skeleton"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 Iconify 모듈 비활성화/scope(com.android.systemui, system) 제거 후 재부팅. SystemUI 크래시 루프 시 앱 내장 BootLoopProtector가 40초 내 3회 로드 시 훅 로딩을 건너뜀. 부팅 불가 시 Magisk/KSU safe mode 또는 adb shell touch /data/adb/modules/Iconify/disable.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "iconify:lockscreen-clock",
+   "name_ko": "잠금화면 커스텀 시계 (KeyguardBlueprint 섹션 훅) + AOD 번인 방지",
+   "name_en": "Custom lockscreen clock via keyguard blueprint sections with AOD burn-in protection",
+   "synonyms": [
+    "잠금화면 시계 바꾸기",
+    "락스크린 시계 커스텀",
+    "lockscreen clock style",
+    "AOD 시계",
+    "기본 잠금화면 시계 숨기기",
+    "keyguard clock"
+   ],
+   "keywords": [
+    "AodBurnInSection.addViews",
+    "KeyguardClockSwitch.onFinishInflate",
+    "KeyguardClockViewBinder.addClockViews",
+    "SmartspaceSection.applyConstraints",
+    "DefaultNotificationStackScrollLayoutSection",
+    "keyguard_root_view",
+    "ACTION_TIME_TICK",
+    "DozeService.onDreamingStarted",
+    "DozeTriggers.gentleWakeUp"
+   ],
+   "category": "notification-lock",
+   "description": "잠금화면 루트(keyguard_root_view)에 모듈 시계 컨테이너를 추가하고 순정 시계(작은/큰 clock view, ClockController.getSmallClock/getLargeClock)를 숨기며, 스마트스페이스·알림 스택 제약을 재배치한다. TIME_TICK 브로드캐스트로 갱신하고 Doze 상태에서 픽셀 이동(번인 방지)을 적용.",
+   "mechanism": "keyguard.ui.view.layout.sections.AodBurnInSection.addViews after → 인자 View에 OnAttachStateChangeListener 달고 attach 시 rootView.findViewById(keyguard_root_view)에 컨테이너 생성, AodBurnInProtection.registerForView. com.android.keyguard.KeyguardClockSwitch.onFinishInflate(MigrateClocksToBlueprint 비활성 ROM용)에서 lockscreen_clock_view(_large) 숨김. keyguard.ui.binder.KeyguardClockViewBinder.addClockViews에서 clockController.getSmallClock/getLargeClock().getView() 숨김. DefaultNotificationStackScrollLayoutSection/AodNotificationIconsSection/SmartspaceSection.applyConstraints after로 ConstraintSet 수정. StatusBarKeyguardViewManager/CentralSurfacesImpl.onStartedWakingUp, DozeService.onDreamingStarted, KeyguardUpdateMonitor.registerCallback, DozeTriggers.gentleWakeUp으로 갱신 타이밍 확보. registerClockUpdater가 TIME_TICK/TIME_CHANGED/TIMEZONE/LOCALE/SCREEN_ON 수신. Compose 잠금화면(LockscreenClockCompose)은 LockscreenComposeContainer 슬롯에 붙임.",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "SystemUI ClockProvider 플러그인 / Settings.Secure lock_screen_custom_clock_face (Pixel 시계 선택)",
+     "tradeoff": "순정 시계 목록 안에서만 선택 가능, 임의 레이아웃 불가"
+    },
+    {
+     "approach": "overlay-rro",
+     "how": "keyguard 레이아웃 RRO",
+     "tradeoff": "Blueprint/Compose 이후 거의 무효"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/lockscreen/LockscreenClock.kt",
+     "lines": "272-380",
+     "symbols": [
+      "LockscreenClock.handleLoadPackage",
+      "addViews",
+      "addClockViews",
+      "onFinishInflate"
+     ],
+     "role": "블루프린트 섹션 훅·순정 시계 숨김"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/lockscreen/LockscreenClock.kt",
+     "lines": "380-612",
+     "symbols": [
+      "applyConstraints",
+      "onStartedWakingUp",
+      "onDreamingStarted",
+      "gentleWakeUp"
+     ],
+     "role": "제약 재배치·Doze/wake 타이밍"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/lockscreen/LockscreenClock.kt",
+     "lines": "658-686",
+     "symbols": [
+      "LockscreenClock.registerClockUpdater",
+      "LockscreenClock.unregisterClockUpdater"
+     ],
+     "role": "TIME_TICK 갱신"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/lockscreen/LockscreenClockCompose.kt",
+     "lines": "18-87",
+     "symbols": [
+      "LockscreenClockCompose",
+      "ensureClockAdded"
+     ],
+     "role": "Scene container용 구현"
+    }
+   ],
+   "call_flow": "HookEntry.loadModPacks → LockscreenClock(or Compose).handleLoadPackage → AodBurnInSection.addViews after → viewAttached → hideStockClock + registerClockUpdater → updateClockView",
+   "android_apis": [
+    "Intent.ACTION_TIME_TICK",
+    "BroadcastReceiver"
+   ],
+   "android_notes": "A16 QPR1+ keyguard blueprint 구조 대상; Scene container 활성 시 LockscreenClockCompose로 대체.",
+   "vendor_notes": "Pixel/AOSP 전용 클래스 경로.",
+   "example": "hookAfter(cl.loadClass(\"com.android.systemui.keyguard.ui.view.layout.sections.AodBurnInSection\"), \"addViews\") { p ->\n  val anchor = p.args[0] as View\n  anchor.post {\n    val root = anchor.rootView.findViewById<ViewGroup>(id(\"keyguard_root_view\"))\n    root.addView(myClock); hideStock(root)\n  }\n}",
+   "test_method": "잠금화면/AOD 진입 후 확인; adb shell cmd statusbar ... 대신 화면 끄고 켜기",
+   "failure_modes": "블루프린트 섹션 클래스명 변경, ConstraintSet id 불일치로 시계 겹침",
+   "related": [
+    "iconify:qs-header-clock",
+    "iconify:libxposed-modpack-skeleton"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 Iconify 모듈 비활성화/scope(com.android.systemui, system) 제거 후 재부팅. SystemUI 크래시 루프 시 앱 내장 BootLoopProtector가 40초 내 3회 로드 시 훅 로딩을 건너뜀. 부팅 불가 시 Magisk/KSU safe mode 또는 adb shell touch /data/adb/modules/Iconify/disable.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "iconify:qs-grid-rows-columns",
+   "name_ko": "QS 타일 행·열 개수 변경 (Compose QS)",
+   "name_en": "QS tile rows/columns override for Compose QS",
+   "synonyms": [
+    "빠른설정 타일 개수",
+    "QS 타일 열 수 변경",
+    "QQS 행 수",
+    "qs grid",
+    "quick settings columns rows",
+    "타일 레이아웃"
+   ],
+   "keywords": [
+    "PaginatedGridLayout.TileGrid",
+    "QSColumnsRepository",
+    "quick_settings_paginated_grid_num_rows",
+    "quick_qs_paginated_grid_num_rows",
+    "quick_settings_infinite_grid_num_columns",
+    "FakeIntegerResource",
+    "Resources.getInteger"
+   ],
+   "category": "statusbar-qs",
+   "description": "Compose 기반 QS 패널의 행/열 수를 가로·세로별로 변경. 행 수는 Resources.getInteger 훅으로 integer 리소스를 대체하되 QS는 TileGrid Composable 실행 중에만 적용하고, 열 수는 QSColumnsRepository 생성자에 getInteger를 오버라이드한 가짜 Resources를 주입한다.",
+   "mechanism": "ResourceHookManager.hookInteger().addResource(\"quick_qs_paginated_grid_num_rows\")로 QQS 행 대체(전역 Resources.getInteger 훅). qs.panels.ui.compose.PaginatedGridLayout.TileGrid를 intercept해 호출 동안만 quick_settings_paginated_grid_num_rows 훅을 등록하고 finally에서 unhook(Compose 함수 범위 한정 리소스 훅). qs.panels.data.repository.QSColumnsRepository 생성자 인자 중 Resources를 FakeIntegerResource(익명 subclass)로 교체해 getResourceName(id)이 quick_settings_infinite_grid_num_columns로 끝나면 사용자 값 반환.",
+   "alt_approaches": [
+    {
+     "approach": "overlay-rro",
+     "how": "SystemUI integer quick_settings_infinite_grid_num_columns / quick_settings_paginated_grid_num_rows RRO 또는 cmd overlay fabricate (integer 0x10)",
+     "tradeoff": "루트만 있으면 Xposed 없이 가능; 가로/세로 별 값은 values-land 필요(fabricate는 A14+ config 인자)"
+    },
+    {
+     "approach": "public-api",
+     "how": "없음",
+     "tradeoff": "-"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/quicksettings/QSGrid.kt",
+     "lines": "42-96",
+     "symbols": [
+      "QSGrid.handleLoadPackage",
+      "TileGrid",
+      "QSColumnsRepository",
+      "getInteger"
+     ],
+     "role": "행/열 훅"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/extras/utils/misc/FakeIntegerResource.kt",
+     "lines": "6-13",
+     "symbols": [
+      "FakeIntegerResource"
+     ],
+     "role": "getInteger만 오버라이드한 Resources"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/core/resources/ResourceHookManager.kt",
+     "lines": "74-121",
+     "symbols": [
+      "ResourceHookManager.hookType"
+     ],
+     "role": "Resources/TypedArray getter 훅"
+    }
+   ],
+   "call_flow": "QSGrid.handleLoadPackage → ResourceHookManager.hookInteger().apply() ; PaginatedGridLayout.TileGrid intercept → 임시 훅 → proceed → unhook ; QSColumnsRepository.<init> intercept → proceedWithArgs(Resources 교체)",
+   "android_notes": "Compose QS(A16 QPR1+) 전용 클래스. 구 View QS(QSPanel/TileLayout)는 v7.3.0 이하 참고.",
+   "example": "hookCtor(qsColumnsRepo) { chain ->\n  val a = chain.args.toTypedArray(); val i = a.indexOfFirst { it is Resources }\n  a[i] = object : Resources(ctx.assets, ctx.resources.displayMetrics, ctx.resources.configuration) {\n    override fun getInteger(id: Int) = if (ctx.resources.getResourceName(id).endsWith(\"grid_num_columns\")) 5 else ctx.resources.getInteger(id)\n  }\n  chain.proceed(a)\n}",
+   "test_method": "설정 변경 후 SystemUI 재시작(adb shell killall com.android.systemui), QS 펼쳐 행/열 확인",
+   "failure_modes": "Composable 이름 mangling(TileGrid-xxx) 변경, Resources 인자 위치 변경",
+   "related": [
+    "iconify:resource-hook-manager",
+    "pixelxpert:compose-qs-grid"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 Iconify 모듈 비활성화/scope(com.android.systemui, system) 제거 후 재부팅. SystemUI 크래시 루프 시 앱 내장 BootLoopProtector가 40초 내 3회 로드 시 훅 로딩을 건너뜀. 부팅 불가 시 Magisk/KSU safe mode 또는 adb shell touch /data/adb/modules/Iconify/disable.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "iconify:qs-transparency-blur",
+   "name_ko": "QS/알림창 배경 투명도·블러",
+   "name_en": "QS/notification shade transparency and blur",
+   "synonyms": [
+    "알림창 투명하게",
+    "QS 배경 투명",
+    "빠른설정 블러",
+    "shade transparency",
+    "scrim alpha",
+    "블러 활성화 resetprop"
+   ],
+   "keywords": [
+    "ShadeColors.shadePanel",
+    "ScrimController.updateScrimColor",
+    "mScrimBehind",
+    "mNotificationsScrim",
+    "ActivatableNotificationView.usesTransparentBackground",
+    "LockscreenBehindScrim",
+    "ro.surface_flinger.supports_background_blur",
+    "persist.sysui.disableBlur"
+   ],
+   "category": "theming",
+   "description": "ScrimController.updateScrimColor의 alpha 인자를 scrim 종류(behind/notifications)별로 곱해 QS·알림창 배경을 반투명하게 만들고, Compose shade 색(ShadeColors.shadePanel) 알파도 조정. 블러는 system.prop/resetprop로 SurfaceFlinger 블러 지원 프로퍼티를 켜는 별도 루트 기능.",
+   "mechanism": "statusbar.phone.ScrimController.updateScrimColor intercept → proceedWithArgs로 args[1|2](alpha float) 수정; mState가 KEYGUARD면 0, BOUNCER면 keyguardAlpha 곱; args[0]과 mScrimInFront/mScrimBehind/mNotificationsScrim 필드를 비교해 scrim 종류 판별. shade.ui.ShadeColors.shadePanel 결과 Int 색에 ColorUtils.setAlphaComponent. A17 미만에서만 알림만 투명 옵션(SDK_INT < 37). 블러: SystemUtils.enableBlur가 모듈 system.prop에 ro.sf.blurs_are_expensive=1, ro.surface_flinger.supports_background_blur=1, persist.sys.sf.disable_blurs=0, persist.sysui.disableBlur=false 추가, force면 service.sh에 `resetprop ro.surface_flinger.supports_background_blur 1 && killall surfaceflinger` 삽입.",
+   "alt_approaches": [
+    {
+     "approach": "overlay-rro",
+     "how": "SystemUI color/dimen(notification_scrim 등) RRO",
+     "tradeoff": "정적 알파만, scrim 상태별 제어 불가"
+    },
+    {
+     "approach": "root-shell",
+     "how": "resetprop/system.prop로 블러만 활성화",
+     "tradeoff": "Xposed 불필요하지만 투명도는 못 바꿈"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/quicksettings/QSTransparency.kt",
+     "lines": "44-135",
+     "symbols": [
+      "QSTransparency.setQsTransparency",
+      "shadePanel",
+      "updateScrimColor"
+     ],
+     "role": "scrim/shade 알파 훅"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/quicksettings/QSTransparency.kt",
+     "lines": "186-245",
+     "symbols": [
+      "usesTransparentBackground",
+      "LockscreenBehindScrim",
+      "animatedBackground"
+     ],
+     "role": "알림 배경·Compose 배경 훅"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/core/utils/SystemUtils.kt",
+     "lines": "29-123",
+     "symbols": [
+      "SystemUtils.enableBlur",
+      "SystemUtils.disableBlur"
+     ],
+     "role": "블러 프로퍼티 system.prop/resetprop"
+    }
+   ],
+   "call_flow": "QSTransparency.handleLoadPackage → setQsTransparency(ShadeColors.shadePanel, ScrimController.updateScrimColor, ...) + setBlurRadius",
+   "android_notes": "Build.VERSION.SDK_INT < 37 분기 존재(알림 전용 투명도). A16 QPR1+ 대상.",
+   "vendor_notes": "블러는 GPU/SurfaceFlinger가 지원해야 함(저사양 기기는 ro.sf.blurs_are_expensive).",
+   "example": "hookBefore(scrimCtrl, \"updateScrimColor\") { p ->\n  val ai = if (p.args[2] is Float) 2 else 1\n  if (p.args[0] === getField(p.thisObject, \"mScrimBehind\")) p.args[ai] = (p.args[ai] as Float) * 0.6f\n}",
+   "test_method": "알림창 내리고 배경 투과 확인; getprop ro.surface_flinger.supports_background_blur",
+   "failure_modes": "updateScrimColor 시그니처 변경(인자 위치), killall surfaceflinger 시 화면 깜빡임/재시작",
+   "related": [
+    "iconify:qs-header-clock"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 Iconify 모듈 비활성화/scope(com.android.systemui, system) 제거 후 재부팅. SystemUI 크래시 루프 시 앱 내장 BootLoopProtector가 40초 내 3회 로드 시 훅 로딩을 건너뜀. 부팅 불가 시 Magisk/KSU safe mode 또는 adb shell touch /data/adb/modules/Iconify/disable.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "iconify:battery-icon-styles",
+   "name_ko": "상태바 배터리 아이콘 스타일 교체 (원형·가로형·iOS 등 커스텀 Drawable)",
+   "name_en": "Status bar battery icon style replacement with custom drawables",
+   "synonyms": [
+    "배터리 아이콘 원형",
+    "배터리 스타일 변경",
+    "iOS 배터리 아이콘",
+    "battery icon style",
+    "circle battery",
+    "배터리 퍼센트 안에 표시"
+   ],
+   "keywords": [
+    "BatteryControllerImpl.fireBatteryLevelChanged",
+    "mLevel",
+    "mPluggedIn",
+    "PhoneStatusBarViewController.onViewAttached",
+    "KeyguardStatusBarViewController",
+    "ShadeHeaderController",
+    "UnifiedBatteryKt.UnifiedBattery",
+    "BatteryWithEstimate",
+    "DarkIconDispatcher",
+    "BatteryDrawable"
+   ],
+   "category": "statusbar-qs",
+   "description": "BatteryControllerImpl의 각종 fire*/onReceive 메서드 after에서 레벨·충전·절전 상태 필드를 읽어 자체 BatteryDrawable(30여 종 스타일)에 전달하고, 상태바/잠금 상태바/QS 헤더 뷰 컨트롤러 onViewAttached에서 커스텀 배터리 뷰를 추가한 뒤 순정 아이콘을 숨긴다. Compose 상태바는 UnifiedBattery/BatteryWithEstimate Composable의 Modifier를 size(0)/alpha(0)로 바꿔 숨김.",
+   "mechanism": "statusbar.policy.BatteryControllerImpl.(onReceive, dispatchSafeChange, fireBatteryLevelChanged, firePowerSaveChanged, fireIsBatteryDefenderChanged ...) after → mLevel/mPluggedIn/mCharging/mWirelessCharging/mPowerSave/mIsBatteryDefender 등 getField → refreshBatteryData. PhoneStatusBarViewController/KeyguardStatusBarViewController/ShadeHeaderController onViewAttached에서 createBatteryMeterView(LinearLayout+ImageView(BatteryDrawable)+TextView) addView, onViewDetached에서 제거. Clock.onDarkChanged / DarkIconDispatcher onDarkChangedWithContrast로 틴트 동기화. Compose: statusbar.pipeline.battery.ui.composable.UnifiedBatteryKt.UnifiedBattery 와 BatteryWithEstimateKt.BatteryWithEstimate(-.*) intercept → ComposeToolkit.modifierFunction(SizeKt.size, AlphaKt.alpha)로 만든 Modifier로 인자 교체, default 비트마스크 조정(clearDefaultBit).",
+   "alt_approaches": [
+    {
+     "approach": "overlay-rro",
+     "how": "SystemUI 배터리 drawable/dimen RRO",
+     "tradeoff": "A16+ 배터리는 Compose로 그려 RRO 효과 제한"
+    },
+    {
+     "approach": "public-api",
+     "how": "Settings.System status_bar_show_battery_percent",
+     "tradeoff": "퍼센트 표시만"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/statusbar/BatteryStyleManager.kt",
+     "lines": "290-400",
+     "symbols": [
+      "BatteryStyleManager.handleLoadPackage",
+      "fireBatteryLevelChanged",
+      "onViewAttached",
+      "onViewDetached"
+     ],
+     "role": "배터리 상태 수집·뷰 주입"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/statusbar/BatteryStyleManager.kt",
+     "lines": "1061-1160",
+     "symbols": [
+      "BatteryStyleManager.hookComposeStockBattery",
+      "UnifiedBattery",
+      "BatteryWithEstimate"
+     ],
+     "role": "Compose 순정 배터리 숨김"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/statusbar/BatteryStyleManager.kt",
+     "lines": "1260-1300",
+     "symbols": [
+      "BatteryStyleManager.getNewBatteryDrawable"
+     ],
+     "role": "스타일별 Drawable 선택"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/statusbar/batterystyles/BatteryDrawable.kt",
+     "lines": "10-60",
+     "symbols": [
+      "BatteryDrawable",
+      "setBatteryLevel",
+      "setChargingEnabled"
+     ],
+     "role": "커스텀 Drawable 추상 클래스"
+    }
+   ],
+   "call_flow": "BatteryControllerImpl.fire* after → refreshBatteryData → batteryViews.forEach { BatteryDrawable.setBatteryLevel/... }",
+   "android_notes": "A16 QPR1+ (Compose battery pipeline 존재). 레거시 BatteryMeterView 훅은 구 버전 태그 참고.",
+   "example": "hookAfter(batteryCtrlImpl, \"fireBatteryLevelChanged\") { p ->\n  val lvl = getIntField(p.thisObject, \"mLevel\"); val chg = getBooleanField(p.thisObject, \"mPluggedIn\")\n  myDrawable.setBatteryLevel(lvl); myDrawable.setChargingEnabled(chg)\n}",
+   "test_method": "adb shell dumpsys battery set level 15; dumpsys battery set ac 1; dumpsys battery reset",
+   "failure_modes": "필드명(mIsIncompatibleCharging 등) 미존재 시 getField 예외; Compose Modifier 파라미터 인덱스 변경",
+   "related": [
+    "pixelxpert:battery-bar"
+   ]
+  },
+  {
+   "vendors": [
+    "pixel",
+    "aosp"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 Iconify 모듈 비활성화/scope(com.android.systemui, system) 제거 후 재부팅. SystemUI 크래시 루프 시 앱 내장 BootLoopProtector가 40초 내 3회 로드 시 훅 로딩을 건너뜀. 부팅 불가 시 Magisk/KSU safe mode 또는 adb shell touch /data/adb/modules/Iconify/disable.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "iconify:volume-panel-percentage-safety-warning",
+   "name_ko": "볼륨 패널 퍼센트 표시·청력 안전 경고 끄기",
+   "name_en": "Volume panel percentage and safe-volume warning suppression",
+   "synonyms": [
+    "볼륨 퍼센트 표시",
+    "볼륨 패널 숫자",
+    "볼륨 경고 끄기",
+    "청력 보호 경고 제거",
+    "safe volume warning disable",
+    "volume dialog percentage"
+   ],
+   "keywords": [
+    "VolumeDialogImpl.initRow",
+    "updateVolumeRowH",
+    "onShowSafetyWarning",
+    "showSafetyWarningH",
+    "enable_safety_warning",
+    "VolumeDialogSlidersViewBinder",
+    "AudioStreamSliderViewModel$State",
+    "VOLUME_CHANGED_ACTION"
+   ],
+   "category": "audio-media",
+   "description": "레거시 VolumeDialogImpl에서는 initRow/updateVolumeRowH 훅으로 각 볼륨 행 헤더 옆에 퍼센트 TextView를 추가하고, 새 볼륨 다이얼로그(volume.dialog.sliders)에서는 VolumeDialogSlidersViewBinder 바인딩 훅 + VOLUME_CHANGED_ACTION 수신으로 갱신. 청력 안전 경고는 onShowSafetyWarning/showSafetyWarningH를 null 반환으로 막거나, VolumeDialogImpl이 없으면 SystemUI bool enable_safety_warning을 false로 리소스 훅.",
+   "mechanism": "volume.VolumeDialogImpl.initRow after → row.header 부모에 TextView 추가 후 row의 number 필드 setField; updateVolumeRowH after → AudioManager.getStreamMin/Max/Volume으로 % 계산. showSafetyWarning: hookMethod(onShowSafetyWarning, showSafetyWarningH).throwError() 시도 → 실패하면 생성자 after에서 mControllerCallbackH 클래스의 onShowSafetyWarning 훅. VolumeDialogImpl 클래스 부재(새 다이얼로그) 시 ResourceHookManager.hookBoolean().addResource(\"enable_safety_warning\"){false}. 리시버 등록은 SDK_INT >= TIRAMISU면 RECEIVER_EXPORTED 플래그.",
+   "alt_approaches": [
+    {
+     "approach": "root-shell",
+     "how": "settings put global audio_safe_volume_state 2 (또는 3) / RRO config_safe_media_volume_enabled=false (framework)",
+     "tradeoff": "경고만 해제, 일부 지역(EU) 펌웨어는 재활성화"
+    },
+    {
+     "approach": "public-api",
+     "how": "AudioManager로 볼륨 퍼센트 계산 후 자체 오버레이 표시",
+     "tradeoff": "SystemUI 패널 내 표시 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/volume/VolumePanel.kt",
+     "lines": "54-190",
+     "symbols": [
+      "VolumePanel.showVolumePercentage",
+      "initRow",
+      "updateVolumeRowH",
+      "VolumeDialogSlidersViewBinder"
+     ],
+     "role": "퍼센트 표시"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/modules/volume/VolumePanel.kt",
+     "lines": "265-340",
+     "symbols": [
+      "VolumePanel.updateStreamPercentage",
+      "VolumePanel.showSafetyWarning",
+      "onShowSafetyWarning"
+     ],
+     "role": "퍼센트 계산·안전 경고 차단"
+    }
+   ],
+   "call_flow": "VolumePanel.handleLoadPackage → showVolumePercentage + showSafetyWarning",
+   "android_apis": [
+    "AudioManager.getStreamMinVolume",
+    "AudioManager.getStreamMaxVolume",
+    "AudioManager.isStreamMute"
+   ],
+   "android_notes": "VolumeDialogImpl(레거시)과 volume/dialog(신규, A16 QPR+) 양쪽 대응; SDK_INT >= 33 RECEIVER_EXPORTED 분기.",
+   "example": "hookReplace(volumeDialogImpl, \"onShowSafetyWarning\") { null }  // 경고 다이얼로그 생략\n// 또는 Resources.getBoolean 훅으로 SystemUI bool/enable_safety_warning=false",
+   "test_method": "미디어 볼륨을 안전 한도 이상으로 올려 경고 미표시 확인; 볼륨키로 패널 열어 % 확인",
+   "failure_modes": "row 필드명(header, number, view) 변경; 새 볼륨 다이얼로그 바인더 메서드명 패턴 변경",
+   "related": [
+    "aosp-fwb:volume-dialog-impl"
+   ]
+  },
+  {
+   "vendors": [
+    "all"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 Iconify 모듈 비활성화/scope(com.android.systemui, system) 제거 후 재부팅. SystemUI 크래시 루프 시 앱 내장 BootLoopProtector가 40초 내 3회 로드 시 훅 로딩을 건너뜀. 부팅 불가 시 Magisk/KSU safe mode 또는 adb shell touch /data/adb/modules/Iconify/disable.",
+   "permissions": [],
+   "confidence": "high",
+   "id": "iconify:resource-hook-manager",
+   "name_ko": "Xposed 리소스 값 대체 엔진 (Resources/TypedArray getter 훅, XResources 대체)",
+   "name_en": "Resource replacement engine hooking Resources/TypedArray getters (XResources replacement)",
+   "synonyms": [
+    "xposed 리소스 교체",
+    "XResources 대체",
+    "libxposed 리소스 훅",
+    "dimen 값 바꾸기 xposed",
+    "getInteger 훅",
+    "레이아웃 inflate 훅"
+   ],
+   "keywords": [
+    "Resources.getInteger",
+    "Resources.getBoolean",
+    "getDimensionPixelSize",
+    "getDrawableForDensity",
+    "TypedArray",
+    "LayoutInflater.inflate",
+    "parseInclude",
+    "UnhookHandle"
+   ],
+   "category": "module-dev",
+   "description": "libxposed API(신 LSPosed API)에는 레거시 XResources가 없으므로, Resources.getBoolean/getInteger/getDimension*/getDrawableForDensity와 TypedArray 동일 메서드를 전역 훅해 resId→람다 값으로 대체하거나 dp 오프셋을 더하는 빌더 API를 구현. 레이아웃은 LayoutInflater.inflate/parseInclude 훅으로 inflate 후 콜백 제공. 모든 훅은 UnhookHandle로 해제 가능.",
+   "mechanism": "ResourceHookManager.register가 (type,resId)별 ResourceReplacement(조건 람다, 값 람다, owner)를 CopyOnWriteArrayList에 저장하고 type 최초 등록 시에만 hookType으로 Resources::class.java.hookMethod(methodName).intercept 설치 → args[0](resId)이 맵에 있고 condition() true면 값 반환(DIMENSION Pixel 계열은 toPx 변환), 아니면 proceed 후 offset 적용. DRAWABLE은 TypedArray getter도 훅(getResourceId(index)로 resId 역추적). ResourceHookType enum이 타입별 메서드 목록 정의. LayoutHookManager는 LayoutInflater.inflate(int, ViewGroup, boolean)/parseInclude 훅 후 resId별 콜백 dispatch.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "레거시 XposedBridge XResources.setReplacement / hookLayout (initPackageResources)",
+     "tradeoff": "레거시 API만 지원, libxposed(API 100+)에는 없음"
+    },
+    {
+     "approach": "overlay-rro",
+     "how": "RRO/fabricated overlay로 리소스 교체",
+     "tradeoff": "루트 필요·SystemUI 재시작 필요하지만 훅 비용 없음"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/core/resources/ResourceHookManager.kt",
+     "lines": "28-165",
+     "symbols": [
+      "ResourceHookManager.hookInteger",
+      "ResourceHookManager.register",
+      "ResourceHookManager.hookType",
+      "ResourceHookManager.applyOffset"
+     ],
+     "role": "getter 훅 엔진"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/core/resources/ResourceHookType.kt",
+     "lines": "3-30",
+     "symbols": [
+      "ResourceHookType",
+      "convertsToPixels"
+     ],
+     "role": "타입별 훅 대상 메서드"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/core/layout/LayoutHookManager.kt",
+     "lines": "23-101",
+     "symbols": [
+      "LayoutHookManager.register",
+      "LayoutHookManager.installHooks",
+      "parseInclude"
+     ],
+     "role": "레이아웃 inflate 훅"
+    }
+   ],
+   "call_flow": "ModPack → ResourceHookManager.hookInteger().whenCondition{}.forPackageName(SYSTEMUI).addResource(name){value}.apply() → (최초) Resources.getInteger 훅 설치 → 호출 시 resId 매칭",
+   "android_notes": "Android 버전 무관(Resources API). 성능상 type별 1회만 훅 설치.",
+   "example": "Resources::class.java.getMethod(\"getInteger\", Int::class.java).let { m ->\n  module.hook(m).intercept { chain ->\n    val id = chain.args[0] as Int\n    replacements[id]?.invoke() ?: chain.proceed()\n  }\n}",
+   "test_method": "대상 리소스를 쓰는 화면을 재생성(SystemUI 재시작) 후 값 반영 확인",
+   "failure_modes": "모든 앱 Resources 호출에 훅 비용; 리소스가 compile-time 상수로 인라인된 경우 무효; Compose는 리소스를 캐싱해 재생성 필요",
+   "related": [
+    "iconify:qs-grid-rows-columns",
+    "iconify:libxposed-modpack-skeleton"
+   ]
+  },
+  {
+   "vendors": [
+    "all"
+   ],
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장(비GPL 앱에 코드 복사 불가)",
+   "license_note": "GPL-3.0",
+   "android_min": 36,
+   "android_max": null,
+   "recovery": "LSPosed Manager에서 Iconify 모듈 비활성화/scope(com.android.systemui, system) 제거 후 재부팅. SystemUI 크래시 루프 시 앱 내장 BootLoopProtector가 40초 내 3회 로드 시 훅 로딩을 건너뜀. 부팅 불가 시 Magisk/KSU safe mode 또는 adb shell touch /data/adb/modules/Iconify/disable.",
+   "permissions": [
+    "LSPosed (libxposed API 101+)",
+    "root (앱 측 RootService)"
+   ],
+   "confidence": "high",
+   "id": "iconify:libxposed-modpack-skeleton",
+   "name_ko": "libxposed 모듈 골격: ModPack 레지스트리·원격 설정·루트 프록시·부트루프 보호·Scene container 감지",
+   "name_en": "libxposed module skeleton: ModPack registry, remote prefs, root proxy, bootloop guard, scene-container detection",
+   "synonyms": [
+    "xposed 모듈 구조",
+    "libxposed 시작",
+    "SystemUI 훅 모듈 뼈대",
+    "xposed에서 루트 명령",
+    "부트루프 방지",
+    "scene container 플래그 확인",
+    "aconfig flag 읽기"
+   ],
+   "keywords": [
+    "XposedModule.onPackageReady",
+    "onSystemServerStarting",
+    "META-INF/xposed/java_init.list",
+    "scope.list",
+    "Instrumentation.newApplication",
+    "RemotePreferences",
+    "IRootProviderProxy",
+    "bindService",
+    "AconfigPackage.getBooleanFlagValue",
+    "scene_container"
+   ],
+   "category": "module-dev",
+   "description": "libxposed API 101/102 모듈 진입점(IconifyModule)이 system_server와 SystemUI에서 HookEntry를 띄우고, Instrumentation.newApplication 훅으로 Context를 얻은 뒤 원격 설정 Provider 준비를 기다려 EntryList의 ModPack들을 순서대로 로드한다. 훅된 프로세스(SystemUI)에서 루트 명령이 필요하면 앱의 AIDL 서비스(libsu RootService 래퍼)에 bindService해 호출하며 호출 uid 화이트리스트로 보호. 40초 내 3회 재로딩이면 부트루프로 보고 훅 중단. aconfig scene_container 플래그로 Compose shade 구현 선택.",
+   "mechanism": "META-INF/xposed/java_init.list에 IconifyModule, scope.list에 system/com.android.systemui. IconifyModule.onSystemServerStarting/onPackageReady(isFirstPackage && SystemUI) → HookEntry.handleLoadPackage → Instrumentation.newApplication after로 mContext 확보 → attachContext(createPackageContext로 모듈 Resources, RootProxyClient.init, XPrefs.init) → waitForXprefsLoad(최대 30s, 이후 recovery listener) → BootLoopProtector.isBootLooped(Xprefs에 packageLastLoad_/strike 기록) → loadModPacks(EntryList.getEntries, SceneContainer.isEnabled면 sceneContainerModPacks 맵으로 Compose 대체 클래스 사용). RootProxyClient.connect가 ComponentName(앱, RootProviderProxy)로 bindService(BIND_AUTO_CREATE) → IRootProviderProxy.runCommand/enableOverlay → BaseRootProviderProxy.ensureSecurity(getCallingUid의 패키지가 rootAllowedPacks에 있어야). SceneContainer.readFlag는 android.os.flagging.AconfigPackage.load(\"com.android.systemui\").getBooleanFlagValue(\"scene_container\", false) 리플렉션, 실패 시 isAndroid17Qpr1OrLater.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "레거시 IXposedHookLoadPackage + XSharedPreferences",
+     "tradeoff": "구형 API, LSPosed에서 deprecated 경로; XSharedPreferences는 MODE_WORLD_READABLE 필요"
+    },
+    {
+     "approach": "root-shell",
+     "how": "SystemUI 프로세스에서 직접 su 실행",
+     "tradeoff": "SystemUI에 루트 허용 필요(customize.sh가 이렇게 grant하기도 함) — 보안상 AIDL 프록시가 나음"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/IconifyModule.kt",
+     "lines": "14-63",
+     "symbols": [
+      "IconifyModule.onModuleLoaded",
+      "IconifyModule.onSystemServerStarting",
+      "IconifyModule.onPackageReady"
+     ],
+     "role": "libxposed 진입점"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/HookEntry.kt",
+     "lines": "40-164",
+     "symbols": [
+      "HookEntry.attachContext",
+      "HookEntry.loadModPacks",
+      "HookEntry.waitForXprefsLoad"
+     ],
+     "role": "Context 확보·ModPack 로딩"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/EntryList.kt",
+     "lines": "61-147",
+     "symbols": [
+      "EntryList",
+      "sceneContainerModPacks"
+     ],
+     "role": "ModPack 레지스트리"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/utils/BootLoopProtector.kt",
+     "lines": "14-57",
+     "symbols": [
+      "BootLoopProtector.isBootLooped",
+      "BootLoopProtector.resetCounter"
+     ],
+     "role": "부트루프 감지"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/utils/SceneContainer.kt",
+     "lines": "9-67",
+     "symbols": [
+      "SceneContainer.readFlag",
+      "SceneContainer.trackShadeExpansion"
+     ],
+     "role": "aconfig 플래그로 Scene container 감지, ShadeInteractorImpl 캡처"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/xposed/RootProxyClient.kt",
+     "lines": "30-106",
+     "symbols": [
+      "RootProxyClient.connect",
+      "RootProxyClient.enqueueProxyCommand"
+     ],
+     "role": "SystemUI→앱 루트 서비스 바인딩"
+    },
+    {
+     "path": "app/src/main/java/com/drdisagree/iconify/services/providers/BaseRootProviderProxy.kt",
+     "lines": "46-112",
+     "symbols": [
+      "runCommand",
+      "enableOverlay",
+      "ensureSecurity"
+     ],
+     "role": "루트 명령 AIDL 서버 + uid 검사"
+    },
+    {
+     "path": "app/src/main/resources/META-INF/xposed/scope.list",
+     "lines": "1-2",
+     "symbols": [
+      "com.android.systemui"
+     ],
+     "role": "모듈 scope 선언"
+    }
+   ],
+   "call_flow": "LSPosed → IconifyModule.onPackageReady → HookEntry.handleLoadPackage → newApplication after → attachContext → waitForXprefsLoad → onXPrefsReady → BootLoopProtector → loadModPacks → ModPack.updatePrefs + handleLoadPackage",
+   "android_apis": [
+    "android.os.flagging.AconfigPackage (A16+)",
+    "Context.bindService",
+    "Instrumentation.newApplication"
+   ],
+   "android_notes": "module.prop minApiVersion=101, targetApiVersion=102, staticScope=true. AconfigPackage는 A16(API 36)+ 공개 API.",
+   "example": "class MyModule : XposedModule() {\n  override fun onPackageReady(p: PackageReadyParam) {\n    if (p.packageName != \"com.android.systemui\" || !p.isFirstPackage) return\n    hookAfter(Instrumentation::class.java.getMethod(\"newApplication\", ClassLoader::class.java, String::class.java, Context::class.java)) { ctx = it.args[2] as Context; loadMods() }\n  }\n}",
+   "test_method": "LSPosed 로그 'Iconify Version' / 'Hooked com.android.systemui'; SystemUI 3회 연속 크래시 시 'Possible crash' 로그",
+   "failure_modes": "원격 Provider 미응답 시 30초 지연 로딩; bindService가 SystemUI에서 BAL/백그라운드 제한에 걸릴 수 있음",
+   "related": [
+    "iconify:resource-hook-manager",
+    "pixelxpert:libxposed-skeleton"
+   ]
+  }
+ ]
+}

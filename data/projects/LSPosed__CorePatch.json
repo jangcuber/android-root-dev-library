@@ -1,0 +1,58 @@
+{
+  "slug": "LSPosed/CorePatch",
+  "url": "https://github.com/LSPosed/CorePatch",
+  "description": "Disable signature verification For Android",
+  "language": "Kotlin",
+  "license": null,
+  "license_class": "unknown",
+  "stars": 3718,
+  "forks": 279,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-12-08T14:33:24Z",
+  "latest_release": "N-1.1",
+  "latest_release_at": "2026-12-08T14:33:35Z",
+  "topics": [
+    "disable-signature-verification",
+    "xposed",
+    "corepatch"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "xposed-framework",
+    "app-management"
+  ],
+  "score": 16.14,
+  "tier": "curated",
+  "via": [
+    "awesome:docs/apps-and-modules/app-modifications.md",
+    "awesome:docs/contributing.md",
+    "search:topic:xposed",
+    "xposed-modules-repo"
+  ],
+  "xposed_package": "org.lsposed.corepatch",
+  "fdroid_id": null,
+  "default_branch": "main",
+  "remote_head": "1c5d820185331bef5996b4c9b2c889856273e452",
+  "reuse_value": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "alternatives": null,
+  "root_requirement": null,
+  "notes": null,
+  "buildability": null,
+  "analyzed_commit": null,
+  "dependencies": null,
+  "security_risk": null,
+  "key_paths": null,
+  "code_quality": null,
+  "analysis_status": null,
+  "android_versions": null,
+  "permissions": null,
+  "refreshed_at": "2026-12-18T01:57:53Z",
+  "alias": null,
+  "aliases": [
+    "coderstory/CorePatch"
+  ]
+}

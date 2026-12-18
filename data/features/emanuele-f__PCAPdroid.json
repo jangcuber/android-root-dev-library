@@ -1,0 +1,753 @@
+{
+  "project": "emanuele-f/PCAPdroid",
+  "commit": "8f8f2480e2a014708a8fc9da9efc3cfaf2a8c943",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:power-perf-net-domain",
+  "project_summary": {
+    "features_summary": "VpnService+zdtun 루트 없는 패킷 캡처/PCAP 내보내기, 루트 pcapd(libpcap) 데몬 캡처, 연결→앱 UID 매핑, 앱별 필터, VPN 방화벽, mitm 애드온 TLS 복호화, Intent 제어 API / Rootless & root packet capture, firewall, TLS decryption",
+    "android_versions": {
+      "min_api": 23,
+      "target_api": 37,
+      "notes": "Actively maintained (2026). Android 14+ FGS specialUse."
+    },
+    "devices_roms": "Any; root capture needs su that allows AF_UNIX connect back to app cache dir",
+    "root_requirement": "none",
+    "permissions": [
+      "android.permission.INTERNET",
+      "android.permission.ACCESS_NETWORK_STATE",
+      "android.permission.QUERY_ALL_PACKAGES",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+      "android.permission.POST_NOTIFICATIONS",
+      "android.permission.RECEIVE_BOOT_COMPLETED",
+      "android.permission.BIND_VPN_SERVICE"
+    ],
+    "dependencies": [
+      "zdtun (native)",
+      "nDPI",
+      "libpcap",
+      "zstd",
+      "MaxMind/db-ip geo (optional)",
+      "PCAPdroid mitm addon (separate app)"
+    ],
+    "buildability": "gradle + NDK + submodules; not built here (unverified)",
+    "code_quality": 5,
+    "security_risk": "Sees all traffic; root mode runs pcapd and iptables via su (args validated against injection). Root mitm leaves nat REDIRECT rules if killed.",
+    "reuse_value": 5,
+    "alternatives": [
+      "NetGuard",
+      "tPacketCapture",
+      "HTTP Toolkit",
+      "tcpdump (root)"
+    ],
+    "key_paths": {
+      "service": "app/src/main/java/com/emanuelef/remote_capture/CaptureService.java",
+      "vpn capture": "app/src/main/jni/core/capture_vpn.c",
+      "root capture": "app/src/main/jni/core/capture_pcap.c",
+      "daemon": "app/src/main/jni/pcapd/pcapd.c",
+      "rules": "app/src/main/jni/core/pcapdroid.c"
+    }
+  },
+  "features": [
+    {
+      "id": "pcapdroid:vpn-capture",
+      "name_ko": "VpnService + zdtun 사용자공간 TCP/IP 스택으로 루트 없는 패킷 캡처",
+      "name_en": "Rootless packet capture via VpnService and zdtun userspace forwarding",
+      "synonyms": [
+        "루트 없는 패킷 캡처",
+        "VPN 패킷 캡처",
+        "트래픽 모니터",
+        "no root packet capture",
+        "안드로이드 와이어샤크",
+        "tun 캡처"
+      ],
+      "keywords": [
+        "VpnService.Builder",
+        "10.215.173.1",
+        "10.215.173.2 virtual DNS",
+        "addRoute 0.0.0.0/1 128.0.0.0/1",
+        "2000::/3",
+        "zdtun_init",
+        "zdtun_forward",
+        "protectSocketCallback",
+        "runPacketLoop",
+        "nDPI",
+        "PCAPNG"
+      ],
+      "category": "network",
+      "vendors": [
+        "all"
+      ],
+      "description": "10.215.173.1/30 tun을 만들고 0.0.0.0/1+128.0.0.0/1(IPv6는 2000::/3, fc00::/7)로 전체 트래픽을 받아, 네이티브 zdtun 라이브러리가 각 TCP/UDP/ICMP 연결을 protect()된 실제 소켓으로 프록시(재조립 없이 사용자공간 NAT)하면서 패킷을 PCAP/PCAPNG로 덤프·nDPI로 프로토콜 분류한다. 가상 DNS 10.215.173.2로 DNS도 관찰. 덤프는 파일/HTTP 서버/UDP 익스포터로 내보낸다.",
+      "mechanism": "CaptureService.onStartCommand → (root_capture=false) Builder.setMtu, setMetered(false) Q+, addAddress(vpn_ipv4,30), addRoute 0/1·128/1, addDnsServer(10.215.173.2), IPv6 경로, 앱 필터/예외 → establish() → runPacketLoop(fd) JNI → capture_vpn.c run_vpn: zdtun_init(callbacks.on_socket_open=protectSocketCallback → Java VpnService.protect, on_connection_open=handle_new_connection, send_client=remote2vpn) → select 루프: tun read → zdtun_parse_pkt → zdtun_lookup → pd_process_packet(nDPI, 덤프) → zdtun_forward. socks5 설정 시 zdtun_set_socks5_proxy.",
+      "approach": "public-api",
+      "alt_approaches": [
+        {
+          "approach": "root-shell",
+          "how": "pcapd(libpcap) 루트 데몬(pcapdroid:root-pcapd-capture)",
+          "tradeoff": "VPN 슬롯 불사용, 다른 VPN 트래픽도 캡처, 루트 필요"
+        },
+        {
+          "approach": "adb",
+          "how": "tcpdump 바이너리를 adb shell로(루트 필요한 경우 많음)",
+          "tradeoff": "앱 매핑 없음"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/com/emanuelef/remote_capture/CaptureService.java",
+          "lines": "480-565",
+          "symbols": [
+            "setMtu",
+            "addAllowedApplication",
+            "establish"
+          ],
+          "role": "VPN builder setup"
+        },
+        {
+          "path": "app/src/main/java/com/emanuelef/remote_capture/CaptureService.java",
+          "lines": "1905-1931",
+          "symbols": [
+            "runPacketLoop",
+            "stopPacketLoop",
+            "nativeSetFirewallEnabled"
+          ],
+          "role": "JNI surface"
+        },
+        {
+          "path": "app/src/main/jni/core/capture_vpn.c",
+          "lines": "49-66",
+          "symbols": [
+            "protectSocketCallback"
+          ],
+          "role": "VpnService.protect via JNI"
+        },
+        {
+          "path": "app/src/main/jni/core/capture_vpn.c",
+          "lines": "416-610",
+          "symbols": [
+            "run_vpn",
+            "zdtun_init",
+            "zdtun_forward"
+          ],
+          "role": "main packet loop"
+        }
+      ],
+      "call_flow": "MainActivity start → VpnService.prepare → CaptureService.onStartCommand → Builder.establish → runPacketLoop(JNI) → run_vpn → zdtun_forward/remote2vpn → pcap_dump (file/http/udp)",
+      "android_apis": [
+        "android.net.VpnService",
+        "VpnService.protect",
+        "ParcelFileDescriptor",
+        "NDK/JNI"
+      ],
+      "permissions": [
+        "android.permission.BIND_VPN_SERVICE",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+        "android.permission.QUERY_ALL_PACKAGES",
+        "android.permission.INTERNET"
+      ],
+      "root_requirement": "none",
+      "android_min": 23,
+      "android_max": null,
+      "android_notes": "target 37. Android 14+ FGS 타입 specialUse 필요. 다른 VPN/Always-on VPN과 공존 불가. 캡처는 원 패킷이 아닌 zdtun 재구성 흐름이라 TCP 재전송/윈도우 등은 실제와 다름.",
+      "vendor_notes": "일부 OEM이 VPN 서비스 백그라운드 종료 → 배터리 최적화 제외.",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0+. zdtun(같은 저자, GPL) 의존. 아키텍처 참고 후 재구현 또는 GPL 프로젝트에서만 재사용.",
+      "license_note": "GPL-3.0-or-later",
+      "example": "val pfd = Builder().setMtu(10000)\n  .addAddress(\"10.215.173.1\", 30)\n  .addRoute(\"0.0.0.0\", 1).addRoute(\"128.0.0.0\", 1)\n  .addDnsServer(\"10.215.173.2\").establish()\n// native loop: read(tun) -> parse 5-tuple -> lookup/create conn\n//   -> new socket + protect(fd) -> forward payload; reply -> build IP pkt -> write(tun)\n//   -> append every pkt to pcap writer",
+      "test_method": "캡처 시작 후 브라우징 → 연결 목록/PCAP 파일을 Wireshark로 열어 확인; 'dumpsys connectivity | grep -i vpn'",
+      "failure_modes": "Private DNS(DoT)·QUIC 등 일부 흐름 분석 제한, MTU/IPv6 문제로 특정 앱 연결 실패, 장시간 캡처 메모리 증가.",
+      "recovery": "알림에서 Stop 또는 설정 > VPN 연결 해제; 앱 강제 종료 시 tun이 닫혀 원래 네트워크로 복귀.",
+      "related": [
+        "pcapdroid:root-pcapd-capture",
+        "pcapdroid:app-filter",
+        "pcapdroid:uid-resolution",
+        "adaway:vpn-dns-blocking"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "pcapdroid:root-pcapd-capture",
+      "name_ko": "루트 pcapd 데몬(libpcap)으로 실제 인터페이스 캡처 → UNIX 소켓 전달",
+      "name_en": "Root capture with native pcapd daemon over UNIX socket",
+      "synonyms": [
+        "루트 패킷 캡처",
+        "libpcap 안드로이드",
+        "pcapd",
+        "tcpdump 대체",
+        "root capture interface any",
+        "핫스팟 트래픽 캡처"
+      ],
+      "keywords": [
+        "libpcapd.so",
+        "pcapsock",
+        "pcapd.pid",
+        "-l -L -i -u -t -b -d",
+        "start_subprocess",
+        "sh -c su",
+        "pcap_open_live",
+        "AF_UNIX",
+        "valid_bpf",
+        "valid_ifname",
+        "RTNETLINK default gateway"
+      ],
+      "category": "network",
+      "vendors": [
+        "all"
+      ],
+      "description": "nativeLibraryDir의 libpcapd.so(실행파일)를 'sh -c su' 파이프로 루트 실행해, 기본 게이트웨이 인터페이스(또는 지정 인터페이스/any)를 libpcap으로 열고 netlink로 인터페이스 변경을 추적하며, pcapd_hdr_t(+uid, ifidx, TX 플래그)와 패킷을 앱이 bind한 AF_UNIX 소켓으로 전송한다. VPN을 쓰지 않으므로 다른 VPN 앱 트래픽·테더링도 캡처 가능.",
+      "mechanism": "capture_pcap.c connectPcapd: chdir(cache) → socket(AF_UNIX) bind 'pcapsock' listen → 기존 pcapd.pid kill → valid_bpf/valid_ifname 입력 검증(명령 주입 방지) → args \"-l '<log>' -L <uid> -i '<iface>' -u <uids> -t -b '<bpf>' -d\" → start_subprocess(prog, args, as_root=true): fork → execve /system/bin/sh -c su, stdin에 'cd <cwd>\\n<prog> <args>\\n' 기록 → daemonize 시 waitpid로 su 승인 대기 → accept. pcapd.c: init_pcapd_capture(connect to socket, pid 파일) → open_interface(pcap_create/snaplen/immediate/activate, datalink 검사) → select 루프 handle_nl_message(RTM_NEWROUTE 등으로 inet iface 변경) → read_pkt → uid 해석(LRU → nl_get_uid(sock_diag) → /proc/net 폴백) → -u 필터 → write(hdr+pkt).",
+      "approach": "root-shell",
+      "alt_approaches": [
+        {
+          "approach": "public-api",
+          "how": "VpnService 캡처(pcapdroid:vpn-capture)",
+          "tradeoff": "루트 불필요, VPN 점유"
+        },
+        {
+          "approach": "root-shell",
+          "how": "정적 tcpdump -i any -w - | 앱으로 파이프",
+          "tradeoff": "UID 매핑/인터페이스 추적 없음"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/jni/core/capture_pcap.c",
+          "lines": "49-132",
+          "symbols": [
+            "get_pcapd_pid",
+            "kill_process",
+            "valid_ifname",
+            "valid_bpf",
+            "get_uids_filter"
+          ],
+          "role": "daemon mgmt + input validation"
+        },
+        {
+          "path": "app/src/main/jni/core/capture_pcap.c",
+          "lines": "134-302",
+          "symbols": [
+            "connectPcapd",
+            "start_subprocess"
+          ],
+          "role": "launch pcapd as root, accept socket"
+        },
+        {
+          "path": "app/src/main/jni/common/utils.c",
+          "lines": "207-300",
+          "symbols": [
+            "start_subprocess",
+            "run_shell_cmd"
+          ],
+          "role": "sh -c su stdin piping"
+        },
+        {
+          "path": "app/src/main/jni/pcapd/pcapd.c",
+          "lines": "305-545",
+          "symbols": [
+            "init_pcapd_capture",
+            "open_interface"
+          ],
+          "role": "socket connect, libpcap open"
+        },
+        {
+          "path": "app/src/main/jni/pcapd/pcapd.c",
+          "lines": "567-920",
+          "symbols": [
+            "check_inet_interface",
+            "handle_nl_message",
+            "read_pkt",
+            "run_pcap_dump"
+          ],
+          "role": "iface tracking + packet forwarding"
+        },
+        {
+          "path": "app/src/main/java/com/emanuelef/remote_capture/CaptureService.java",
+          "lines": "1794-1802",
+          "symbols": [
+            "getLibprogPath"
+          ],
+          "role": "binary in nativeLibraryDir as lib<name>.so"
+        }
+      ],
+      "call_flow": "CaptureService (root_capture) → runPacketLoop → run_pcap → connectPcapd → start_subprocess(su) → pcapd run_pcap_dump → AF_UNIX → read_pcapd → handle_packet",
+      "android_apis": [
+        "NDK",
+        "libpcap",
+        "netlink (NETLINK_ROUTE, NETLINK_INET_DIAG)",
+        "ApplicationInfo.nativeLibraryDir"
+      ],
+      "permissions": [
+        "root"
+      ],
+      "root_requirement": "root",
+      "android_min": 23,
+      "android_max": null,
+      "android_notes": "Android 10+ W^X 대응으로 실행 파일을 lib*.so로 패키징. 최신 Magisk에서 su 하위 프로세스가 분리되므로 -d(daemonize) 사용. 일부 su 구현(Android-x86)은 PWD 변경 → cd 선행.",
+      "vendor_notes": "인터페이스명은 기기별(rmnet_data*, ccmni*, wlan0). SELinux 정책이 AF_UNIX 연결을 막는 일부 커스텀 su에선 실패.",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0+. 'su 프로세스 stdin에 명령 기록 + AF_UNIX 역연결' 패턴과 입력 검증은 재사용 가치 높음; 코드 복사는 GPL 프로젝트만.",
+      "license_note": "GPL-3.0-or-later",
+      "example": "// app: bind AF_UNIX \"pcapsock\" in cacheDir, listen\nval p = ProcessBuilder(\"su\").directory(cacheDir).start()\np.outputStream.writer().apply {\n  write(\"cd '${cacheDir}'\\n${libDir}/libpcapd.so -i wlan0 -u -1 -d\\n\"); flush() }\n// daemon: pcap_open_live(iface) -> connect(\"pcapsock\") -> loop write(hdr{uid,len,ifidx,tx}) + pkt\n// app: accept() -> read hdr/pkt -> dissect",
+      "test_method": "루트 캡처 켜고 시작 → su -c 'ps -A | grep libpcapd.so; cat <cache>/pcapd.log'",
+      "failure_modes": "su 거부/타임아웃 시 PD_ERR_PCAPD_START, 인터페이스 미지원 datalink, pcapd 잔존 프로세스, 테더링 캡처 시 UID 미상.",
+      "recovery": "앱에서 캡처 중지(소켓 종료 시 데몬 자동 종료); 수동: su -c 'kill $(cat <cache>/pcapd.pid)' 또는 'killall libpcapd.so'.",
+      "related": [
+        "pcapdroid:vpn-capture",
+        "pcapdroid:uid-resolution",
+        "pcapdroid:tls-decryption-mitm",
+        "afwall:packet-log"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "pcapdroid:uid-resolution",
+      "name_ko": "연결 → 앱 UID 매핑 (getConnectionOwnerUid / sock_diag / /proc/net)",
+      "name_en": "Connection-to-app UID resolution",
+      "synonyms": [
+        "연결 소유 앱 찾기",
+        "소켓 UID 조회",
+        "어떤 앱이 통신하는지",
+        "connection owner uid",
+        "proc net tcp uid"
+      ],
+      "keywords": [
+        "ConnectivityManager.getConnectionOwnerUid",
+        "/proc/net/tcp6",
+        "SOCK_DIAG_BY_FAMILY",
+        "NETLINK_INET_DIAG",
+        "nl_get_uid",
+        "uid_lru"
+      ],
+      "category": "network",
+      "vendors": [
+        "all"
+      ],
+      "description": "5-tuple로 소켓 소유 UID를 찾는다. Android 10+ VPN 모드는 ConnectivityManager.getConnectionOwnerUid(VPN 소유 앱만 호출 가능), 그 이하는 /proc/net/{tcp,udp,icmp}[6] 파싱, 루트 pcapd는 netlink sock_diag(SOCK_DIAG_BY_FAMILY) 질의 후 /proc 폴백, 결과는 LRU 캐시.",
+      "mechanism": "capture_vpn.c resolve_uid → uid_resolver.c get_uid: SDK≥29면 JNI로 CaptureService.getUidQ(protocol,saddr,sport,daddr,dport) → cm.getConnectionOwnerUid(TCP/UDP만); 아니면 /proc/net/* 행 매칭. pcapd: uid_lru_find → nl_get_uid(nldiag_sock: inet_diag_req_v2) → 실패 시 get_uid(/proc) → uid_lru_add.",
+      "approach": "public-api",
+      "alt_approaches": [
+        {
+          "approach": "root-shell",
+          "how": "iptables -m owner + NFLOG uid 필드",
+          "tradeoff": "커널 로그 기반, 실시간 매핑 불필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/com/emanuelef/remote_capture/CaptureService.java",
+          "lines": "1590-1606",
+          "symbols": [
+            "getUidQ",
+            "getConnectionOwnerUid"
+          ],
+          "role": "Android Q+ API"
+        },
+        {
+          "path": "app/src/main/jni/common/uid_resolver.c",
+          "lines": "40-60",
+          "symbols": [
+            "get_uid"
+          ],
+          "role": "/proc/net fallback"
+        },
+        {
+          "path": "app/src/main/jni/pcapd/nl_utils.c",
+          "lines": "185-324",
+          "symbols": [
+            "SOCK_DIAG_BY_FAMILY",
+            "nl_get_uid"
+          ],
+          "role": "netlink sock_diag (root)"
+        },
+        {
+          "path": "app/src/main/jni/core/capture_vpn.c",
+          "lines": "29-47",
+          "symbols": [
+            "resolve_uid"
+          ],
+          "role": "VPN-side call"
+        }
+      ],
+      "call_flow": "handle_new_connection → resolve_uid → get_uid → (Q+) getUidQ JNI | /proc/net",
+      "android_apis": [
+        "ConnectivityManager.getConnectionOwnerUid"
+      ],
+      "permissions": [],
+      "root_requirement": "none",
+      "android_min": 23,
+      "android_max": null,
+      "android_notes": "Android 10+는 /proc/net 읽기가 SELinux로 차단(비루트) → getConnectionOwnerUid는 활성 VPN 앱만 호출 가능. 루트 pcapd는 sock_diag 사용.",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0+; getUidQ는 NetGuard(GPL) 유래 주석. API 호출 자체는 공개 API라 쉽게 재구현.",
+      "license_note": "GPL-3.0-or-later",
+      "example": "@RequiresApi(29) fun ownerUid(proto: Int, l: InetSocketAddress, r: InetSocketAddress) =\n  getSystemService(ConnectivityManager::class.java).getConnectionOwnerUid(proto, l, r)\n// pre-29 / root: scan /proc/net/tcp6 for local:port (hex) -> column 'uid'",
+      "test_method": "캡처 중 연결 목록에 앱 이름 표시 확인; 루트에서 'ss -tnpe' 결과와 비교",
+      "failure_modes": "짧은 UDP 흐름은 소켓 종료 후 조회 실패(UID unknown), 공유 UID 앱 구분 불가.",
+      "recovery": "해당 없음(읽기 전용).",
+      "related": [
+        "pcapdroid:vpn-capture",
+        "pcapdroid:root-pcapd-capture"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "pcapdroid:app-filter",
+      "name_ko": "특정 앱만 캡처 (VPN addAllowedApplication / pcapd -u UID 필터)",
+      "name_en": "Per-app capture filter",
+      "synonyms": [
+        "앱별 캡처",
+        "특정 앱 트래픽만",
+        "app filter capture",
+        "per app vpn"
+      ],
+      "keywords": [
+        "addAllowedApplication",
+        "addDisallowedApplication",
+        "PREF_VPN_EXCEPTIONS",
+        "-u uid list",
+        "parse_uid_filter",
+        "matches_uid_filter"
+      ],
+      "category": "network",
+      "vendors": [
+        "all"
+      ],
+      "description": "VPN 모드에서는 선택 패키지를 addAllowedApplication으로 지정해 해당 UID만 tun으로 라우팅하고(아니면 예외 목록을 addDisallowedApplication), 루트 모드에서는 pcapd에 '-u uid1,uid2' 필터를 넘겨 데몬이 UID 매칭 패킷만 전달한다. TLS 복호화 시 mitm 애드온 패키지는 자동 제외.",
+      "mechanism": "CaptureService: app_filter 비어있지 않으면 for pkg: builder.addAllowedApplication(pkg) (프레임워크가 UID 범위로 변환), 아니면 PREF_VPN_EXCEPTIONS → addDisallowedApplication, tls_decryption이면 MitmAPI.PACKAGE_NAME 제외. capture_pcap.c get_uids_filter → pcapd parse_uid_filter → read_pkt에서 matches_uid_filter.",
+      "approach": "public-api",
+      "alt_approaches": [],
+      "code": [
+        {
+          "path": "app/src/main/java/com/emanuelef/remote_capture/CaptureService.java",
+          "lines": "519-553",
+          "symbols": [
+            "addAllowedApplication",
+            "addDisallowedApplication",
+            "PREF_VPN_EXCEPTIONS"
+          ],
+          "role": "VPN app routing"
+        },
+        {
+          "path": "app/src/main/jni/pcapd/pcapd.c",
+          "lines": "91-147",
+          "symbols": [
+            "parse_uid_filter",
+            "matches_uid_filter"
+          ],
+          "role": "root-mode uid filter"
+        }
+      ],
+      "call_flow": "AppFilterActivity → Prefs app_filter → CaptureService builder / connectPcapd args -u",
+      "android_apis": [
+        "VpnService.Builder.addAllowedApplication"
+      ],
+      "permissions": [
+        "android.permission.QUERY_ALL_PACKAGES"
+      ],
+      "root_requirement": "none",
+      "android_min": 23,
+      "android_max": null,
+      "android_notes": "addAllowedApplication과 addDisallowedApplication은 동시 사용 불가(IllegalArgumentException 방지 주석). 공유 UID 앱은 함께 포함.",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0+; 공개 API라 재구현 용이.",
+      "license_note": "GPL-3.0-or-later",
+      "example": "val b = Builder()\nif (targets.isNotEmpty()) targets.forEach { b.addAllowedApplication(it) }\nelse exceptions.forEach { runCatching { b.addDisallowedApplication(it) } }",
+      "test_method": "특정 앱만 선택 후 캡처 → 다른 앱 트래픽이 목록에 없는지 확인",
+      "failure_modes": "패키지 제거 시 NameNotFoundException으로 시작 중단.",
+      "recovery": "앱 필터 해제.",
+      "related": [
+        "pcapdroid:vpn-capture"
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "pcapdroid:vpn-firewall",
+      "name_ko": "루트 없는 VPN 방화벽 (앱/도메인/IP 차단, 화이트리스트 모드, DNS 위조 응답)",
+      "name_en": "No-root VPN firewall with app/domain/IP rules and whitelist mode",
+      "synonyms": [
+        "루트 없는 방화벽",
+        "앱 인터넷 차단 비루트",
+        "도메인 차단 VPN",
+        "no root firewall",
+        "Private DNS 차단"
+      ],
+      "keywords": [
+        "no_root_firewall",
+        "to_block",
+        "blacklist_match_domain",
+        "blacklist_match_uid",
+        "firewall.wl_enabled",
+        "spoof_dns_reply",
+        "block_private_dns",
+        "853",
+        "reloadBlocklist",
+        "reloadFirewallWhitelist"
+      ],
+      "category": "network",
+      "vendors": [
+        "all"
+      ],
+      "description": "VPN 캡처 경로에서 새 연결마다 nDPI가 추출한 도메인/IP/UID를 차단 목록·앱별 허용 목록·화이트리스트 모드와 대조해 to_block이면 zdtun으로 전달하지 않고 드롭한다. 차단된 UDP DNS 질의에는 무효 IP를 담은 위조 응답을 돌려 재시도 폭주를 막고, 옵션으로 Private DNS(853/DoH 알려진 서버)를 막아 DNS 가시성을 확보한다. Play 빌드는 인앱 구매(no_root_firewall) 필요, 루트/PCAP 파일 모드에선 비활성.",
+      "mechanism": "CaptureService: mFirewallSupported = !readFromPcap && !root_capture && isPurchased(FIREWALL_SKU) → reloadBlocklist/reloadFirewallWhitelist(JNI) → pcapdroid.c: 도메인/IP/UID 매칭(firewall_app_allowlisted, check_whitelist_mode_block) → capture_vpn.c 메인 루프: 첫 패킷에서 check_dns_req_allowed, to_block이면 DNS면 spoof_dns_reply 후 zdtun_conn_close, 그 외 blocked_pkts++ 후 drop. 화이트리스트 모드는 허용 UID 외 전부 차단.",
+      "approach": "public-api",
+      "alt_approaches": [
+        {
+          "approach": "root-shell",
+          "how": "iptables owner 매치(afwall:uid-chain-rules)",
+          "tradeoff": "VPN 불필요, 커널 수준, 루트 필요"
+        },
+        {
+          "approach": "adb",
+          "how": "cmd netpolicy / connectivity firewall chain (Android 13+)",
+          "tradeoff": "도메인 단위 불가"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/jni/core/pcapdroid.c",
+          "lines": "480-570",
+          "symbols": [
+            "firewall_app_allowlisted",
+            "check_whitelist_mode_block"
+          ],
+          "role": "rule evaluation"
+        },
+        {
+          "path": "app/src/main/jni/core/capture_vpn.c",
+          "lines": "147-300",
+          "symbols": [
+            "check_dns_req_allowed",
+            "spoof_dns_reply"
+          ],
+          "role": "DNS/private DNS handling"
+        },
+        {
+          "path": "app/src/main/jni/core/capture_vpn.c",
+          "lines": "552-592",
+          "symbols": [
+            "to_block",
+            "blocked_pkts"
+          ],
+          "role": "drop decision"
+        },
+        {
+          "path": "app/src/main/jni/core/blacklist.c",
+          "lines": "1-549",
+          "symbols": [
+            "blacklist_match_domain",
+            "blacklist_match_uid"
+          ],
+          "role": "match lists"
+        },
+        {
+          "path": "app/src/main/java/com/emanuelef/remote_capture/CaptureService.java",
+          "lines": "480-486",
+          "symbols": [
+            "mFirewallSupported",
+            "FIREWALL_SKU"
+          ],
+          "role": "enable gating"
+        }
+      ],
+      "call_flow": "FirewallActivity rules → Blocklist save → CaptureService.reloadBlocklist(JNI) → pd_process_packet → to_block → drop/spoof",
+      "android_apis": [
+        "android.net.VpnService"
+      ],
+      "permissions": [
+        "android.permission.BIND_VPN_SERVICE"
+      ],
+      "root_requirement": "none",
+      "android_min": 23,
+      "android_max": null,
+      "android_notes": "VPN 모드 전용. 하드코딩 IP/QUIC/DoH를 쓰는 앱은 도메인 규칙 우회 가능(IP 규칙 필요).",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0+. F-Droid/GitHub 빌드 기능 해제 여부는 Billing 구현에 의존(Play 빌드는 유료).",
+      "license_note": "GPL-3.0-or-later",
+      "example": "on first packet of conn:\n  info = ndpi_host(conn) ; uid = owner(conn)\n  block = blocklist.domain(info) || blocklist.ip(dst) || blocklist.uid(uid)\n  if (whitelistMode && !allow.uid(uid)) block = true\n  if (block && isUdpDns(conn)) writeTun(spoofedReply(0.0.0.0)) \n  if (block) drop else forward",
+      "test_method": "방화벽에서 앱 차단 → 해당 앱 네트워크 실패, 연결 목록에 'blocked' 표시",
+      "failure_modes": "필수 시스템 앱 차단 시 푸시/업데이트 중단, 화이트리스트 모드로 DNS 해석 앱 누락 시 전체 차단처럼 보임.",
+      "recovery": "캡처 중지(VPN 해제) 시 모든 규칙 즉시 해제; 방화벽 규칙 초기화.",
+      "related": [
+        "pcapdroid:vpn-capture",
+        "afwall:uid-chain-rules",
+        "adaway:vpn-dns-blocking"
+      ],
+      "confidence": "medium"
+    },
+    {
+      "id": "pcapdroid:tls-decryption-mitm",
+      "name_ko": "mitm 애드온(mitmproxy) 연동 TLS 복호화 (SOCKS5 / 루트 iptables REDIRECT 7780)",
+      "name_en": "TLS decryption via PCAPdroid mitm addon (SOCKS5 or root iptables redirect)",
+      "synonyms": [
+        "HTTPS 복호화",
+        "TLS 복호화 안드로이드",
+        "mitmproxy 안드로이드",
+        "SSL 트래픽 보기",
+        "https decrypt app"
+      ],
+      "keywords": [
+        "com.pcapdroid.mitm",
+        "MitmAPI",
+        "bindService MITM_SERVICE",
+        "zdtun_conn_proxy",
+        "socks5",
+        "iptables -t nat -I OUTPUT -p tcp -m owner --uid-owner -j REDIRECT --to 7780",
+        "SSLKEYLOGFILE",
+        "dumpMasterSecret",
+        "decryption list"
+      ],
+      "category": "network",
+      "vendors": [
+        "all"
+      ],
+      "description": "별도 설치 애드온 앱(mitmproxy 내장)에 bindService로 연결하고, VPN 모드에서는 복호화 대상 연결을 zdtun SOCKS5 프록시 경유로 애드온에 넘기며, 루트 모드에서는 대상 UID의 TCP를 'iptables -t nat ... REDIRECT --to 7780'으로 애드온에 보낸다. 애드온이 보내는 평문/마스터 시크릿으로 HTTP 로그와 PCAPNG 키로그를 생성. 사용자 CA 설치 필요.",
+      "mechanism": "MitmAddon.connect: Intent(ComponentName(MitmAPI.PACKAGE_NAME, MITM_SERVICE)) bindService → Messenger로 시작/중지·소켓 FD 교환 → MitmReceiver가 평문 수신. VPN: mSocks5Enabled = socks5 || tls_decryption, 대상(matches_decryption_whitelist)이면 should_proxify → zdtun_conn_proxy. root: run_pcap에서 run_shell_cmd('iptables', get_mitm_redirection_args(uid,true)) per app uid(또는 '! --uid-owner <addonUid>' 전체), 종료 시 -D로 정리.",
+      "approach": "public-api",
+      "alt_approaches": [
+        {
+          "approach": "root-shell",
+          "how": "사용자 CA를 시스템 저장소에 Magisk 모듈로 주입 + 외부 mitmproxy",
+          "tradeoff": "앱 pinning은 여전히 실패"
+        },
+        {
+          "approach": "xposed",
+          "how": "SSL pinning 우회 훅(TrustManager/OkHttp CertificatePinner)",
+          "tradeoff": "앱별 훅 필요"
+        }
+      ],
+      "code": [
+        {
+          "path": "app/src/main/java/com/emanuelef/remote_capture/MitmAddon.java",
+          "lines": "62-280",
+          "symbols": [
+            "connect",
+            "disconnect",
+            "isInstalled"
+          ],
+          "role": "addon binding"
+        },
+        {
+          "path": "app/src/main/jni/core/capture_vpn.c",
+          "lines": "359-392",
+          "symbols": [
+            "matches_decryption_whitelist",
+            "should_proxify"
+          ],
+          "role": "VPN socks5 decision"
+        },
+        {
+          "path": "app/src/main/jni/core/capture_pcap.c",
+          "lines": "305-316",
+          "symbols": [
+            "get_mitm_redirection_args"
+          ],
+          "role": "iptables REDIRECT args"
+        },
+        {
+          "path": "app/src/main/jni/core/capture_pcap.c",
+          "lines": "873-895",
+          "symbols": [
+            "run_shell_cmd",
+            "iptables_cleanup"
+          ],
+          "role": "root redirect setup"
+        }
+      ],
+      "call_flow": "MitmSetupWizard (addon install, CA install) → CaptureService start(tls_decryption) → MitmAddon.connect → native: socks5 proxify | iptables REDIRECT → addon mitmproxy → MitmReceiver → HTTP log / keylog",
+      "android_apis": [
+        "Context.bindService",
+        "Messenger",
+        "KeyChain (CA install intent)"
+      ],
+      "permissions": [
+        "android.permission.QUERY_ALL_PACKAGES"
+      ],
+      "root_requirement": "none",
+      "android_min": 23,
+      "android_max": null,
+      "android_notes": "Android 7+ 앱은 사용자 CA를 기본 불신 → 대상 앱이 network_security_config로 허용하거나 루트로 시스템 CA 주입 필요. Android 14 APEX conscrypt CA 경로 변경 주의. 인증서 pinning 앱은 실패.",
+      "vendor_notes": "",
+      "reuse": "reference-only",
+      "reuse_notes": "GPL-3.0+; 애드온은 별도 저장소/라이선스. 구조 참고용.",
+      "license_note": "GPL-3.0-or-later",
+      "example": "# root redirect for one app uid\nsu -c 'iptables -t nat -I OUTPUT -p tcp -m owner --uid-owner 10234 -j REDIRECT --to 7780'\n# ... transparent mitmproxy listening on 127.0.0.1:7780 (addon)\nsu -c 'iptables -t nat -D OUTPUT -p tcp -m owner --uid-owner 10234 -j REDIRECT --to 7780'",
+      "test_method": "복호화 켜고 브라우저 HTTPS 접속 → 연결 상세에서 평문 HTTP 확인",
+      "failure_modes": "CA 미신뢰/pinning으로 대상 앱 연결 실패, 비정상 종료 시 루트 모드 nat REDIRECT 규칙 잔존 → 대상 앱 TCP 불통.",
+      "recovery": "캡처 재시작/정상 종료로 -D 정리; 수동: su -c 'iptables -t nat -S OUTPUT | grep 7780' 후 해당 규칙 -D.",
+      "related": [
+        "pcapdroid:root-pcapd-capture",
+        "pcapdroid:vpn-capture"
+      ],
+      "confidence": "medium"
+    },
+    {
+      "id": "pcapdroid:capture-ctrl-intent",
+      "name_ko": "외부 앱/자동화용 캡처 제어 Intent API (사용자 승인)",
+      "name_en": "Capture control intent API for automation apps",
+      "synonyms": [
+        "Tasker 패킷 캡처",
+        "캡처 자동 시작",
+        "intent api capture",
+        "automation start stop capture"
+      ],
+      "keywords": [
+        "CaptureCtrl",
+        "action=start",
+        "action=stop",
+        "get_status",
+        "get_peer_info",
+        "allow_btn",
+        "mStarterApp"
+      ],
+      "category": "automation",
+      "vendors": [
+        "all"
+      ],
+      "description": "exported CaptureCtrl 액티비티가 'action' extra(start/stop/get_status 등)와 캡처 설정 extras를 받아 캡처를 제어한다. 처음 요청하는 앱은 승인 다이얼로그(허용/거부, 기억 옵션)를 거치고, 기본적으로 캡처를 시작한 앱만 이후 제어가 가능하다.",
+      "mechanism": "CaptureCtrl.onCreate: getStringExtra('action') → 신뢰된 앱 or isControlApp(starter 일치) → processRequest; 아니면 allow/deny 버튼 → controlAction → processRequest(ACTION_START: extras → CaptureSettings → VpnService.prepare 흐름; ACTION_STOP 등) → setResult.",
+      "approach": "public-api",
+      "alt_approaches": [],
+      "code": [
+        {
+          "path": "app/src/main/java/com/emanuelef/remote_capture/activities/CaptureCtrl.java",
+          "lines": "60-260",
+          "symbols": [
+            "ACTION_START",
+            "isControlApp",
+            "processRequest",
+            "controlAction"
+          ],
+          "role": "intent API"
+        }
+      ],
+      "call_flow": "external app startActivityForResult(CaptureCtrl, action=start) → user consent → CaptureService start",
+      "android_apis": [
+        "Activity result API",
+        "Intent extras"
+      ],
+      "permissions": [],
+      "root_requirement": "none",
+      "android_min": 23,
+      "android_max": null,
+      "android_notes": "액티비티 기반이라 백그라운드 시작 제한을 피함; 최초 VPN 동의는 여전히 필요.",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0+; 'exported 제어 액티비티 + 호출자 승인 + 시작 앱만 제어' 패턴 참고.",
+      "license_note": "GPL-3.0-or-later",
+      "example": "val i = Intent().setClassName(\"com.emanuelef.remote_capture\", \"com.emanuelef.remote_capture.activities.CaptureCtrl\")\n  .putExtra(\"action\", \"start\").putExtra(\"pcap_dump_mode\", \"pcap_file\")\nlauncher.launch(i)   // user approves once",
+      "test_method": "adb shell am start -n com.emanuelef.remote_capture/.activities.CaptureCtrl -e action start",
+      "failure_modes": "승인 거부 시 RESULT_CANCELED, 다른 앱이 시작한 캡처는 중지 불가.",
+      "recovery": "앱 설정에서 제어 권한 기록 초기화.",
+      "related": [
+        "pcapdroid:vpn-capture",
+        "termux:run-command-intent"
+      ],
+      "confidence": "medium"
+    }
+  ]
+}

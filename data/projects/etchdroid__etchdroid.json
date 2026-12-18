@@ -1,0 +1,62 @@
+{
+  "slug": "etchdroid/etchdroid",
+  "url": "https://github.com/etchdroid/etchdroid",
+  "description": "An application to write OS images to USB drives and more, on Android, no root required.",
+  "language": "Kotlin",
+  "license": "GPL-3.0",
+  "license_class": "copyleft",
+  "stars": 3695,
+  "forks": 264,
+  "archived": false,
+  "is_fork": false,
+  "parent": null,
+  "pushed_at": "2026-12-17T11:43:27Z",
+  "latest_release": "v2.2",
+  "latest_release_at": "2026-11-04T18:29:08Z",
+  "topics": [
+    "android",
+    "usb",
+    "iso",
+    "gnu-linux",
+    "linux",
+    "kotlin",
+    "mass-storage-device",
+    "raspberry-pi-pico",
+    "rp2040",
+    "rp2350",
+    "uf2"
+  ],
+  "maintenance": "active",
+  "categories": [
+    "files"
+  ],
+  "score": 15.44,
+  "tier": "curated",
+  "via": [
+    "fdroid"
+  ],
+  "xposed_package": null,
+  "fdroid_id": "eu.depau.etchdroid",
+  "default_branch": "main",
+  "remote_head": "ff9352d715c65eaff493521eaf639bbcbb6bda6a",
+  "reuse_value": null,
+  "devices_roms": null,
+  "features_summary": null,
+  "alternatives": null,
+  "root_requirement": null,
+  "notes": null,
+  "buildability": null,
+  "analyzed_commit": null,
+  "dependencies": null,
+  "security_risk": null,
+  "key_paths": null,
+  "code_quality": null,
+  "analysis_status": null,
+  "android_versions": null,
+  "permissions": null,
+  "refreshed_at": "2026-12-18T01:57:53Z",
+  "alias": "EtchDroid/EtchDroid",
+  "aliases": [
+    "EtchDroid/EtchDroid"
+  ]
+}

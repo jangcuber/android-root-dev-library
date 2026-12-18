@@ -1,0 +1,1549 @@
+{
+ "project": "JingMatrix/Vector",
+ "commit": "7afa2b83a37c53403fb06b95045e5875344dd52c",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:xposed-domain",
+ "project_summary": {
+  "features_summary": "LSPosed 후속 오픈소스 Zygisk ART 후킹 프레임워크: 레거시 XposedBridge + 모던 libxposed(API 101/102) 동시 지원, 루트 데몬·기생형 매니저·dex2oat 래퍼 포함",
+  "android_versions": {
+   "min_api": 27,
+   "target_api": 37,
+   "notes": "README: Android 8.1 ~ 17 Beta. compileSdk 37."
+  },
+  "devices_roms": "Any ROM with Magisk/KernelSU(+Zygisk, e.g. NeoZygisk). ZTE/MIUI 일부 워크어라운드.",
+  "root_requirement": "root",
+  "permissions": [],
+  "dependencies": [
+   "LSPlant (JingMatrix fork)",
+   "Dobby",
+   "LSPlt",
+   "xz-embedded",
+   "fmt",
+   "libxposed api/service (submodules)",
+   "picocli(CLI)"
+  ],
+  "buildability": "gradle + NDK/CMake, submodules 필요(external/*, xposed/libxposed, services/libxposed 클론에서 비어 있음); not built here (unverified)",
+  "code_quality": 5,
+  "security_risk": "root 데몬이 모든 앱 프로세스에 코드 주입·system_server 후킹; SELinux 정책 조작, dex2oat 바인드 마운트. 신뢰할 수 있는 모듈만 사용.",
+  "reuse_value": 5,
+  "alternatives": [
+   "LSPosed/LSPosed (v2.x closed-core prebuilt)",
+   "LSPatch(rootless)"
+  ],
+  "key_paths": {
+   "zygisk injection": "zygisk/src/main/cpp/module.cpp",
+   "binder bridge": "zygisk/src/main/cpp/ipc_bridge.cpp",
+   "daemon scope/config": "daemon/src/main/kotlin/org/matrix/vector/daemon/data/ConfigCache.kt",
+   "module app service (libxposed service impl)": "daemon/src/main/kotlin/org/matrix/vector/daemon/ipc/ModuleAppService.kt",
+   "modern API impl": "xposed/src/main/kotlin/org/matrix/vector/impl/",
+   "legacy API": "legacy/src/main/java/de/robv/android/xposed/",
+   "native hook bridge": "native/src/jni/hook_bridge.cpp",
+   "dex2oat": "dex2oat/src/main/cpp/"
+  }
+ },
+ "features": [
+  {
+   "id": "vector:zygisk-process-filter-injection",
+   "name_ko": "Zygisk 기반 대상 프로세스 선별 및 프레임워크 주입",
+   "name_en": "Zygisk process filtering and framework injection",
+   "synonyms": [
+    "자이기스크 주입",
+    "zygisk inject",
+    "앱 프로세스에 후킹 프레임워크 로드",
+    "LSPosed 주입 원리",
+    "preAppSpecialize"
+   ],
+   "keywords": [
+    "preAppSpecialize",
+    "postAppSpecialize",
+    "postServerSpecialize",
+    "InMemoryDexClassLoader",
+    "forkCommon",
+    "isolated uid"
+   ],
+   "category": "xposed-framework",
+   "description": "Zygisk 모듈이 zygote fork 직후 각 앱 프로세스를 검사해 isolated/child-zygote/RELRO 프로세스를 제외하고, 데몬이 스코프에 있다고 답한 프로세스에만 프레임워크 DEX를 메모리로 로드한다. system_server는 항상 주입 대상이다.",
+   "mechanism": "VectorModule::preAppSpecialize가 app_data_dir 없음, is_child_zygote, UID 99000-99999/90000-98999/1037을 걸러 should_inject_를 정한다. postAppSpecialize에서 IPCBridge::RequestAppBinder로 데몬에 binder를 요청하고, 없으면 SetAllowUnload(true)로 .so를 언로드. 있으면 FetchFrameworkDex(SharedMemory fd)+FetchObfuscationMap 후 LoadDex(InMemoryDexClassLoader), lsplant::Init(InitArtHooker), JNI 훅 설치, 난독화된 엔트리 클래스의 forkCommon 호출. 매니저 UID(com.android.shell 2000)+매니저 프로세스명이면 GID_INET(3003)을 추가해 네트워크 허용.",
+   "approach": "zygisk",
+   "alt_approaches": [
+    {
+     "approach": "other",
+     "how": "Riru(구버전 LSPosed/EdXposed) 또는 LSPatch처럼 APK에 프레임워크를 내장(rootless)",
+     "tradeoff": "Riru는 폐기됨; LSPatch는 루트 불필요하지만 앱 서명 변경·system_server 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "zygisk/src/main/cpp/module.cpp",
+     "lines": "233-313",
+     "symbols": [
+      "VectorModule::preAppSpecialize"
+     ],
+     "role": "대상 프로세스 필터, 매니저 GID_INET 부여"
+    },
+    {
+     "path": "zygisk/src/main/cpp/module.cpp",
+     "lines": "315-377",
+     "symbols": [
+      "VectorModule::postAppSpecialize"
+     ],
+     "role": "데몬 binder 요청, DEX 로드, forkCommon 진입"
+    },
+    {
+     "path": "zygisk/src/main/cpp/module.cpp",
+     "lines": "142-198",
+     "symbols": [
+      "VectorModule::LoadDex"
+     ],
+     "role": "SharedMemory fd -> DirectByteBuffer -> InMemoryDexClassLoader"
+    },
+    {
+     "path": "zygisk/src/main/kotlin/org/matrix/vector/core/Main.kt",
+     "lines": "16-66",
+     "symbols": [
+      "Main.forkCommon"
+     ],
+     "role": "Java 측 엔트리"
+    }
+   ],
+   "call_flow": "Zygisk preAppSpecialize -> postAppSpecialize -> IPCBridge.RequestAppBinder -> FetchFrameworkDex -> LoadDex -> InitArtHooker(lsplant::Init) -> SetupEntryClass -> Main.forkCommon -> VectorStartup.bootstrap",
+   "android_apis": [
+    "zygisk::AppSpecializeArgs",
+    "dalvik.system.InMemoryDexClassLoader",
+    "android.os.SharedMemory"
+   ],
+   "permissions": [],
+   "root_requirement": "root",
+   "android_notes": "minSdk 27(8.1) ~ Android 17(37). InMemoryDexClassLoader 사용. NeoZygisk late-inject(LATE_INJECT 플래그) 지원.",
+   "vendor_notes": "ZTE(ro.vendor.product.ztename) 기기는 system_server argv[0] 강제 설정 워크어라운드.",
+   "example": "// 개념 스케치: zygisk 모듈에서 대상 선별\nvoid preAppSpecialize(args){\n  uid_t app = args->uid % 100000;\n  if(!args->app_data_dir || isolated(app)) return; // skip\n  inject = true;\n}\nvoid postAppSpecialize(args){\n  if(!inject){ api->setOption(DLCLOSE_MODULE_LIBRARY); return; }\n  binder = askDaemon(nice_name); if(!binder) return;\n  loadDexFromFd(fetchDex(binder)); callJavaEntry();\n}",
+   "test_method": "logcat에서 'Injected Vector framework into' / 'Not injecting' 로그 확인; 스코프 앱 실행 후 lspctl/vector-cli status",
+   "failure_modes": "Zygisk 미활성, 데몬 미기동 시 binder 없음 -> 주입 안 됨. 은닉/탐지 앱이 메모리 맵 검사로 탐지 가능.",
+   "recovery": "Magisk/KSU에서 모듈 비활성: touch /data/adb/modules/zygisk_vector/disable 후 재부팅, 또는 Magisk 안전 모드(볼륨 다운 부팅)",
+   "related": [
+    "vector:binder-rendezvous-jni-trap",
+    "vector:framework-dex-obfuscation-trust"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "android_min": 27,
+   "android_max": 37
+  },
+  {
+   "id": "vector:binder-rendezvous-jni-trap",
+   "name_ko": "ServiceManager 미등록 Binder 랑데부 (JNI execTransact 트랩)",
+   "name_en": "Unregistered binder rendezvous via JNI execTransact trap",
+   "synonyms": [
+    "데몬과 앱 통신",
+    "binder 몰래 전달",
+    "서비스 등록 없이 IPC",
+    "system_server binder 가로채기",
+    "_VEC transaction"
+   ],
+   "keywords": [
+    "SetTableOverride",
+    "CallBooleanMethodV",
+    "execTransact",
+    "kBridgeTransactionCode",
+    "BridgeService",
+    "serial"
+   ],
+   "category": "xposed-framework",
+   "description": "루트 데몬과 앱 프로세스가 ServiceManager에 서비스를 등록하지 않고 통신하도록, system_server 안에서 Binder.execTransact JNI 호출을 가로채 특수 트랜잭션 코드('_VEC')만 프레임워크 코드로 돌린다.",
+   "mechanism": "ipc_bridge.cpp가 ART 심볼 art::JNIEnvExt::SetTableOverride로 JNI 함수 테이블의 CallBooleanMethodV를 교체(CallBooleanMethodV_Hook). execTransact 호출 중 code==kBridgeTransactionCode면 BridgeService.execTransact로 분기. 데몬은 'serial'(late-inject 시 'serial_vector') 이름을 IServiceCallback으로 선점해 DEX/난독화 맵 전달 채널로 쓰고, activity 서비스로 ACTION_SEND_BINDER를 보내 IVectorDaemon binder를 system_server에 심는다. 앱은 activity 서비스에 GET_BINDER 트랜잭션+heartbeat BBinder를 보내고 system_server가 데몬에 중계해 IFrameworkService를 돌려받는다.",
+   "approach": "zygisk",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "ServiceManager.addService 또는 ContentProvider로 binder 배포",
+     "tradeoff": "서비스 목록에 노출되어 탐지 쉬움, SELinux service_manager 규칙 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "zygisk/src/main/cpp/ipc_bridge.cpp",
+     "lines": "476-590",
+     "symbols": [
+      "IPCBridge::ExecTransact_Replace",
+      "IPCBridge::CallBooleanMethodV_Hook",
+      "IPCBridge::HookBridge"
+     ],
+     "role": "JNI 테이블 오버라이드"
+    },
+    {
+     "path": "zygisk/src/main/cpp/ipc_bridge.cpp",
+     "lines": "239-305",
+     "symbols": [
+      "IPCBridge::RequestAppBinder"
+     ],
+     "role": "앱->system_server GET_BINDER 요청"
+    },
+    {
+     "path": "zygisk/src/main/kotlin/org/matrix/vector/service/BridgeService.kt",
+     "lines": "19-166",
+     "symbols": [
+      "BridgeService.execTransact",
+      "BridgeService.onTransact"
+     ],
+     "role": "system_server 측 중계"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/ipc/SystemServerService.kt",
+     "lines": "174-211",
+     "symbols": [
+      "SystemServerService.onTransact"
+     ],
+     "role": "데몬 측 랑데부 서비스"
+    }
+   ],
+   "call_flow": "앱 postAppSpecialize -> IPCBridge.RequestAppBinder(activity, _VEC) -> system_server CallBooleanMethodV_Hook -> BridgeService.execTransact -> IVectorDaemon(데몬) -> FrameworkService binder 반환",
+   "android_apis": [
+    "android.os.Binder.execTransact",
+    "IServiceManager.registerForNotifications",
+    "IBinder.linkToDeath"
+   ],
+   "permissions": [],
+   "android_notes": "system_server 재시작(soft reboot) 시 activity binder DeathRecipient로 감지해 'serial' 재선점.",
+   "vendor_notes": "",
+   "example": "// 개념: JNI 함수 테이블 오버라이드\nauto setOverride = sym(\"_ZN3art9JNIEnvExt16SetTableOverrideEPK18JNINativeInterface\");\nbackup = env->functions->CallBooleanMethodV;\nmyTable = *env->functions; myTable.CallBooleanMethodV = hook;\nsetOverride(&myTable);\n// hook: if (method==execTransact && code==MAGIC) return javaBridge(...); else backup(...)",
+   "test_method": "데몬 로그(adb logcat -s VectorDaemon 등)에서 binder 전달 확인; dumpsys activity에 서비스 미노출 확인",
+   "failure_modes": "ART 심볼 SetTableOverride 미존재(심볼 스트립) 시 실패; OEM이 serial 서비스를 조기 등록하면 충돌 가능",
+   "recovery": "모듈 disable 파일 생성 후 재부팅",
+   "related": [
+    "vector:zygisk-process-filter-injection",
+    "vector:manager-daemon-binder-parasitic"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "root_requirement": "root",
+   "android_min": 27,
+   "android_max": 37
+  },
+  {
+   "id": "vector:framework-dex-obfuscation-trust",
+   "name_ko": "프레임워크 DEX 메모리 로드·클래스명 난독화·Hidden API 우회(Trusted DEX)",
+   "name_en": "In-memory framework DEX with per-boot obfuscation and trusted-dex hidden API bypass",
+   "synonyms": [
+    "히든 API 우회",
+    "hidden api bypass framework",
+    "dex 메모리 로딩",
+    "탐지 회피 난독화",
+    "MakeDexFileTrusted"
+   ],
+   "keywords": [
+    "MakeDexFileTrusted",
+    "setTrusted",
+    "DexTrustHooker",
+    "ObfuscationManager",
+    "kObfuscationMapTransactionCode",
+    "SharedMemory"
+   ],
+   "category": "xposed-framework",
+   "description": "프레임워크와 모듈 DEX를 디스크에 쓰지 않고 SharedMemory로 전달하며, 부팅마다 프레임워크 클래스명을 랜덤화한다. 로드된 DEX는 ART 내부 플래그를 조작해 BootClassPath처럼 '신뢰'되게 하여 Hidden API 제한을 받지 않는다.",
+   "mechanism": "데몬 FileSystem.readDex가 DEX를 SharedMemory에 담고 ObfuscationManager.obfuscateDex로 클래스명 치환 후 PROT_READ로 보호. 주입측 Context::InitHooks가 injected ClassLoader의 DexPathList.dexElements[].dexFile.mCookie를 순회하며 lsplant::MakeDexFileTrusted 호출. 이후 DexFile.openDexFile/openInMemoryDexFile(s)을 DexTrustHooker로 후킹해 프레임워크 ClassLoader 계열에서 새로 열리는 DEX도 HookBridge.setTrusted로 신뢰 처리.",
+   "approach": "zygisk",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "일반 앱은 LSPosed/AndroidHiddenApiBypass(Unsafe+setHiddenApiExemptions) 사용",
+     "tradeoff": "ART 구조체 조작 불필요, 루트 불필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "native/src/core/context.cpp",
+     "lines": "42-100",
+     "symbols": [
+      "Context::InitHooks",
+      "MakeDexFileTrusted"
+     ],
+     "role": "DEX cookie 신뢰 처리"
+    },
+    {
+     "path": "xposed/src/main/kotlin/org/matrix/vector/impl/hookers/DexTrustHooker.kt",
+     "lines": "11-31",
+     "symbols": [
+      "DexTrustHooker.intercept"
+     ],
+     "role": "후속 DEX 신뢰 처리"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/data/FileSystem.kt",
+     "lines": "242-257",
+     "symbols": [
+      "FileSystem.readDex"
+     ],
+     "role": "SharedMemory 적재 + 난독화"
+    },
+    {
+     "path": "daemon/src/main/jni/obfuscation.cpp",
+     "lines": "1-266",
+     "symbols": [],
+     "role": "DEX 클래스명 치환(네이티브)"
+    }
+   ],
+   "call_flow": "FileSystem.readDex -> ObfuscationManager.obfuscateDex -> (IPC) FetchFrameworkDex -> LoadDex -> Context.InitHooks -> lsplant::MakeDexFileTrusted",
+   "android_apis": [
+    "android.os.SharedMemory",
+    "dalvik.system.DexFile"
+   ],
+   "permissions": [],
+   "android_notes": "Android 9(P)에서는 DexFile 호출에 ClassLoader 인자가 없어 DexTrustHooker가 자기 ClassLoader로 대체(SDK_INT==P 분기).",
+   "vendor_notes": "",
+   "example": "// 개념: 주입된 ClassLoader의 모든 dex cookie를 trusted로\nfor (el in pathList.dexElements) {\n  cookie = el.dexFile.mCookie\n  lsplant::MakeDexFileTrusted(env, cookie)\n}",
+   "test_method": "모듈에서 VMRuntime 등 hidden API 리플렉션 호출이 예외 없이 동작하는지 확인",
+   "failure_modes": "ART 내부 레이아웃 변경 시 MakeDexFileTrusted 실패 -> hidden API 접근 거부",
+   "recovery": "모듈 비활성 후 재부팅",
+   "related": [
+    "lsplant:make-dex-trusted-inheritable",
+    "hiddenapibypass:unsafe-artmethod-reflection"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "root_requirement": "root",
+   "android_min": 27,
+   "android_max": 37
+  },
+  {
+   "id": "vector:module-apk-parsing-legacy-vs-modern",
+   "name_ko": "모듈 APK 판별: 레거시(xposed_init) vs 모던(libxposed java_init.list)",
+   "name_en": "Module APK parsing: legacy xposed_init vs modern libxposed metadata",
+   "synonyms": [
+    "xposed_init 파일",
+    "java_init.list",
+    "module.prop targetApiVersion",
+    "레거시 모듈과 모던 모듈 차이",
+    "API 100 지원 중단"
+   ],
+   "keywords": [
+    "loadModule",
+    "META-INF/xposed/module.prop",
+    "targetApiVersion",
+    "assets/xposed_init",
+    "native_init.list",
+    "exceptionMode",
+    "autoHotReload"
+   ],
+   "category": "module-dev",
+   "description": "데몬이 모듈 APK를 열어 targetApiVersion>=101이면 모던(libxposed) 모듈로, assets/xposed_init이 있으면 레거시 모듈로, targetApiVersion==100만 있으면 미지원으로 판정하고 DEX를 SharedMemory로 미리 적재한다.",
+   "mechanism": "FileSystem.loadModule이 ZipFile로 META-INF/xposed/module.prop을 java.util.Properties로 파싱(targetApiVersion, autoHotReload, exceptionMode=passthrough|protective). 우선순위: API 101+ > legacy(assets/xposed_init + assets/native_init) > API 100(UNSUPPORTED). 엔트리 클래스 목록을 읽고(# 주석 무시) classes*.dex를 readDex로 적재, 난독화 시그니처 치환을 클래스명에도 적용. readStaticScope는 staticScope=true면 scope.list를 읽어 고정 스코프로 반환(빈 목록이면 무시).",
+   "approach": "xposed",
+   "alt_approaches": [],
+   "code": [
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/data/FileSystem.kt",
+     "lines": "303-423",
+     "symbols": [
+      "FileSystem.loadModule"
+     ],
+     "role": "모듈 판별·DEX 적재"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/data/FileSystem.kt",
+     "lines": "259-300",
+     "symbols": [
+      "FileSystem.readStaticScope"
+     ],
+     "role": "staticScope + scope.list"
+    },
+    {
+     "path": "manager/src/main/kotlin/org/matrix/vector/manager/data/model/InstalledModule.kt",
+     "lines": "20-43",
+     "symbols": [],
+     "role": "minApiVersion/targetApiVersion 의미 설명"
+    }
+   ],
+   "call_flow": "ConfigCache.performCacheUpdate -> FileSystem.loadModule -> ModuleLoad.Loaded(ModuleCode) -> LoadedModule -> 대상 프로세스 VectorModuleManager.loadModule / XposedInit.loadModule",
+   "android_apis": [
+    "java.util.zip.ZipFile",
+    "java.util.Properties",
+    "android.os.SharedMemory"
+   ],
+   "permissions": [],
+   "root_requirement": "root",
+   "android_notes": "레거시 모듈은 AndroidManifest meta-data xposedminversion으로 식별(매니저 모듈 목록). 모던 모듈은 manifest meta-data 불필요.",
+   "vendor_notes": "",
+   "example": "# 모던 모듈 APK 구조\nMETA-INF/xposed/java_init.list   # com.example.MyModule\nMETA-INF/xposed/module.prop      # minApiVersion=101 / targetApiVersion=102 / staticScope=false\nMETA-INF/xposed/scope.list       # com.android.systemui\n# 레거시 모듈 APK 구조\nassets/xposed_init               # com.example.LegacyHook\nAndroidManifest meta-data: xposedmodule=true, xposedminversion=93, xposedscope=@array/scope",
+   "test_method": "매니저 모듈 목록에서 API 표기 확인; 로그 'Module ... uses API 100 which is no longer supported'",
+   "failure_modes": "module.prop 형식 오류 시 경고 후 무시; 엔트리 없는 APK는 Unusable; 모듈이 API 클래스를 compileOnly가 아닌 implementation으로 포함하면 로드 거부",
+   "recovery": "매니저에서 모듈 비활성화 또는 모듈 앱 삭제(삭제 시 DB에서 스코프·prefs도 제거)",
+   "related": [
+    "lxapi:module-prop-scope-declaration",
+    "vector:scope-config-cache",
+    "xposedbridge:zygote-init-module-loading"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "android_min": 27,
+   "android_max": 37
+  },
+  {
+   "id": "vector:scope-config-cache",
+   "name_ko": "모듈 스코프 저장·해석 (SQLite scope 테이블 → 프로세스/UID 매핑, staticScope·system·멀티유저)",
+   "name_en": "Module scope storage and resolution (scope table to process/uid map)",
+   "synonyms": [
+    "모듈 적용 앱 선택",
+    "스코프 설정",
+    "module scope",
+    "작용域",
+    "system_server 스코프 system",
+    "다중 사용자 스코프"
+   ],
+   "keywords": [
+    "ConfigCache",
+    "ModuleDatabase",
+    "scope",
+    "staticScope",
+    "pruneScopeToClaimed",
+    "ProcessScope",
+    "getModulesForProcess",
+    "vector-cli scope"
+   ],
+   "category": "xposed-framework",
+   "description": "모듈별 적용 대상 앱 목록(package, userId)을 SQLite에 저장하고, 캐시 재빌드 시 각 앱의 모든 프로세스명·UID로 펼쳐 주입 판단에 쓴다. 'system'은 system_server(uid 1000), 모듈이 설치되지 않은 사용자로는 확장하지 않으며, staticScope 모듈은 scope.list 밖 행을 삭제한다.",
+   "mechanism": "ModuleDatabase.setModuleScope/removeModuleScope가 scope 테이블(PK mid,app_pkg_name,user_id)을 수정 -> ConfigCache.requestCacheUpdate(CONFLATED 채널) -> performCacheUpdate가 enabledModuleRows로 모듈 로드, pruneScopeToClaimed로 정적 스코프 강제, enabledScopeRows를 getPackageInfoWithComponents().fetchProcesses()로 (processName, uid)로 확장해 addToScope. 레거시 모듈은 자기 자신 프로세스를 스코프에 자동 추가(모듈 활성 감지용). 새 DaemonState를 원자적으로 교체. 주입 시 getModulesForProcess(processName, uid) 조회. 행은 대상 앱 삭제 후에도 유지(재설치 시 복원).",
+   "approach": "xposed",
+   "alt_approaches": [
+    {
+     "approach": "other",
+     "how": "모던 모듈은 libxposed service의 requestScope로 런타임에 사용자 승인 받아 추가",
+     "tradeoff": "사용자 알림 승인 필요, staticScope면 scope.list 밖 요청 거부"
+    }
+   ],
+   "code": [
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/data/ConfigCache.kt",
+     "lines": "146-455",
+     "symbols": [
+      "ConfigCache.performCacheUpdate",
+      "addToScope"
+     ],
+     "role": "스코프 확장·원자 교체"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/data/ConfigCache.kt",
+     "lines": "459-469",
+     "symbols": [
+      "ConfigCache.getModulesForProcess",
+      "ConfigCache.getModuleByUid"
+     ],
+     "role": "주입 시 조회"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/data/ModuleDatabase.kt",
+     "lines": "285-384",
+     "symbols": [
+      "ModuleDatabase.setModuleScope",
+      "ModuleDatabase.pruneScopeToClaimed",
+      "ModuleDatabase.removeModuleScope"
+     ],
+     "role": "scope 테이블 쓰기"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/Cli.kt",
+     "lines": "279-315",
+     "symbols": [
+      "ScopeCommand"
+     ],
+     "role": "CLI scope ls/add/set/rm (pkg/user_id)"
+    },
+    {
+     "path": "daemon/README.md",
+     "lines": "33-48",
+     "symbols": [],
+     "role": "스코프 수명 규칙 문서"
+    }
+   ],
+   "call_flow": "Manager ScopeScreen -> IManagerService.setModuleScope -> ModuleDatabase.setModuleScope -> ConfigCache.requestCacheUpdate -> performCacheUpdate -> state.scopes; 앱 fork -> FrameworkService(getModulesForProcess)",
+   "android_apis": [
+    "IPackageManager.getPackageInfo(MATCH_ALL_FLAGS)",
+    "IUserManager.getUsers"
+   ],
+   "permissions": [],
+   "android_notes": "android:process=\"system\" 컴포넌트는 system_server에서 실행되므로 'system' 가상 패키지로 지정해야 함.",
+   "vendor_notes": "",
+   "example": "# 루트 셸에서 CLI로 스코프 조작 (디버깅용, 안정 API 아님)\nsu -c '/data/adb/modules/zygisk_vector/cli scope ls com.example.module'\nsu -c '/data/adb/modules/zygisk_vector/cli scope add com.example.module com.android.systemui/0'\n# 이후 대상 앱 강제 종료/재시작해야 적용",
+   "test_method": "스코프 추가 후 대상 앱 force-stop -> 재실행, 모듈 로그에서 onPackageLoaded/handleLoadPackage 확인",
+   "failure_modes": "사용자 서비스 일시 실패 시 재빌드 스킵(설정 삭제 방지 로직 있음). 앱 재설치 시 새 UID로 재해석 필요.",
+   "recovery": "매니저에서 스코프 해제 또는 'cli scope rm'; 모듈 비활성화; 최후엔 /data/adb/lspd 데이터베이스 초기화('cli db reset')",
+   "related": [
+    "vector:module-service-injection-scope-request",
+    "lxapi:module-prop-scope-declaration",
+    "vector:legacy-api-compat"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "root_requirement": "root",
+   "android_min": 27,
+   "android_max": 37
+  },
+  {
+   "id": "vector:module-load-lifecycle-dispatch",
+   "name_ko": "대상 프로세스 내 모듈 로드·격리 ClassLoader·생명주기 콜백 디스패치",
+   "name_en": "In-process module loading, isolated classloader and lifecycle dispatch",
+   "synonyms": [
+    "onPackageLoaded 호출 시점",
+    "handleLoadPackage 호출 시점",
+    "모듈 클래스로더",
+    "LoadedApk 후킹",
+    "모듈 로드 순서"
+   ],
+   "keywords": [
+    "VectorModuleManager.loadModule",
+    "VectorModuleClassLoader",
+    "LoadedApkCreateAppFactoryHooker",
+    "LoadedApkCreateCLHooker",
+    "createOrUpdateClassLoaderLocked",
+    "blockLegacyApi"
+   ],
+   "category": "xposed-framework",
+   "description": "스코프된 프로세스에서 모듈 DEX(SharedMemory)를 격리 ClassLoader로 로드하고 XposedModule 엔트리를 생성해 onModuleLoaded를 호출한 뒤, LoadedApk 후킹으로 onPackageLoaded(API29+) / onPackageReady 및 레거시 handleLoadPackage를 디스패치한다.",
+   "mechanism": "VectorStartup.bootstrap이 LoadedApk 생성자, createAppFactory(P+), createOrUpdateClassLoaderLocked, ActivityThread.attach, ZygoteInit.handleSystemServerProcess를 VectorHookBuilder로 후킹. VectorModuleManager.buildGeneration이 VectorModuleClassLoader.loadApk(ByteBuffer DEX, lib 경로 apk!/lib/<abi>, parent=XposedModule의 로더, targetApi>=102면 de.robv 레거시 API 클래스 로드 차단)로 로더 생성, API 클래스가 모듈에 번들됐는지 검사, VectorContext 생성 후 attachFramework. createAppFactory 훅에서 dispatchPackageLoaded(AppComponentFactory 생성 전), createOrUpdateClassLoaderLocked 이후 dispatchPackageReady + 최초 로드시 레거시 onPackageLoaded.",
+   "approach": "xposed",
+   "alt_approaches": [],
+   "code": [
+    {
+     "path": "xposed/src/main/kotlin/org/matrix/vector/impl/core/VectorStartup.kt",
+     "lines": "43-126",
+     "symbols": [
+      "VectorStartup.bootstrap"
+     ],
+     "role": "프레임워크 내부 후크 설치"
+    },
+    {
+     "path": "xposed/src/main/kotlin/org/matrix/vector/impl/core/VectorModuleManager.kt",
+     "lines": "63-205",
+     "symbols": [
+      "VectorModuleManager.loadModule",
+      "buildGeneration"
+     ],
+     "role": "모듈 인스턴스화"
+    },
+    {
+     "path": "xposed/src/main/kotlin/org/matrix/vector/impl/utils/VectorModuleClassLoader.kt",
+     "lines": "65-227",
+     "symbols": [
+      "VectorModuleClassLoader.loadClass",
+      "loadApk"
+     ],
+     "role": "격리 ClassLoader, 레거시 API 차단"
+    },
+    {
+     "path": "xposed/src/main/kotlin/org/matrix/vector/impl/hookers/LoadedApkHookers.kt",
+     "lines": "120-211",
+     "symbols": [
+      "LoadedApkCreateAppFactoryHooker.intercept",
+      "LoadedApkCreateCLHooker.intercept"
+     ],
+     "role": "생명주기 디스패치"
+    },
+    {
+     "path": "xposed/src/main/kotlin/org/matrix/vector/impl/VectorLifecycleManager.kt",
+     "lines": "34-133",
+     "symbols": [
+      "VectorLifecycleManager.dispatchPackageLoaded",
+      "VectorLifecycleManager.dispatchPackageReady",
+      "VectorLifecycleManager.dispatchSystemServerStarting"
+     ],
+     "role": "콜백 호출"
+    }
+   ],
+   "call_flow": "Main.forkCommon -> VectorStartup.bootstrap -> (ActivityThread.attach) loadModules -> VectorModuleManager.loadModule -> XposedModule.onModuleLoaded; LoadedApk.createAppFactory -> onPackageLoaded; createOrUpdateClassLoaderLocked -> onPackageReady / handleLoadPackage",
+   "android_apis": [
+    "android.app.LoadedApk",
+    "android.app.AppComponentFactory",
+    "dalvik.system.BaseDexClassLoader"
+   ],
+   "permissions": [],
+   "android_notes": "onPackageLoaded는 API 29+에서만 디스패치(createAppFactory 훅 + SDK_INT>=Q). Android 8.1 이하에서 verifier 문제를 피하려 PackageReadyParamImplP 분리.",
+   "vendor_notes": "",
+   "example": "class Entry : XposedModule() {\n  override fun onModuleLoaded(p: ModuleLoadedParam) { /* 프로세스 단위 초기화 */ }\n  override fun onPackageReady(p: PackageReadyParam) {\n    if (p.packageName != \"com.target\" || !p.isFirstPackage) return\n    val cls = p.classLoader.loadClass(\"com.target.Foo\")\n    hook(cls.getDeclaredMethod(\"bar\")).intercept { it.proceed() }\n  }\n}",
+   "test_method": "모듈 log()로 각 콜백 순서 출력 후 매니저 로그 확인",
+   "failure_modes": "모듈이 libxposed api를 implementation으로 포함 -> 'Xposed API classes are compiled into' 오류로 로드 거부. targetApiVersion>=102 모듈이 de.robv.* 호출 시 ClassNotFoundException.",
+   "recovery": "LSPosed/Vector 매니저에서 모듈 비활성 또는 해당 앱 스코프 해제 후 앱 재시작",
+   "related": [
+    "lxapi:module-entry-lifecycle",
+    "vector:module-apk-parsing-legacy-vs-modern"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "root_requirement": "root",
+   "android_min": 27,
+   "android_max": 37
+  },
+  {
+   "id": "vector:modern-hook-interceptor-chain",
+   "name_ko": "모던 API 인터셉터 체인 후킹 구현 (HookBuilder → LSPlant)",
+   "name_en": "Modern API interceptor-chain hook implementation",
+   "synonyms": [
+    "메서드 후킹 구현",
+    "hook intercept proceed",
+    "ExceptionMode PROTECTIVE",
+    "후크 우선순위",
+    "OkHttp 스타일 후킹"
+   ],
+   "keywords": [
+    "VectorHookBuilder",
+    "VectorChain",
+    "internalProceed",
+    "HookBridge.hookMethod",
+    "lsplant::Hook",
+    "ExceptionMode"
+   ],
+   "category": "xposed-framework",
+   "description": "libxposed hook(Executable).intercept(Hooker)를 구현한다. 대상 메서드는 LSPlant로 한 번만 트램펄린 처리되고, 호출 시 우선순위 순으로 Hooker 체인을 재귀 실행하며 마지막에 원본(및 레거시 콜백)을 호출한다. PROTECTIVE 모드는 후커 예외로부터 호스트를 보호한다.",
+   "mechanism": "VectorHookBuilder.intercept가 abstract 메서드, 프레임워크 자체 클래스, Method.invoke, Constructor.newInstance, Object.getClass(재귀 위험) 후킹을 거부하고 HookBridge.hookMethod(JNI)로 등록. hook_bridge.cpp hookMethod는 최초 후킹 시 lsplant::Hook(target, VectorNativeHooker 인스턴스, callback(Object[]))로 백업 메서드를 얻고 콜백 리스트를 우선순위로 관리. 호출 시 VectorChain.internalProceed가 hookIndex를 증가시키며 hooker.intercept(nextChain) 실행; 예외 시 proceed 전이면 해당 후커 건너뛰고, 후이면 하류 결과/예외 복원(PASSTHROUGH는 그대로 throw).",
+   "approach": "xposed",
+   "alt_approaches": [
+    {
+     "approach": "other",
+     "how": "레거시 XC_MethodHook(beforeHookedMethod/afterHookedMethod)",
+     "tradeoff": "before/after 콜백 모델, 예외 보호 없음, API 102 모듈은 사용 불가"
+    }
+   ],
+   "code": [
+    {
+     "path": "xposed/src/main/kotlin/org/matrix/vector/impl/hooks/VectorNativeHooker.kt",
+     "lines": "22-140",
+     "symbols": [
+      "VectorHookBuilder.intercept"
+     ],
+     "role": "검증·등록"
+    },
+    {
+     "path": "xposed/src/main/kotlin/org/matrix/vector/impl/hooks/VectorChain.kt",
+     "lines": "30-142",
+     "symbols": [
+      "VectorChain.internalProceed",
+      "handleInterceptorException"
+     ],
+     "role": "체인 실행·예외 모드"
+    },
+    {
+     "path": "native/src/jni/hook_bridge.cpp",
+     "lines": "315-384",
+     "symbols": [
+      "hookMethod",
+      "lsplant::Hook"
+     ],
+     "role": "네이티브 후크 레지스트리"
+    },
+    {
+     "path": "xposed/src/main/kotlin/org/matrix/vector/impl/hooks/VectorHookHandle.kt",
+     "lines": "17-144",
+     "symbols": [
+      "VectorHookHandle.unhook",
+      "VectorHookHandle.replaceHook"
+     ],
+     "role": "unhook / id 기반 원자 교체(API 102)"
+    }
+   ],
+   "call_flow": "XposedModule.hook(m).intercept(h) -> VectorHookBuilder.intercept -> HookBridge.hookMethod(JNI) -> lsplant::Hook; 호출 시 trampoline -> VectorNativeHooker.callback -> VectorChain.proceed... -> HookBridge.invokeOriginalMethod",
+   "android_apis": [
+    "java.lang.reflect.Executable"
+   ],
+   "permissions": [],
+   "android_notes": "AGP 9 R8이 Kotlin null 체크를 Object.getClass()로 컴파일하므로 getClass 후킹 금지(#798).",
+   "vendor_notes": "",
+   "example": "val m = cls.getDeclaredMethod(\"isPremium\")\nhook(m).setPriority(PRIORITY_DEFAULT)\n  .setExceptionMode(ExceptionMode.PROTECTIVE)\n  .intercept { chain ->\n    val orig = chain.proceed()   // 원본/하위 후크 실행\n    true                         // 반환값 교체\n  }",
+   "test_method": "대상 메서드 호출 후 반환값 변화 확인; 후커에서 예외 던져 PROTECTIVE 동작 확인",
+   "failure_modes": "인라인된 호출자에서는 후크 미동작 -> deoptimize 필요. 같은 메서드 다수 모듈 후킹 시 우선순위 충돌.",
+   "recovery": "모듈 비활성/스코프 해제 후 앱 재시작",
+   "related": [
+    "lxapi:hook-interceptor-chain",
+    "lsplant:art-method-hook",
+    "vector:deopt-inlined-callers"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "root_requirement": "root",
+   "android_min": 27,
+   "android_max": 37
+  },
+  {
+   "id": "vector:legacy-api-compat",
+   "name_ko": "레거시 XposedBridge API 호환 계층 (findAndHookMethod, IXposedHookLoadPackage)",
+   "name_en": "Legacy XposedBridge API compatibility layer",
+   "synonyms": [
+    "구 Xposed 모듈 호환",
+    "findAndHookMethod 지원",
+    "XC_MethodHook 동작 원리",
+    "de.robv.android.xposed",
+    "레거시 모듈 활성화 표시"
+   ],
+   "keywords": [
+    "XposedBridge.hookMethod",
+    "HookBridge.hookMethod",
+    "XposedInit.loadModules",
+    "LegacyDelegateImpl",
+    "XC_LoadPackage",
+    "IXposedHookZygoteInit"
+   ],
+   "category": "xposed-framework",
+   "description": "rovo89 XposedBridge와 동일한 de.robv.android.xposed.* API를 제공해 기존 모듈을 그대로 실행한다. hookMethod는 모던 체인과 같은 네이티브 레지스트리(HookBridge)에 레거시 콜백으로 등록되며, 레거시 모듈은 자기 앱 프로세스에도 자동 주입되어 '모듈 활성' 자체 후킹이 동작한다.",
+   "mechanism": "legacy/XposedBridge.hookMethod가 Executable 검증 후 HookBridge.hookMethod(useModernApi=false, VectorNativeHooker, priority, callback). XposedInit.loadModules가 FrameworkService.getLegacyModules로 받은 모듈을 loadModule→initModule(xposed_init 클래스 인스턴스화, IXposedHookZygoteInit.initZygote에 modulePath 전달, IXposedHookLoadPackage/IXposedHookInitPackageResources 등록). LoadedApkCreateCLHooker가 LegacyDelegateImpl.onPackageLoaded로 XC_LoadPackage.callAll 실행. ConfigCache가 legacy 모듈의 자기 패키지 프로세스를 스코프에 파생 추가(#816 수정).",
+   "approach": "xposed",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "모던 libxposed API(XposedModule)로 이전",
+     "tradeoff": "원격 prefs·스코프 요청·핫리로드 지원, 단 API 29 미만 onPackageLoaded 없음"
+    }
+   ],
+   "code": [
+    {
+     "path": "legacy/src/main/java/de/robv/android/xposed/XposedBridge.java",
+     "lines": "180-264",
+     "symbols": [
+      "XposedBridge.hookMethod",
+      "XposedBridge.hookAllMethods"
+     ],
+     "role": "레거시 hookMethod -> HookBridge"
+    },
+    {
+     "path": "legacy/src/main/java/de/robv/android/xposed/XposedInit.java",
+     "lines": "200-326",
+     "symbols": [
+      "XposedInit.loadModules",
+      "initModule",
+      "loadModule"
+     ],
+     "role": "레거시 모듈 로딩"
+    },
+    {
+     "path": "legacy/src/main/java/org/matrix/vector/legacy/LegacyDelegateImpl.java",
+     "lines": "1-150",
+     "symbols": [
+      "LegacyDelegateImpl.onPackageLoaded"
+     ],
+     "role": "XC_LoadPackage 디스패치"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/data/ConfigCache.kt",
+     "lines": "395-417",
+     "symbols": [
+      "ConfigCache.performCacheUpdate"
+     ],
+     "role": "레거시 모듈 자기 스코프(활성 감지)"
+    }
+   ],
+   "call_flow": "AppAttachHooker -> XposedInit.loadModules -> initModule -> XposedBridge.hookLoadPackage; LoadedApkCreateCLHooker -> LegacyDelegateImpl.onPackageLoaded -> XC_LoadPackage.callAll -> module.handleLoadPackage -> XposedHelpers.findAndHookMethod -> XposedBridge.hookMethod -> HookBridge.hookMethod",
+   "android_apis": [
+    "android.app.ActivityThread",
+    "android.app.LoadedApk"
+   ],
+   "permissions": [],
+   "android_notes": "레거시 모듈은 zygote 주입이 아니라 스코프 프로세스에서만 로드되므로 initZygote는 각 프로세스에서 호출됨(원래 Xposed와 다름).",
+   "vendor_notes": "MIUI에서 리소스 훅 관련 inline 호출자 deopt(KEY_BOOT_IMAGE_MIUI_RES).",
+   "example": "public class Hook implements IXposedHookLoadPackage {\n  public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {\n    if (!lp.packageName.equals(\"com.android.systemui\")) return;\n    XposedHelpers.findAndHookMethod(\"com.android.systemui.statusbar.policy.Clock\",\n      lp.classLoader, \"updateClock\", new XC_MethodHook() {\n        protected void afterHookedMethod(MethodHookParam p) { /* 텍스트 수정 */ }\n      });\n  }\n}",
+   "test_method": "레거시 모듈 설치·스코프 지정 후 XposedBridge.log 출력을 매니저 로그에서 확인",
+   "failure_modes": "원조 Xposed의 zygote 단계 후킹(initZygote에서 전역 후크) 기대 모듈은 동작 차이. 리소스 훅은 ResourcesHook 초기화 실패 시 disableResources.",
+   "recovery": "매니저에서 모듈 비활성 후 대상 앱 재시작",
+   "related": [
+    "xposedbridge:method-hook-xc-methodhook",
+    "xposedbridge:module-active-self-hook",
+    "vector:new-xsharedpreferences"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "root_requirement": "root",
+   "android_min": 27,
+   "android_max": 37
+  },
+  {
+   "id": "vector:remote-preferences-daemon",
+   "name_ko": "모듈 원격 설정(Remote Preferences) 저장·푸시: 모듈 앱 ↔ 데몬 ↔ 후킹된 앱",
+   "name_en": "Remote preferences store and push (module app <-> daemon <-> hooked process)",
+   "synonyms": [
+    "모듈 설정 공유",
+    "모듈 앱 설정을 후킹 대상에서 읽기",
+    "getRemotePreferences 구현",
+    "설정 실시간 반영",
+    "remote prefs"
+   ],
+   "keywords": [
+    "PreferenceStore",
+    "updateRemotePreferences",
+    "requestRemotePreferences",
+    "IRemotePreferenceCallback",
+    "VectorRemotePreferences",
+    "onRemotePreferencesChanged"
+   ],
+   "category": "xposed-framework",
+   "description": "모듈 앱이 libxposed service의 RemotePreferences로 쓴 값을 데몬 DB에 (모듈, userId, group) 단위로 저장하고, 후킹된 프로세스의 getRemotePreferences(group)는 초기 맵을 받고 이후 변경을 콜백으로 실시간 수신한다. 후킹 프로세스 쪽은 읽기 전용.",
+   "mechanism": "ModuleAppService.updateRemotePreferences가 diff Bundle(clear/delete/put)을 PreferenceStore.updateModulePrefs로 저장하고 InjectedModuleService.onUpdateRemotePreferences로 같은 userId의 구독 콜백에 푸시. 후킹 측 VectorContext.getRemotePreferences -> VectorRemotePreferences(init에서 IModuleService.requestRemotePreferences(group, callback)로 'map' 수신, ConcurrentHashMap 캐시, onRemotePreferencesChanged에서 clear/delete/put 적용 후 리스너 호출). edit()는 지원 안 함. deleteRemotePreferences는 clear 브로드캐스트.",
+   "approach": "xposed",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "레거시 XSharedPreferences(new-XSP: /data/misc/<rand>/prefs/<pkg>)",
+     "tradeoff": "파일 기반, 변경 감지는 reload/hasFileChanged 폴링 또는 WatchService"
+    },
+    {
+     "approach": "public-api",
+     "how": "모듈 앱에 exported ContentProvider를 두고 대상 앱에서 query",
+     "tradeoff": "대상 앱 컨텍스트 필요, 패키지 가시성(Android 11+) 및 노출 위험"
+    }
+   ],
+   "code": [
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/ipc/ModuleAppService.kt",
+     "lines": "704-746",
+     "symbols": [
+      "ModuleAppService.requestRemotePreferences",
+      "ModuleAppService.updateRemotePreferences",
+      "ModuleAppService.deleteRemotePreferences"
+     ],
+     "role": "모듈 앱 측 IXposedService 구현"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/data/PreferenceStore.kt",
+     "lines": "11-86",
+     "symbols": [
+      "PreferenceStore.getModulePrefs",
+      "PreferenceStore.updateModulePrefs",
+      "PreferenceStore.deleteModulePrefs"
+     ],
+     "role": "DB 저장"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/ipc/InjectedModuleService.kt",
+     "lines": "43-94",
+     "symbols": [
+      "InjectedModuleService.requestRemotePreferences",
+      "InjectedModuleService.onUpdateRemotePreferences"
+     ],
+     "role": "후킹 프로세스 구독·푸시"
+    },
+    {
+     "path": "xposed/src/main/kotlin/org/matrix/vector/impl/VectorRemotePreferences.kt",
+     "lines": "24-122",
+     "symbols": [
+      "VectorRemotePreferences.onRemotePreferencesChanged"
+     ],
+     "role": "후킹 측 읽기전용 SharedPreferences"
+    }
+   ],
+   "call_flow": "모듈 앱 RemotePreferences.edit().apply() -> IXposedService.updateRemotePreferences -> ModuleAppService -> PreferenceStore + InjectedModuleService.onUpdateRemotePreferences -> IRemotePreferenceCallback -> VectorRemotePreferences 리스너",
+   "android_apis": [
+    "android.content.SharedPreferences",
+    "android.os.Bundle"
+   ],
+   "permissions": [],
+   "android_notes": "값 타입은 Serializable 가능한 기본형/Set<String>. 사용자(userId)별 분리.",
+   "vendor_notes": "",
+   "example": "// 후킹 프로세스(모듈 엔트리 내부)\nval prefs = getRemotePreferences(\"settings\")\nvar enabled = prefs.getBoolean(\"hide_clock\", false)\nprefs.registerOnSharedPreferenceChangeListener { p, key ->\n  if (key == \"hide_clock\") enabled = p.getBoolean(key, false)\n}",
+   "test_method": "모듈 앱 UI에서 값 변경 -> 후킹 앱 로그로 리스너 호출 확인(재시작 불필요)",
+   "failure_modes": "프레임워크가 PROP_CAP_REMOTE 미지원 시 UnsupportedOperationException; 데몬 IPC 실패 시 XposedFrameworkError",
+   "recovery": "deleteRemotePreferences(group) 또는 모듈 앱 삭제(데몬이 prefs도 제거)",
+   "related": [
+    "lxservice:remote-preferences-writer",
+    "lxapi:remote-preferences-files",
+    "vector:new-xsharedpreferences"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "root_requirement": "root",
+   "android_min": 27,
+   "android_max": 37
+  },
+  {
+   "id": "vector:new-xsharedpreferences",
+   "name_ko": "New XSharedPreferences: 레거시 모듈 설정 공유 경로 리다이렉트",
+   "name_en": "New-XSP: legacy XSharedPreferences path redirection",
+   "synonyms": [
+    "XSharedPreferences 안 읽힘",
+    "MODE_WORLD_READABLE 오류",
+    "xposedsharedprefs",
+    "레거시 모듈 설정 공유",
+    "new xsp"
+   ],
+   "keywords": [
+    "XSharedPreferences",
+    "xposedsharedprefs",
+    "xposedminversion",
+    "getPrefsPath",
+    "checkMode",
+    "getPreferencesDir",
+    "hookNewXSP"
+   ],
+   "category": "module-dev",
+   "description": "Android 7+에서 MODE_WORLD_READABLE이 SecurityException을 던지고 SELinux가 타 앱 데이터 접근을 막아 레거시 XSharedPreferences가 깨진 문제를, 모듈의 SharedPreferences 저장 디렉터리를 데몬 관리 경로로 옮겨 해결한다.",
+   "mechanism": "모듈 manifest meta-data xposedminversion>92 또는 xposedsharedprefs가 있으면 '새 모듈'로 판단. 모듈 앱 자기 프로세스에서 LegacyDelegateImpl.hookNewXSP가 ContextImpl.checkMode를 후킹해 MODE_WORLD_READABLE 예외를 제거하고 ContextImpl.getPreferencesDir를 VectorServiceClient.getPrefsPath(pkg)(데몬 ConfigCache.getPrefsPath: <miscPath>/prefs[userId]/<pkg>, 디렉터리 755·파일 744, 모듈 uid 소유)로 교체. 후킹 대상 쪽 XSharedPreferences(pkg, name)도 같은 경로를 읽고 WatchService로 변경 감지.",
+   "approach": "xposed",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "모던 API의 getRemotePreferences 사용",
+     "tradeoff": "파일 권한 문제 없음, 실시간 푸시; API 101+ 모듈만"
+    }
+   ],
+   "code": [
+    {
+     "path": "legacy/src/main/java/org/matrix/vector/legacy/LegacyDelegateImpl.java",
+     "lines": "113-145",
+     "symbols": [
+      "LegacyDelegateImpl.hookNewXSP"
+     ],
+     "role": "모듈 앱 측 checkMode/getPreferencesDir 후킹"
+    },
+    {
+     "path": "legacy/src/main/java/de/robv/android/xposed/XSharedPreferences.java",
+     "lines": "155-215",
+     "symbols": [
+      "XSharedPreferences",
+      "tryRegisterWatcher"
+     ],
+     "role": "후킹 측 경로 선택·감시"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/data/ConfigCache.kt",
+     "lines": "609-648",
+     "symbols": [
+      "ConfigCache.getPrefsPath"
+     ],
+     "role": "경로 생성·권한 설정"
+    }
+   ],
+   "call_flow": "모듈 앱 getSharedPreferences(name, MODE_WORLD_READABLE) -> (훅) getPreferencesDir -> /data/misc/.../prefs/<pkg>; 대상 앱 new XSharedPreferences(pkg, name) -> 같은 파일 읽기",
+   "android_apis": [
+    "Context.getSharedPreferences",
+    "Context.MODE_WORLD_READABLE"
+   ],
+   "permissions": [],
+   "android_notes": "Android 7(24)+에서 MODE_WORLD_READABLE 금지가 원인. 모듈이 자기 자신을 스코프에 포함해야 훅이 걸림(Vector는 레거시 모듈 자기 스코프 자동 추가).",
+   "vendor_notes": "",
+   "example": "<!-- 모듈 AndroidManifest -->\n<meta-data android:name=\"xposedminversion\" android:value=\"93\"/>\n<meta-data android:name=\"xposedsharedprefs\" android:value=\"true\"/>\n// 모듈 UI\ngetSharedPreferences(\"conf\", Context.MODE_WORLD_READABLE).edit().putBoolean(\"x\", true).apply()\n// 후킹 코드\nval xsp = XSharedPreferences(\"com.example.module\", \"conf\"); xsp.reload()",
+   "test_method": "모듈 UI에서 값 저장 후 대상 앱에서 XSharedPreferences.getFile().canRead() 및 값 확인",
+   "failure_modes": "모듈이 자기 스코프에서 빠지면 MODE_WORLD_READABLE SecurityException 발생; meta-data 누락 시 구 경로(/data/data) 사용 -> 읽기 실패",
+   "recovery": "모듈 앱 데이터 삭제 또는 데몬 prefs 디렉터리 삭제 후 재설정",
+   "related": [
+    "xposedbridge:xsharedpreferences",
+    "vector:remote-preferences-daemon",
+    "yuki:prefs-bridge"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "root_requirement": "root",
+   "android_min": 27,
+   "android_max": 37
+  },
+  {
+   "id": "vector:module-service-injection-scope-request",
+   "name_ko": "모듈 앱에 서비스 Binder 주입(활성 감지)과 런타임 스코프 요청 처리",
+   "name_en": "Module-app service binder push (activation detection) and runtime scope requests",
+   "synonyms": [
+    "모듈 활성화 감지",
+    "module active check",
+    "XposedService 연결",
+    "requestScope 승인 알림",
+    "모듈 앱에서 프레임워크 정보"
+   ],
+   "keywords": [
+    "ModuleAppService.uidStarts",
+    "sendBinder",
+    "getContentProviderExternal",
+    "SEND_BINDER",
+    "IUidObserver",
+    "requestScope",
+    "NotificationManager.requestModuleScope"
+   ],
+   "category": "xposed-framework",
+   "description": "모던(libxposed) 모듈 앱 프로세스가 시작되면 데몬이 모듈의 XposedProvider(ContentProvider)에 IXposedService binder를 밀어 넣는다. 모듈 앱은 이 binder 수신 여부로 '모듈 활성'을 판단하고, 이를 통해 스코프 조회·요청(사용자 알림 승인), 원격 prefs/파일, 핫리로드를 사용한다.",
+   "mechanism": "VectorService가 IActivityManager.registerUidObserver(ACTIVE|GONE|IDLE|CACHED)로 UID 활성 감지 -> ModuleAppService.uidStarts가 해당 UID가 enabled 모던 모듈인지 ConfigCache.getModuleByUid로 확인(legacy면 제외) -> binderExecutor에서 sendBinder: authority=<pkg>.XposedService로 getContentProviderExternal(Q+ 태그 인자), IContentProvider.call(S+ AttributionSource / R / Q / 이전 시그니처 분기, method=SendBinder, extras binder) -> provider 참조 해제(removeContentProviderExternalAsUser). 실패 3회 연속 시 60초 쿨다운. requestScope는 staticScope 밖 요청 거부, 차단 설정 시 실패, 아니면 NotificationManager.requestModuleScope로 승인 알림.",
+   "approach": "xposed",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "레거시 방식: 모듈 앱 자신의 isModuleActive() 메서드를 후킹해 true 반환(모듈을 자기 스코프에 포함)",
+     "tradeoff": "모듈 앱 프로세스 주입 필요, 프레임워크 정보 얻기 어려움"
+    }
+   ],
+   "code": [
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/VectorService.kt",
+     "lines": "196-239",
+     "symbols": [
+      "onUidActive",
+      "registerUidObserver"
+     ],
+     "role": "UID 감시"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/ipc/ModuleAppService.kt",
+     "lines": "159-219",
+     "symbols": [
+      "ModuleAppService.uidStarts"
+     ],
+     "role": "전달 스케줄·스로틀"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/ipc/ModuleAppService.kt",
+     "lines": "327-436",
+     "symbols": [
+      "ModuleAppService.sendBinder",
+      "releaseProvider"
+     ],
+     "role": "ContentProvider.call SEND_BINDER"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/ipc/ModuleAppService.kt",
+     "lines": "484-548",
+     "symbols": [
+      "ModuleAppService.getScope",
+      "ModuleAppService.requestScope",
+      "ModuleAppService.removeScope"
+     ],
+     "role": "스코프 API"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/system/NotificationManager.kt",
+     "lines": "374-420",
+     "symbols": [
+      "NotificationManager.requestModuleScope"
+     ],
+     "role": "승인 알림"
+    }
+   ],
+   "call_flow": "IUidObserver.onUidActive -> ModuleAppService.uidStarts -> sendBinder -> <pkg>.XposedService provider.call(SendBinder) -> XposedProvider.call -> XposedServiceHelper.onBinderReceived -> OnServiceListener.onServiceBind",
+   "android_apis": [
+    "IActivityManager.registerUidObserver",
+    "IActivityManager.getContentProviderExternal",
+    "IContentProvider.call",
+    "AttributionSource"
+   ],
+   "permissions": [],
+   "android_notes": "Android 8.1/9에서는 getContentProviderExternal 3인자 버전 사용(Q에서 시그니처 변경). Direct Boot 전에도 전달 가능(XposedProvider directBootAware).",
+   "vendor_notes": "",
+   "example": "// 모듈 앱 Application\nXposedServiceHelper.registerListener(object : XposedServiceHelper.OnServiceListener {\n  override fun onServiceBind(s: XposedService) { active = true; fw = s.frameworkName }\n  override fun onServiceDied(s: XposedService) { active = false }\n})",
+   "test_method": "모듈 활성/비활성 후 모듈 앱 실행 -> onServiceBind 호출 여부; requestScope 호출 시 알림 표시 확인",
+   "failure_modes": "모듈 앱이 즉시 크래시하면 전달 실패 반복(스로틀). onServiceBind는 비동기라 앱 시작 직후엔 false일 수 있음. 모듈을 비활성해도 연결이 유지될 수 있음.",
+   "recovery": "매니저 설정에서 해당 모듈 스코프 요청 차단; 모듈 비활성",
+   "related": [
+    "lxservice:binder-delivery-activation",
+    "lxservice:scope-request",
+    "yuki:module-active-status"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "root_requirement": "root",
+   "android_min": 27,
+   "android_max": 37
+  },
+  {
+   "id": "vector:dex2oat-inline-wrapper",
+   "name_ko": "dex2oat 래퍼로 AOT 인라이닝 비활성화 (후킹 누락 방지)",
+   "name_en": "dex2oat wrapper disabling AOT inlining",
+   "synonyms": [
+    "인라인 때문에 후킹 안됨",
+    "dex2oat 플래그",
+    "inline-max-code-units=0",
+    "AOT 컴파일 후킹",
+    "dalvik.vm.dex2oat-flags"
+   ],
+   "keywords": [
+    "Dex2OatServer",
+    "doMountNative",
+    "setns",
+    "MS_BIND",
+    "liboat_hook",
+    "OatHeader::ComputeChecksum",
+    "resetprop"
+   ],
+   "category": "xposed-framework",
+   "description": "ART AOT 컴파일러가 짧은 메서드를 호출자에 인라인하면 후크가 걸리지 않으므로, 시스템 dex2oat 바이너리 위에 래퍼를 바인드 마운트해 항상 --inline-max-code-units=0을 붙이고 OAT 헤더의 cmdline 흔적을 지운다. 실패 시 dalvik.vm.dex2oat-flags 속성으로 폴백.",
+   "mechanism": "Dex2OatServer가 /apex/com.android.art/bin/dex2oat{32,64,d32,d64}(Android 10은 com.android.runtime) ELF 헤더로 32/64·debug 판별해 fd 확보. doMountNative(JNI)가 fork 후 setns(/proc/1/ns/mnt, CLONE_NEWNS)로 init 네임스페이스에 들어가 래퍼를 MS_BIND 후 MS_REMOUNT|MS_RDONLY. 래퍼(dex2oat.cpp main)는 추상 UNIX 소켓(설치 시 랜덤명, SELinux sockcreate 컨텍스트 설정)으로 원본 바이너리·liboat_hook.so fd를 SCM_RIGHTS로 받아 linker64로 /proc/self/fd/N 실행 + LD_PRELOAD. oat_hook이 LSPlt로 OatHeader::GetKeyValueStore/ComputeChecksum을 후킹해 cmdline 키에서 플래그 제거. /sys/fs/selinux/enforce FileObserver로 permissive 전환 시 언마운트. 마운트 실패 시 resetprop dalvik.vm.dex2oat-flags --inline-max-code-units=0.",
+   "approach": "root-shell",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "모듈에서 호출자 메서드를 deoptimize(XposedInterface.deoptimize)",
+     "tradeoff": "호출자를 알아야 함(DexKit로 탐색 가능), 해당 메서드만 인터프리터로 실행"
+    },
+    {
+     "approach": "adb",
+     "how": "cmd package compile -m verify -f <pkg> 로 AOT 제거",
+     "tradeoff": "앱 성능 저하, 업데이트 시 재컴파일"
+    }
+   ],
+   "code": [
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/env/Dex2OatServer.kt",
+     "lines": "86-280",
+     "symbols": [
+      "Dex2OatServer.onSelinuxEvent",
+      "checkAndAddDex2Oat",
+      "Dex2OatServer.start",
+      "runSocketLoop"
+     ],
+     "role": "마운트·SELinux 감시·소켓 서버"
+    },
+    {
+     "path": "daemon/src/main/jni/dex2oat.cpp",
+     "lines": "23-123",
+     "symbols": [
+      "Java_org_matrix_vector_daemon_env_Dex2OatServer_doMountNative"
+     ],
+     "role": "setns + bind mount, resetprop 폴백"
+    },
+    {
+     "path": "dex2oat/src/main/cpp/dex2oat.cpp",
+     "lines": "111-222",
+     "symbols": [
+      "main"
+     ],
+     "role": "래퍼: fd 수신 후 원본 실행 + 플래그 추가"
+    },
+    {
+     "path": "dex2oat/src/main/cpp/oat_hook.cpp",
+     "lines": "99-242",
+     "symbols": [
+      "SpoofKeyValueStore",
+      "register_hook"
+     ],
+     "role": "OAT 헤더 흔적 제거"
+    }
+   ],
+   "call_flow": "VectorDaemon 시작 -> Dex2OatServer.start -> doMount(true) -> installd가 dex2oat 실행 -> 래퍼 -> 소켓 fd 수신 -> linker64 /proc/self/fd/<orig> ... --inline-max-code-units=0 (LD_PRELOAD liboat_hook)",
+   "android_apis": [
+    "android.os.FileObserver",
+    "android.os.SELinux.checkSELinuxAccess"
+   ],
+   "permissions": [],
+   "root_requirement": "root",
+   "android_min": 29,
+   "android_notes": "Android 10(29) 이상 APEX 경로 기반. 그 이하에선 래퍼 미적용(속성 폴백).",
+   "vendor_notes": "",
+   "example": "# 수동 확인/폴백 (루트)\ngetprop dalvik.vm.dex2oat-flags\nresetprop dalvik.vm.dex2oat-flags --inline-max-code-units=0\n# 대상 앱 재컴파일\ncmd package compile -m speed -f com.target",
+   "test_method": "매니저 시스템 상태의 dex2oat wrapper 상태 확인; IManagerService.getDex2OatWrapperState/isDex2OatInliningDisabled",
+   "failure_modes": "SELinux permissive/정책 오류 시 비활성(DEX2OAT_SELINUX_PERMISSIVE/SEPOLICY_INCORRECT); 래퍼 크래시 시 DEX2OAT_CRASHED로 중단",
+   "recovery": "모듈 비활성 후 재부팅(바인드 마운트는 데몬 네임스페이스에서만); resetprop --delete dalvik.vm.dex2oat-flags",
+   "related": [
+    "vector:deopt-inlined-callers",
+    "lsplant:deoptimize-method"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "android_max": 37
+  },
+  {
+   "id": "vector:deopt-inlined-callers",
+   "name_ko": "부트 이미지 인라인 호출자 사전 Deoptimize",
+   "name_en": "Pre-deoptimizing known inlined callers in boot image / system_server",
+   "synonyms": [
+    "후킹이 안 먹힘 인라인",
+    "deoptimize 목록",
+    "newApplication 인라인",
+    "부트 이미지 인라인"
+   ],
+   "keywords": [
+    "VectorDeopter",
+    "VectorInlinedCallers",
+    "HookBridge.deoptimizeMethod",
+    "KEY_BOOT_IMAGE",
+    "KEY_SYSTEM_SERVER",
+    "lsplant::Deoptimize"
+   ],
+   "category": "xposed-framework",
+   "description": "부트 이미지(boot.oat)나 system_server에서 프레임워크가 후킹하는 메서드를 인라인한 알려진 호출자 목록을 하드코딩해 두고, 시작 시 인터프리터 실행으로 되돌려 후크가 항상 실행되게 한다.",
+   "mechanism": "VectorInlinedCallers가 KEY_BOOT_IMAGE(Instrumentation.newApplication, LoadedApk.makeApplicationInner 등), KEY_BOOT_IMAGE_MIUI_RES, KEY_SYSTEM_SERVER 목록을 보유. VectorDeopter.deoptMethods가 Class.forName→getDeclaredMethod 후 HookBridge.deoptimizeMethod(JNI → lsplant::Deoptimize: 엔트리포인트를 인터프리터로).",
+   "approach": "xposed",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "모듈이 직접 XposedInterface.deoptimize(caller)",
+     "tradeoff": "모듈별 호출자 파악 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "xposed/src/main/kotlin/org/matrix/vector/impl/core/VectorDeopter.kt",
+     "lines": "12-60",
+     "symbols": [
+      "VectorDeopter.deoptMethods",
+      "VectorDeopter.deoptBootMethods",
+      "VectorDeopter.deoptResourceMethods"
+     ],
+     "role": "deopt 실행"
+    },
+    {
+     "path": "xposed/src/main/kotlin/org/matrix/vector/impl/core/VectorInlinedCallers.kt",
+     "lines": "39-154",
+     "symbols": [
+      "VectorInlinedCallers.get"
+     ],
+     "role": "알려진 인라인 호출자 목록"
+    },
+    {
+     "path": "native/src/jni/hook_bridge.cpp",
+     "lines": "473-489",
+     "symbols": [
+      "deoptimizeMethod",
+      "lsplant::Deoptimize"
+     ],
+     "role": "JNI"
+    }
+   ],
+   "call_flow": "VectorStartup.init -> VectorDeopter.deoptBootMethods -> HookBridge.deoptimizeMethod -> lsplant::Deoptimize",
+   "android_apis": [
+    "java.lang.reflect.Executable"
+   ],
+   "permissions": [],
+   "android_notes": "목록은 AOSP 버전별 시그니처 차이를 여러 항목으로 커버(makeApplicationInner 등).",
+   "vendor_notes": "MIUI는 Utils.isMIUI일 때 리소스 관련 추가 deopt.",
+   "example": "// 모듈에서 같은 패턴 적용\nval caller = cls.getDeclaredMethod(\"callerThatInlines\")\nif (!deoptimize(caller)) log(Log.WARN, TAG, \"deopt failed\")",
+   "test_method": "후크 로그가 특정 경로에서만 누락될 때 호출자 deopt 후 재확인",
+   "failure_modes": "네이티브 메서드는 deopt 불가; 과도한 deopt는 성능 저하",
+   "recovery": "모듈 비활성/재부팅",
+   "related": [
+    "vector:dex2oat-inline-wrapper",
+    "lsplant:deoptimize-method",
+    "lxapi:deoptimize"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "root_requirement": "root",
+   "android_min": 27,
+   "android_max": 37
+  },
+  {
+   "id": "vector:manager-daemon-binder-parasitic",
+   "name_ko": "기생형 매니저(com.android.shell 호스트) ↔ 데몬 IManagerService",
+   "name_en": "Parasitic manager hosted in com.android.shell and IManagerService binder",
+   "synonyms": [
+    "LSPosed 매니저 설치 안됨 원리",
+    "매니저 앱 숨기기",
+    "parasitic manager",
+    "매니저-데몬 통신",
+    "알림으로 매니저 열기"
+   ],
+   "keywords": [
+    "ParasiticManagerHooker",
+    "ParasiticManagerSystemHooker",
+    "LAUNCH_MANAGER",
+    "IManagerService",
+    "requestManagerService",
+    "DaemonClient",
+    "resolveActivity"
+   ],
+   "category": "xposed-framework",
+   "description": "매니저 앱을 별도 패키지로 설치하지 않고 com.android.shell(uid 2000) 프로세스를 숙주로 삼아 실행한다. system_server에서 LAUNCH_MANAGER 카테고리 인텐트를 숙주 패키지 + 매니저 프로세스명으로 바꾸고, 숙주 프로세스에서 매니저 APK를 주입한 뒤 IManagerService binder로 데몬을 제어한다.",
+   "mechanism": "ParasiticManagerSystemHooker.hookActivityResolution이 ActivityTaskSupervisor.resolveActivity 결과 ActivityInfo의 processName/theme/recents 플래그 수정. zygisk preAppSpecialize가 숙주 UID+매니저 프로세스명이면 GID_INET 부여. ParasiticManagerHooker.start가 VectorServiceClient.requestManagerService(FrameworkService가 데몬이 띄운 pid 또는 isManager(uid) 확인)로 IManagerService를 받고 LoadedApk.getClassLoader/handleBindApplication 등을 후킹해 매니저 APK(fd)로 ApplicationInfo 교체, Activity 상태 저장/복원 대체. 매니저 UI의 DaemonClient가 IManagerService(setModuleEnabled, setModuleScope, getLogParts, dex2oat 상태 등) 호출.",
+   "approach": "xposed",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "일반 APK로 매니저 설치 후 su/Binder로 데몬 접근",
+     "tradeoff": "패키지 목록 노출(탐지), 별도 설치 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "zygisk/src/main/kotlin/org/matrix/vector/ParasiticManagerSystemHooker.kt",
+     "lines": "24-195",
+     "symbols": [
+      "ParasiticManagerSystemHooker.hookActivityResolution"
+     ],
+     "role": "인텐트 리다이렉트"
+    },
+    {
+     "path": "zygisk/src/main/kotlin/org/matrix/vector/ParasiticManagerHooker.kt",
+     "lines": "181-518",
+     "symbols": [
+      "ParasiticManagerHooker.start",
+      "hookForManager"
+     ],
+     "role": "숙주 프로세스 정체성 이식"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/ipc/FrameworkService.kt",
+     "lines": "303-313",
+     "symbols": [
+      "FrameworkService.requestManagerService"
+     ],
+     "role": "매니저 binder 발급 조건"
+    },
+    {
+     "path": "services/manager-service/src/main/aidl/org/matrix/vector/ipc/IManagerService.aidl",
+     "lines": "100-760",
+     "symbols": [
+      "setModuleScope",
+      "setModuleEnabled",
+      "getDex2OatWrapperState"
+     ],
+     "role": "매니저 API"
+    },
+    {
+     "path": "manager/src/main/kotlin/org/matrix/vector/manager/ipc/DaemonClient.kt",
+     "lines": "21-280",
+     "symbols": [
+      "DaemonClient.setModuleScope",
+      "DaemonClient.setModuleEnabled"
+     ],
+     "role": "매니저 측 클라이언트"
+    }
+   ],
+   "call_flow": "알림/바로가기 Intent(LAUNCH_MANAGER) -> system_server resolveActivity 훅 -> com.android.shell 프로세스(매니저명) -> zygisk GID_INET -> ParasiticManagerHooker.start -> requestManagerService -> IManagerService",
+   "android_apis": [
+    "ActivityTaskSupervisor.resolveActivity",
+    "ActivityThread.handleBindApplication",
+    "LoadedApk.getClassLoader"
+   ],
+   "permissions": [],
+   "android_notes": "숙주 패키지는 빌드 설정 injectedPackageName=com.android.shell, uid 2000.",
+   "vendor_notes": "One UI 일부 기기 매니저 크래시 이슈는 LSPosed v2 changelog에 언급(Vector와 별개).",
+   "example": "# 매니저 열기: 상태 알림 탭, 또는 다이얼러 시크릿 코드 / 모듈 action 버튼\n# 데몬 제어는 IManagerService(AIDL) 통해서만: 직접 호출하려면 매니저 프로세스 권한 필요",
+   "test_method": "알림에서 매니저 실행 -> 모듈 목록 로드 여부; dumpsys activity로 프로세스가 com.android.shell uid인지 확인",
+   "failure_modes": "ROM이 resolveActivity 시그니처 변경 시 매니저 실행 불가; Shell 패키지 비활성화 시 불가",
+   "recovery": "매니저 실행 불가여도 모듈 자체는 동작; /data/adb/modules/zygisk_vector/disable로 전체 비활성",
+   "related": [
+    "vector:binder-rendezvous-jni-trap",
+    "vector:scope-config-cache"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "root_requirement": "root",
+   "android_min": 27,
+   "android_max": 37
+  },
+  {
+   "id": "vector:native-module-api",
+   "name_ko": "네이티브 모듈 API (native_init + dlopen 감시로 Dobby 인라인 훅 제공)",
+   "name_en": "Native module API via native_init and dlopen interception",
+   "synonyms": [
+    "네이티브 후킹 모듈",
+    "so 함수 후킹",
+    "native_init.list",
+    "xposed native hook",
+    "inline hook 모듈"
+   ],
+   "keywords": [
+    "native_init",
+    "NativeAPIEntries",
+    "do_dlopen",
+    "RegisterNativeLib",
+    "recordNativeEntrypoint",
+    "NativeOnModuleLoaded",
+    "Dobby"
+   ],
+   "category": "module-dev",
+   "description": "모듈이 native_init.list(모던) 또는 assets/native_init(레거시)에 라이브러리명을 적으면, 해당 .so가 dlopen될 때 프레임워크가 native_init을 호출해 인라인 hook/unhook 함수 포인터를 넘겨주고, 이후 로드되는 모든 라이브러리에 대해 콜백을 준다.",
+   "mechanism": "VectorModuleManager.buildGeneration이 엔트리 실행 전에 NativeAPI.recordNativeEntrypoint(lib) -> RegisterNativeLib. native_api.cpp가 linker의 __dl__Z9do_dlopen... 심볼을 lsplant HookHandler로 후킹; 로드된 이름이 등록된 모듈 lib로 끝나면 dlsym(native_init)(NativeAPIEntries{version, hookFunc(Dobby), unhookFunc}) 호출 후 반환된 NativeOnModuleLoaded 콜백을 저장해 이후 모든 dlopen에 (name, handle) 전달.",
+   "approach": "native",
+   "alt_approaches": [
+    {
+     "approach": "zygisk",
+     "how": "독립 Zygisk 모듈로 PLT/inline 훅(LSPlt/Dobby)",
+     "tradeoff": "Xposed 스코프/매니저 통합 없음"
+    }
+   ],
+   "code": [
+    {
+     "path": "native/include/core/native_api.h",
+     "lines": "1-147",
+     "symbols": [
+      "NativeAPIEntries",
+      "NativeOnModuleLoaded"
+     ],
+     "role": "공개 ABI"
+    },
+    {
+     "path": "native/src/core/native_api.cpp",
+     "lines": "107-204",
+     "symbols": [
+      "RegisterNativeLib",
+      "do_dlopen_hook",
+      "InstallNativeAPI"
+     ],
+     "role": "dlopen 후킹·native_init 호출"
+    },
+    {
+     "path": "xposed/src/main/kotlin/org/matrix/vector/impl/core/VectorModuleManager.kt",
+     "lines": "148-155",
+     "symbols": [
+      "recordNativeEntrypoint"
+     ],
+     "role": "모듈 lib 등록 순서"
+    }
+   ],
+   "call_flow": "모듈 System.loadLibrary(\"foo\") -> do_dlopen 훅 -> native_init(entries) -> 모듈이 hookFunc(target, replace, &backup)",
+   "android_apis": [
+    "dlopen",
+    "dlsym"
+   ],
+   "permissions": [],
+   "android_notes": "ABI 구조체 version 필드로 호환성 관리.",
+   "vendor_notes": "",
+   "example": "// libfoo.so (모듈)\nstatic HookFunType hook;\nextern \"C\" NativeOnModuleLoaded native_init(const NativeAPIEntries* e){\n  hook = e->hookFunc;\n  return [](const char* name, void* h){\n    if (strstr(name, \"libtarget.so\")) hook(dlsym(h, \"fn\"), (void*)my_fn, (void**)&orig_fn);\n  };\n}\n// META-INF/xposed/native_init.list: libfoo.so",
+   "test_method": "모듈에서 native 훅 로그 출력, 대상 라이브러리 함수 동작 변화 확인",
+   "failure_modes": "링커 심볼명 변경 시 dlopen 훅 실패; 모듈이 native_init 미export면 경고만",
+   "recovery": "모듈 비활성 후 앱 재시작",
+   "related": [
+    "vector:module-load-lifecycle-dispatch"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "root_requirement": "root",
+   "android_min": 27,
+   "android_max": 37
+  },
+  {
+   "id": "vector:hot-reload",
+   "name_ko": "모듈 핫리로드 (API 102: 앱 재시작 없이 모듈 코드 교체)",
+   "name_en": "Module hot reload (libxposed API 102)",
+   "synonyms": [
+    "모듈 업데이트 후 재시작 없이 적용",
+    "hot reload xposed",
+    "autoHotReload",
+    "onHotReloading",
+    "후크 교체"
+   ],
+   "keywords": [
+    "VectorModuleManager.hotReload",
+    "runHotReload",
+    "onHotReloading",
+    "onHotReloaded",
+    "freeze",
+    "autoHotReload",
+    "HookHandle.replaceHook"
+   ],
+   "category": "xposed-framework",
+   "description": "모듈 APK가 업데이트되거나 모듈 앱이 hotReloadModule을 요청하면, 실행 중인 대상 프로세스에서 이전 세대 모듈 코드를 동결하고 새 ClassLoader로 단일 엔트리를 다시 생성해 이전 후크 핸들을 넘겨준다.",
+   "mechanism": "ModuleAppService.hotReloadModule/autoHotReload -> 대상 프로세스 VectorModuleManager.hotReload -> runHotReload: 이전 VectorContext.freeze(이후 후크 등록 실패), 각 엔트리 onHotReloading(param) 모두 true일 때 buildGeneration으로 새 세대 생성, rejectOldGenerationState로 저장 상태가 이전 ClassLoader 객체를 참조하지 않는지 검사, onHotReloaded(HotReloadedParam{oldHookHandles, savedInstanceState}) 호출. 엔트리가 정확히 하나일 때만 지원.",
+   "approach": "xposed",
+   "alt_approaches": [
+    {
+     "approach": "other",
+     "how": "대상 앱 force-stop 후 재실행",
+     "tradeoff": "상태 손실, system_server는 재부팅 필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "xposed/src/main/kotlin/org/matrix/vector/impl/core/VectorModuleManager.kt",
+     "lines": "206-400",
+     "symbols": [
+      "VectorModuleManager.hotReload",
+      "runHotReload",
+      "rejectOldGenerationState"
+     ],
+     "role": "세대 교체"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/ipc/ModuleAppService.kt",
+     "lines": "301-326",
+     "symbols": [
+      "autoHotReload"
+     ],
+     "role": "APK 업데이트 시 자동 요청"
+    },
+    {
+     "path": "daemon/src/main/kotlin/org/matrix/vector/daemon/ipc/ModuleAppService.kt",
+     "lines": "555-702",
+     "symbols": [
+      "ModuleAppService.hotReloadModule"
+     ],
+     "role": "서비스 요청 처리"
+    }
+   ],
+   "call_flow": "XposedService.hotReloadModule(target) -> ModuleAppService.hotReloadModule -> IProcessChannel -> VectorModuleManager.hotReload -> old.onHotReloading -> buildGeneration -> new.onHotReloaded",
+   "android_apis": [],
+   "permissions": [],
+   "android_notes": "module.prop autoHotReload=true면 APK 업데이트 시 자동; onHotReloading이 true를 반환해야 진행.",
+   "vendor_notes": "",
+   "example": "override fun onHotReloading(p: HotReloadingParam): Boolean {\n  stopMyThreads(); p.setSavedInstanceState(\"counter=3\"); return true\n}\noverride fun onHotReloaded(p: HotReloadedParam) {\n  p.oldHookHandles.forEach { it.replaceHook(MyNewHooker) }\n}",
+   "test_method": "example 모듈 MainActivity의 hot reload 버튼 -> 대상 프로세스 로그에서 onHotReloaded 확인",
+   "failure_modes": "엔트리 2개 이상, 이전 스레드/네이티브 훅 미정리 시 크래시 위험(모듈 책임)",
+   "recovery": "대상 앱 강제 종료로 깨끗한 상태 복구",
+   "related": [
+    "lxapi:hot-reload-detach",
+    "lxservice:hot-reload-trigger"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "GPL-3.0",
+   "reuse": "reference-only",
+   "reuse_notes": "GPL-3.0 — 설계 참고 후 재구현 권장. 비-GPL 앱에 코드 복사 금지.",
+   "root_requirement": "root",
+   "android_min": 27,
+   "android_max": 37
+  }
+ ]
+}

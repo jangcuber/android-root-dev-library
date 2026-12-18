@@ -1,0 +1,677 @@
+{
+ "project": "KieronQuinn/TapTap",
+ "commit": "e4dce333fa8f2fe4e73bec64b52fec6dbe34ab7c",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:input-domain",
+ "project_summary": {
+  "features_summary": "Pixel Columbus(Quick Tap) 백탭 감지를 모든 기기로 포팅: 센서+TFLite, 게이트/조건부 액션, Shizuku/root 특권 액션 / Back-tap gesture port with TFLite, gates and privileged actions",
+  "android_versions": {
+   "min_api": 24,
+   "target_api": 35,
+   "notes": "CHRE 경로는 Pixel+Shizuku, API 34 ContextHubManager.createClient 오버로드 분기"
+  },
+  "devices_roms": "any (TFLite); Pixel 전용 CHRE; Samsung 모델 선택 가능",
+  "root_requirement": "none",
+  "permissions": [
+   "android.permission.FOREGROUND_SERVICE",
+   "android.permission.HIGH_SAMPLING_RATE_SENSORS",
+   "android.permission.SYSTEM_ALERT_WINDOW",
+   "android.permission.READ_PHONE_STATE",
+   "android.permission.READ_LOGS",
+   "android.permission.WRITE_SETTINGS",
+   "android.permission.QUERY_ALL_PACKAGES",
+   "android.permission.BIND_ACCESSIBILITY_SERVICE"
+  ],
+  "dependencies": [
+   "tensorflow-lite 0.3.0 (+support, NNAPI)",
+   "Shizuku-API 13.1.5",
+   "libsu 5.2.2 (core, service)",
+   "Koin",
+   "Room"
+  ],
+  "buildability": "gradle(groovy), compileSdk 35; not built here (unverified)",
+  "code_quality": 4,
+  "security_risk": "Shizuku shell 서비스가 device_config 를 일시 변경; logcat 읽기; root 서비스가 다른 앱(Snapchat) prefs 수정",
+  "reuse_value": 4,
+  "alternatives": [
+   "keymapperorg/KeyMapper",
+   "xjunz/AutoTask"
+  ],
+  "key_paths": {
+   "sensor": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/sensors/TapTapGestureSensorImpl.kt",
+   "tflite": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/sensors/TapTapTfClassifier.kt",
+   "service": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/TapTapColumbusService.kt",
+   "gates": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/gates/custom",
+   "actions": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/actions/custom",
+   "shizuku": "app/src/main/java/com/kieronquinn/app/taptap/service/shizuku/TapTapShizukuShellService.kt"
+  }
+ },
+ "features": [
+  {
+   "id": "taptap:tflite-backtap-detection",
+   "name_ko": "가속도계+자이로 TFLite 모델로 뒷면 두드리기(백탭) 감지",
+   "name_en": "Back-tap detection from accelerometer+gyroscope with Columbus TFLite model",
+   "synonyms": [
+    "뒷면 두번 탭",
+    "back tap",
+    "double tap back of phone",
+    "Quick Tap 포팅",
+    "Columbus",
+    "센서 제스처 감지"
+   ],
+   "keywords": [
+    "TapRT",
+    "tap7cls",
+    "Interpreter",
+    "TYPE_ACCELEROMETER",
+    "TYPE_GYROSCOPE",
+    "checkDoubleTapTiming",
+    "NnApiDelegate"
+   ],
+   "category": "camera-sensors",
+   "description": "Pixel 의 Columbus(Quick Tap) 파이프라인을 포팅: 가속도계(1)+자이로(4)를 2.5ms 주기로 등록, 리샘플·하이패스/로우패스·피크 검출 후 z축 피크를 기준으로 6축 특징벡터 윈도우를 만들어 tap7cls_<device>.tflite 로 7클래스 분류. Back 탭 타임스탬프 간격(min/max gap)으로 더블/트리플 탭을 판정한다. 기기 높이에 맞는 모델(redfin/flame/coral 등)을 선택.",
+   "mechanism": "GestureSensorImpl.GestureSensorEventListener.setListening -> SensorManager.registerListener(accelerometer, gyroscope). onSensorChanged 에서 TapRT.updateData -> recognizeTapML(특징 추출 후 TapTapTfClassifier.predict) -> checkDoubleTapTiming 결과 1/2/3 에 따라 reportGestureDetected. 민감도는 COLUMBUS_SENSITIVITY_VALUES 로 노이즈 제거 파라미터 조정. 저전력 옵션 시 NNAPI delegate(EXECUTION_PREFERENCE_LOW_POWER).",
+   "approach": "public-api",
+   "alt_approaches": [
+    {
+     "approach": "other",
+     "how": "Pixel 네이티브 Columbus: CHRE nanoapp 이 저전력 DSP 에서 감지(TapTapCHREGestureSensor)",
+     "tradeoff": "배터리 효율 최고, Pixel 전용·Shizuku 필요"
+    },
+    {
+     "approach": "framework-patch",
+     "how": "SystemUI Columbus 서비스 활성화(Pixel 5+ 기본 기능)",
+     "tradeoff": "Pixel 롬 전용"
+    }
+   ],
+   "code": [
+    {
+     "path": "columbus/src/main/java/com/google/android/columbus/sensors/GestureSensorImpl.kt",
+     "lines": "14-103",
+     "symbols": [
+      "GestureSensorImpl",
+      "setListening",
+      "samplingIntervalNs"
+     ],
+     "role": "sensor registration"
+    },
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/sensors/TapTapGestureSensorImpl.kt",
+     "lines": "20-150",
+     "symbols": [
+      "TapTapGestureSensorImpl",
+      "onSensorChanged",
+      "COLUMBUS_SENSITIVITY_VALUES"
+     ],
+     "role": "double/triple tap + model select"
+    },
+    {
+     "path": "columbus/src/main/java/com/google/android/columbus/sensors/TapRT.kt",
+     "lines": "61-87",
+     "symbols": [
+      "TapRT.checkDoubleTapTiming"
+     ],
+     "role": "tap timing"
+    },
+    {
+     "path": "columbus/src/main/java/com/google/android/columbus/sensors/TapRT.kt",
+     "lines": "160-185",
+     "symbols": [
+      "TapRT.recognizeTapML"
+     ],
+     "role": "feature vector + inference"
+    },
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/sensors/TapTapTfClassifier.kt",
+     "lines": "25-105",
+     "symbols": [
+      "TapTapTfClassifier.predict",
+      "getNNAPIDelegate"
+     ],
+     "role": "TFLite Interpreter"
+    },
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/components/settings/TapModel.kt",
+     "lines": "5-25",
+     "symbols": [
+      "TapModel",
+      "tap7cls_redfin"
+     ],
+     "role": "per-device models"
+    }
+   ],
+   "call_flow": "SensorManager -> GestureSensorEventListener.onSensorChanged -> TapTapTapRT.updateData -> recognizeTapML -> TapTapTfClassifier.predict -> checkDoubleTapTiming -> reportGestureDetected -> TapTapColumbusService.TripleTapCapableGestureListener",
+   "android_apis": [
+    "SensorManager.registerListener",
+    "org.tensorflow.lite.Interpreter",
+    "NnApiDelegate"
+   ],
+   "permissions": [
+    "android.permission.HIGH_SAMPLING_RATE_SENSORS",
+    "android.permission.FOREGROUND_SERVICE"
+   ],
+   "root_requirement": "none",
+   "android_min": 24,
+   "android_max": null,
+   "android_notes": "API 31+ 에서 200Hz 초과 샘플링은 HIGH_SAMPLING_RATE_SENSORS 필요. 화면 꺼짐에서도 포그라운드 서비스로 센서 유지(배터리 소모).",
+   "vendor_notes": "모델이 Pixel 하우징 기준이라 케이스/기기 무게에 따라 감도 조정 필요. OEM 이 백그라운드 센서 배칭/중단하면 누락.",
+   "example": "sm.registerListener(l, sm.getDefaultSensor(TYPE_ACCELEROMETER), 2500, h)\nsm.registerListener(l, sm.getDefaultSensor(TYPE_GYROSCOPE), 2500, h)\nonSensorChanged{ buf.add(e); if(peakZ()) { val cls = tflite.run(window6axis()).argmax(); if(cls==BACK) taps+=e.timestamp } }\nif(taps.size==2 && taps[1]-taps[0] in 100ms..500ms) fire()",
+   "test_method": "adb logcat -s Columbus TapTap; 폰 뒷면 두 번 두드리기; adb shell dumpsys sensorservice | grep -A3 taptap (등록 샘플링 확인)",
+   "failure_modes": "책상 위 진동 오탐(TableDetectionGate), 주머니 오탐(PocketDetectionGate), NNAPI 미지원 기기 크래시",
+   "recovery": "adb shell am force-stop com.kieronquinn.app.taptap; 앱에서 서비스 끄기",
+   "related": [
+    "taptap:gate-system",
+    "taptap:samsung-backtap-model",
+    "taptap:chre-native-columbus"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (columbus 모듈은 Pixel SystemUI 디컴파일/포팅 코드, tflite 모델은 Google/Samsung 바이너리 — 재배포 권리 불명확). 설계 참고 후 재구현 권장",
+   "license_note": "GPL-3.0; bundled .tflite models of unclear licence"
+  },
+  {
+   "id": "taptap:samsung-backtap-model",
+   "name_ko": "Samsung RegiStar 백탭 모델 포팅 (OEM 모델)",
+   "name_en": "Samsung (Good Lock RegiStar) back-tap model and detector port",
+   "synonyms": [
+    "갤럭시 백탭",
+    "RegiStar back tap",
+    "삼성 뒷면 탭"
+   ],
+   "keywords": [
+    "SamsungBackTapDetectionService",
+    "backtap_20221018",
+    "SAMSUNG_SENSITIVITY_VALUES",
+    "HighPassFilter"
+   ],
+   "category": "camera-sensors",
+   "vendors": [
+    "samsung"
+   ],
+   "description": "Samsung Good Lock RegiStar 의 백탭 감지 로직과 tflite 모델을 별도 samsung 모듈로 포팅. Columbus 와 달리 민감도를 피크 검출 multiplier 로 적용하며 더블/트리플 탭 타이밍을 자체 구현한다.",
+   "mechanism": "TapTapGestureSensorImpl.tap 에서 TapModel.SAMSUNG(ModelType.OEM) 이면 SamsungBackTapDetectionService(isTripleTapEnabled, sensitivity, classifier) 사용, startListening 은 heuristic 없이 setListening(true,0).",
+   "approach": "public-api",
+   "alt_approaches": [
+    {
+     "approach": "other",
+     "how": "Samsung Good Lock RegiStar 자체 기능 사용",
+     "tradeoff": "One UI 전용"
+    }
+   ],
+   "code": [
+    {
+     "path": "samsung/src/main/java/com/samsung/android/backtap/SamsungBackTapDetectionService.kt",
+     "lines": "10-209",
+     "symbols": [
+      "SamsungBackTapDetectionService",
+      "checkTapTimingDoubleTap",
+      "processSingleTap"
+     ],
+     "role": "Samsung detector"
+    },
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/sensors/TapTapGestureSensorImpl.kt",
+     "lines": "103-141",
+     "symbols": [
+      "startListening",
+      "SAMSUNG_SENSITIVITY_VALUES"
+     ],
+     "role": "model switch"
+    }
+   ],
+   "call_flow": "TapTapGestureSensorImpl.tap -> SamsungBackTapDetectionService.updateData -> checkDoubleTapTiming",
+   "android_apis": [
+    "SensorManager"
+   ],
+   "permissions": [],
+   "root_requirement": "none",
+   "android_min": 24,
+   "android_max": null,
+   "android_notes": "",
+   "vendor_notes": "모델은 Samsung 기기 기준이나 다른 기기에서도 선택 가능.",
+   "example": "val tap = if(model==SAMSUNG) SamsungBackTapDetectionService(triple, sens, clf) else TapRT(160_000_000L, triple, sens, clf)",
+   "test_method": "앱에서 모델을 Samsung 으로 변경 후 adb logcat 로 감지 로그 확인",
+   "failure_modes": "모델 바이너리 라이선스 불명",
+   "recovery": "모델 변경",
+   "related": [
+    "taptap:tflite-backtap-detection"
+   ],
+   "confidence": "medium",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (columbus 모듈은 Pixel SystemUI 디컴파일/포팅 코드, tflite 모델은 Google/Samsung 바이너리 — 재배포 권리 불명확). 설계 참고 후 재구현 권장",
+   "license_note": "GPL-3.0; bundled .tflite models of unclear licence"
+  },
+  {
+   "id": "taptap:chre-native-columbus",
+   "name_ko": "Pixel CHRE(Context Hub) 네이티브 Columbus 나노앱 사용 (Shizuku)",
+   "name_en": "Using Pixel's native Columbus CHRE nanoapp via Shizuku ContextHubManager",
+   "synonyms": [
+    "저전력 백탭",
+    "Context Hub nanoapp",
+    "CHRE 제스처",
+    "Quick Tap 하드웨어 감지"
+   ],
+   "keywords": [
+    "ContextHubManager",
+    "NanoAppMessage.createMessageToNanoApp",
+    "IRemoteContextHubClient",
+    "createClient",
+    "COLUMBUS_LOG_TAG"
+   ],
+   "category": "camera-sensors",
+   "vendors": [
+    "pixel"
+   ],
+   "description": "Pixel 의 센서 허브에 이미 탑재된 Columbus 나노앱과 통신해 DSP 에서 감지된 탭 이벤트를 받는다. ContextHubManager 는 시스템 권한이 필요하므로 Shizuku UserService(shell) 안에서 ContextHubClient 를 만들고 IRemoteContextHubClient 바인더로 앱에 노출한다. 대안으로 Shizuku shell 에서 logcat 의 SystemUI Columbus 로그를 tail 해 탭 타임스탬프를 얻는 Log 센서도 있다.",
+   "mechanism": "TapTapShizukuService.contextHubClient.initializeContextHubClientIfNull: getSystemService(\"contexthub\") -> createClient(API34+ 는 executor 오버로드). TapTapCHREGestureSensor.sendMessageToNanoApp 은 메시지를 버퍼링·debounce 후 NanoAppMessage.createMessageToNanoApp(NANO_APP_ID,...) 전송, handleNanoappEvents/handleGestureDetection 으로 결과 처리. TapTapShizukuShellService.logcatLines 는 'logcat -s <tag> -T <time>' 프로세스.",
+   "approach": "shizuku",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "가속도계 TFLite (TapTapGestureSensorImpl)",
+     "tradeoff": "모든 기기 동작하나 AP 깨움으로 배터리 소모"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/service/shizuku/TapTapShizukuService.kt",
+     "lines": "22-100",
+     "symbols": [
+      "TapTapShizukuService",
+      "initializeContextHubClientIfNull",
+      "createContextHubClient"
+     ],
+     "role": "privileged ContextHub client"
+    },
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/sensors/TapTapCHREGestureSensor.kt",
+     "lines": "37-266",
+     "symbols": [
+      "TapTapCHREGestureSensor",
+      "getRemoteContextHubClient",
+      "processNanoMessages",
+      "isLegacyColumbus"
+     ],
+     "role": "nanoapp protocol"
+    },
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/service/shizuku/TapTapShizukuShellService.kt",
+     "lines": "69-93",
+     "symbols": [
+      "logcatLines",
+      "columbusTimestamps"
+     ],
+     "role": "logcat-based alternative"
+    },
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/sensors/TapTapCHRELogSensor.kt",
+     "lines": "18-154",
+     "symbols": [
+      "TapTapCHRELogSensor",
+      "handleTapEvents"
+     ],
+     "role": "log sensor"
+    }
+   ],
+   "call_flow": "TapTapShizukuServiceRepository -> ITapTapShizukuService.getRemoteContextHubClient -> IRemoteContextHubClient.sendMessageToNanoApp -> ContextHubClient -> nanoapp -> callback -> TapTapCHREGestureSensor.handleGestureDetection",
+   "android_apis": [
+    "android.hardware.location.ContextHubManager (system API)",
+    "NanoAppMessage",
+    "Shizuku.bindUserService"
+   ],
+   "permissions": [
+    "android.permission.ACCESS_CONTEXT_HUB (shell 경유)"
+   ],
+   "root_requirement": "shizuku",
+   "android_min": 30,
+   "android_max": null,
+   "android_notes": "Columbus 나노앱은 Pixel 4a(5G)/5 이후 펌웨어에만 존재, 포팅 불가(주석 명시).",
+   "vendor_notes": "Pixel 전용.",
+   "example": "// Shizuku UserService 내부\nval chm = ctx.getSystemService(\"contexthub\") as ContextHubManager\nval client = chm.createClient(chm.contextHubs[0], cb)\nclient.sendMessageToNanoApp(NanoAppMessage.createMessageToNanoApp(COLUMBUS_ID, type, bytes))",
+   "test_method": "adb shell dumpsys contexthub | grep -i columbus; adb logcat -s Columbus",
+   "failure_modes": "비-Pixel 에서 nanoapp 없음; Shizuku 재시작 시 binderDied 처리",
+   "recovery": "Shizuku 중지",
+   "related": [
+    "taptap:tflite-backtap-detection",
+    "taptap:shizuku-privileged-actions"
+   ],
+   "confidence": "medium",
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (columbus 모듈은 Pixel SystemUI 디컴파일/포팅 코드, tflite 모델은 Google/Samsung 바이너리 — 재배포 권리 불명확). 설계 참고 후 재구현 권장",
+   "license_note": "GPL-3.0; bundled .tflite models of unclear licence"
+  },
+  {
+   "id": "taptap:gate-system",
+   "name_ko": "게이트(차단 조건) 시스템: 주머니·잠금화면·통화·충전 시 제스처 무시",
+   "name_en": "Gate system blocking gestures (pocket, lockscreen, call, charging, …)",
+   "synonyms": [
+    "주머니에서 오작동 방지",
+    "근접센서 차단",
+    "잠금화면에서 비활성",
+    "gesture block condition"
+   ],
+   "keywords": [
+    "TapTapGate",
+    "isBlocking",
+    "PassiveGate",
+    "PocketDetectionGate",
+    "TYPE_PROXIMITY",
+    "blockingActiveGate"
+   ],
+   "category": "automation",
+   "description": "Gate 는 isBlocked() 가 true 인 동안 제스처를 무시하게 하는 조건 객체다(주머니=근접센서, 테이블, 잠금화면, 통화, 충전, 저배터리, 헤드셋, 음악, 특정 앱 표시, 키보드 표시, 방향, 폴더블 등 22종). 능동 게이트가 막고 있으면 센서 리스닝 자체를 멈춰 배터리를 아끼고, 상태 변화를 통지 못하는 PassiveGate 는 제스처 시점에 동기 평가한다.",
+   "mechanism": "TapTapColumbusService.updateSensorListener: activateGates -> blockingActiveGate(PassiveGate 제외) 있으면 stopListening, 없으면 startListening. TripleTapCapableGestureListener.onGestureDetected 에서 blockingGate() 재확인. PocketDetectionGate.isBlocked 는 HandlerThread 에서 근접센서 1회 리스너 등록 후 최대 25ms busy-wait.",
+   "approach": "public-api",
+   "alt_approaches": [],
+   "code": [
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/gates/TapTapGate.kt",
+     "lines": "28-104",
+     "symbols": [
+      "TapTapGate",
+      "isBlocked",
+      "PassiveGate"
+     ],
+     "role": "gate base"
+    },
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/TapTapColumbusService.kt",
+     "lines": "52-170",
+     "symbols": [
+      "TapTapColumbusService.updateSensorListener",
+      "blockingActiveGate",
+      "TripleTapCapableGestureListener"
+     ],
+     "role": "gate evaluation / sensor gating"
+    },
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/gates/custom/PocketDetectionGate.kt",
+     "lines": "20-57",
+     "symbols": [
+      "PocketDetectionGate.isBlocked"
+     ],
+     "role": "proximity gate"
+    }
+   ],
+   "call_flow": "Gate.Listener.onGateChanged -> ColumbusService.updateSensorListener -> TapTapColumbusService.blockingActiveGate -> GestureController.stopListening/startListening",
+   "android_apis": [
+    "SensorManager (TYPE_PROXIMITY)",
+    "KeyguardManager",
+    "TelephonyManager",
+    "BatteryManager"
+   ],
+   "permissions": [
+    "READ_PHONE_STATE"
+   ],
+   "root_requirement": "none",
+   "android_min": 24,
+   "android_max": null,
+   "android_notes": "",
+   "vendor_notes": "",
+   "example": "abstract class Gate{ abstract fun isBlocked():Boolean }\nfun onTap(){ if(gates.any{it.isBlocked()}) return; action.run() }\n// 근접: values[0]==0f -> blocked",
+   "test_method": "손으로 근접센서 가린 채 뒷면 탭 -> 무시되는지; adb shell dumpsys sensorservice | grep -i proximity",
+   "failure_modes": "근접센서 25ms 내 응답 없는 기기에서 항상 비차단",
+   "recovery": "게이트 삭제",
+   "related": [
+    "taptap:when-gates-and-actions"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (columbus 모듈은 Pixel SystemUI 디컴파일/포팅 코드, tflite 모델은 Google/Samsung 바이너리 — 재배포 권리 불명확). 설계 참고 후 재구현 권장",
+   "license_note": "GPL-3.0; bundled .tflite models of unclear licence"
+  },
+  {
+   "id": "taptap:when-gates-and-actions",
+   "name_ko": "조건부 액션(When gate) 과 우선순위 액션 체인",
+   "name_en": "Per-action 'when' gates and first-available action chain",
+   "synonyms": [
+    "조건에 따라 다른 동작",
+    "음악 재생 중이면 다음곡",
+    "action priority list",
+    "conditional action"
+   ],
+   "keywords": [
+    "TapTapAction",
+    "TapTapWhenGate",
+    "isAvailable",
+    "firstAvailableTripleAction",
+    "updateActiveAction"
+   ],
+   "category": "automation",
+   "description": "각 액션에 When gate 를 붙여 조건이 참일 때만 사용 가능(isAvailable)하게 하고, 서비스는 리스트에서 첫 번째로 available 한 액션을 실행한다. 이것으로 '음악 재생 중이면 다음 곡, 아니면 손전등' 같은 체인이 된다. 더블탭/트리플탭 리스트가 따로 있다. 34종 액션(손전등, 앱 실행, 스크린샷/글로벌액션, 미디어, 볼륨, 화면 깨우기, 스와이프/탭, QS 타일 클릭, Tasker 등).",
+   "mechanism": "TapTapAction.isAvailable: whenGates.any{!isBlocking} 면 false. ColumbusService.updateActiveAction / TapTapColumbusService.updateActiveTripleAction 이 firstOrNull{isAvailable}. onTrigger -> handleTrigger -> lifecycle.whenCreated{ onTriggered }.",
+   "approach": "public-api",
+   "alt_approaches": [],
+   "code": [
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/actions/TapTapAction.kt",
+     "lines": "40-112",
+     "symbols": [
+      "TapTapAction.isAvailable",
+      "TapTapAction.onGestureDetected",
+      "handleTrigger"
+     ],
+     "role": "action base"
+    },
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/TapTapColumbusService.kt",
+     "lines": "135-156",
+     "symbols": [
+      "updateActiveTripleAction",
+      "firstAvailableTripleAction"
+     ],
+     "role": "first-available selection"
+    },
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/actions/custom/WakeDeviceAction.kt",
+     "lines": "24-91",
+     "symbols": [
+      "WakeDeviceAction.onTriggered",
+      "ACQUIRE_CAUSES_WAKEUP"
+     ],
+     "role": "example: wake screen via wakelock"
+    },
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/actions/custom/FlashlightAction.kt",
+     "lines": "13-40",
+     "symbols": [
+      "FlashlightAction"
+     ],
+     "role": "example: flashlight"
+    }
+   ],
+   "call_flow": "GestureController -> TapTapColumbusService.TripleTapCapableGestureListener.onGestureDetected -> updateActiveAction -> TapTapAction.onGestureDetected -> onTriggered",
+   "android_apis": [
+    "PowerManager.newWakeLock(FULL_WAKE_LOCK|ACQUIRE_CAUSES_WAKEUP)"
+   ],
+   "permissions": [
+    "SYSTEM_ALERT_WINDOW (백그라운드 액티비티 시작용)"
+   ],
+   "root_requirement": "none",
+   "android_min": 24,
+   "android_max": null,
+   "android_notes": "Android 10+ 백그라운드 액티비티 시작 제한 때문에 오버레이 권한 확인(showOverlayNotificationIfNeeded).",
+   "vendor_notes": "",
+   "example": "val action = actions.firstOrNull{ a -> a.whenGates.all{ it.isBlocking } }  // when-gate 모두 충족\naction?.onTriggered()",
+   "test_method": "음악 재생/정지 상태 각각에서 백탭 후 다른 액션 실행 확인",
+   "failure_modes": "오버레이 권한 없으면 액티비티 기반 액션 실패",
+   "recovery": "액션 삭제",
+   "related": [
+    "taptap:gate-system",
+    "taptap:shizuku-privileged-actions"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (columbus 모듈은 Pixel SystemUI 디컴파일/포팅 코드, tflite 모델은 Google/Samsung 바이너리 — 재배포 권리 불명확). 설계 참고 후 재구현 권장",
+   "license_note": "GPL-3.0; bundled .tflite models of unclear licence"
+  },
+  {
+   "id": "taptap:shizuku-privileged-actions",
+   "name_ko": "Shizuku 셸 서비스로 QS 타일 클릭·앱 숏컷 실행·키 입력",
+   "name_en": "Shizuku shell-service actions: click Quick Settings tile, launch app shortcuts, input keyevent",
+   "synonyms": [
+    "빠른설정 타일 자동 클릭",
+    "IStatusBarService clickTile",
+    "다른 앱 숏컷 실행",
+    "shizuku input keyevent"
+   ],
+   "keywords": [
+    "IStatusBarService.clickTile",
+    "expandSettingsPanel",
+    "ILauncherApps.startShortcut",
+    "default_background_activity_starts_enabled",
+    "input keyevent"
+   ],
+   "category": "statusbar-qs",
+   "description": "Shizuku UserService(shell uid)에서 IStatusBarService.expandSettingsPanel(component) -> clickTile(ComponentName) -> collapsePanels 로 임의 QS 타일을 클릭하고, ILauncherApps.startShortcut(callingPackage='com.android.shell') 으로 다른 앱의 동적 숏컷을 실행한다. 이때 'cmd device_config put activity_manager default_background_activity_starts_enabled true' 를 잠시 켰다 끈다. inputKeyEvent 는 Runtime.exec('input keyevent N').",
+   "mechanism": "ITapTapShizukuShellService AIDL(transaction 번호 고정) 구현: TapTapShizukuShellService.clickQuickSetting/startShortcut/inputKeyEvent. 서비스 프록시는 SystemServiceHelper.getSystemService('statusbar'/'launcherapps').",
+   "approach": "shizuku",
+   "alt_approaches": [
+    {
+     "approach": "accessibility",
+     "how": "QS 패널을 열고 a11y 노드에서 타일 라벨 찾아 click",
+     "tradeoff": "느리고 레이아웃 의존"
+    },
+    {
+     "approach": "public-api",
+     "how": "StatusBarManager.requestAddTileService(API 33) — 클릭은 불가",
+     "tradeoff": "타일 추가만 가능"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/service/shizuku/TapTapShizukuShellService.kt",
+     "lines": "38-68",
+     "symbols": [
+      "TapTapShizukuShellService",
+      "IStatusBarService",
+      "ILauncherApps"
+     ],
+     "role": "hidden service proxies"
+    },
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/service/shizuku/TapTapShizukuShellService.kt",
+     "lines": "149-193",
+     "symbols": [
+      "startShortcut",
+      "clickQuickSetting",
+      "allowBackgroundStarts",
+      "inputKeyEvent"
+     ],
+     "role": "privileged actions"
+    },
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/components/columbus/actions/custom/ClickQuickSettingAction.kt",
+     "lines": "11-40",
+     "symbols": [
+      "ClickQuickSettingAction"
+     ],
+     "role": "action wrapper"
+    }
+   ],
+   "call_flow": "ClickQuickSettingAction.onTriggered -> TapTapShizukuServiceRepository.runWithShellService -> ITapTapShizukuShellService.clickQuickSetting -> IStatusBarService.clickTile",
+   "android_apis": [
+    "IStatusBarService.clickTile (hidden)",
+    "ILauncherApps.startShortcut (hidden)",
+    "cmd device_config"
+   ],
+   "permissions": [
+    "shell uid via Shizuku (STATUS_BAR, ACCESS_SHORTCUTS)"
+   ],
+   "root_requirement": "shizuku",
+   "android_min": 24,
+   "android_max": null,
+   "android_notes": "clickTile 시그니처는 API 레벨별 변동 가능. background_activity_starts 플래그는 Android 10+.",
+   "vendor_notes": "OEM QS(One UI/HyperOS 제어센터)에서 expandSettingsPanel(component) 가 무시될 수 있음.",
+   "example": "val sb = IStatusBarService.Stub.asInterface(SystemServiceHelper.getSystemService(\"statusbar\"))\nsb.expandSettingsPanel(comp); delay(250); sb.clickTile(ComponentName.unflattenFromString(comp)); delay(250); sb.collapsePanels()",
+   "test_method": "adb shell cmd statusbar click-tile com.android.systemui/.qs.tiles... (Android 13+ 비교용); adb shell cmd statusbar expand-settings",
+   "failure_modes": "Shizuku 미실행; device_config 플래그를 끄지 못하고 프로세스 종료 시 남음",
+   "recovery": "adb shell cmd device_config put activity_manager default_background_activity_starts_enabled false",
+   "related": [
+    "taptap:when-gates-and-actions"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (columbus 모듈은 Pixel SystemUI 디컴파일/포팅 코드, tflite 모델은 Google/Samsung 바이너리 — 재배포 권리 불명확). 설계 참고 후 재구현 권장",
+   "license_note": "GPL-3.0; bundled .tflite models of unclear licence"
+  },
+  {
+   "id": "taptap:root-privileged-activity-start",
+   "name_ko": "root 서비스로 백그라운드 액티비티 강제 시작 (libsu RootService)",
+   "name_en": "Privileged activity start from background via libsu RootService",
+   "synonyms": [
+    "백그라운드에서 앱 실행 제한 우회",
+    "IActivityManager startActivityWithFeature",
+    "libsu RootService"
+   ],
+   "keywords": [
+    "RootService",
+    "IActivityManager.startActivityWithFeature",
+    "ActivityOptions.makeCustomAnimation",
+    "ITapTapRootService"
+   ],
+   "category": "app-management",
+   "description": "libsu RootService(root uid 프로세스)에서 IActivityManager.startActivityWithFeature 를 직접 호출해 백그라운드 실행 제한 없이 앱/액티비티를 띄운다. 같은 서비스로 Snapchat 공유 프리퍼런스를 수정(chown + restorecon)하는 기능도 있다.",
+   "mechanism": "TapTapRootServiceStarter(RootService).onBind -> TapTapRootService(ITapTapRootService.Stub). startActivityPrivileged 는 호출자 ApplicationThread 와 패키지명을 넘겨 시스템이 앱이 띄운 것처럼 처리.",
+   "approach": "root-shell",
+   "alt_approaches": [
+    {
+     "approach": "public-api",
+     "how": "SYSTEM_ALERT_WINDOW 보유 시 백그라운드 시작 허용(Android 10+ 예외)",
+     "tradeoff": "루트 불필요, TapTap 기본 경로"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/com/kieronquinn/app/taptap/service/root/TapTapRootService.kt",
+     "lines": "29-135",
+     "symbols": [
+      "TapTapRootService.startActivityPrivileged",
+      "TapTapRootServiceStarter",
+      "applySnapchatOverride"
+     ],
+     "role": "root binder service"
+    }
+   ],
+   "call_flow": "TapTapRootServiceRepository -> RootService.bind -> ITapTapRootService.startActivityPrivileged -> IActivityManager.startActivityWithFeature",
+   "android_apis": [
+    "IActivityManager.startActivityWithFeature (hidden)",
+    "SELinux.restorecon"
+   ],
+   "permissions": [
+    "root"
+   ],
+   "root_requirement": "root",
+   "android_min": 30,
+   "android_max": null,
+   "android_notes": "startActivityWithFeature 는 API 30+ 시그니처.",
+   "vendor_notes": "",
+   "example": "class Svc: RootService(){ override fun onBind(i:Intent)= object: IMyRoot.Stub(){ override fun start(intent:Intent)= am.startActivityWithFeature(null, \"com.android.shell\", null, intent, null, null, null, 0, 0, null, null) } }",
+   "test_method": "adb shell su -c 'am start -n <pkg>/<activity>' 와 비교",
+   "failure_modes": "Magisk 권한 거부",
+   "recovery": "Magisk 에서 su 권한 회수",
+   "related": [
+    "taptap:when-gates-and-actions"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "reuse": "adapt",
+   "reuse_notes": "GPL-3.0 (columbus 모듈은 Pixel SystemUI 디컴파일/포팅 코드, tflite 모델은 Google/Samsung 바이너리 — 재배포 권리 불명확). 설계 참고 후 재구현 권장",
+   "license_note": "GPL-3.0; bundled .tflite models of unclear licence"
+  }
+ ]
+}

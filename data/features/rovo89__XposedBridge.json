@@ -1,0 +1,655 @@
+{
+ "project": "rovo89/XposedBridge",
+ "commit": "a535c02ed9dfd53683cc0274d9f95bcb6ffb9f79",
+ "analyzed_at": "2026-12-18T00:00:00Z",
+ "analyst": "agent:xposed-domain",
+ "project_summary": {
+  "features_summary": "원조 Xposed 레거시 API(82~89) Java 측: IXposedHookLoadPackage/ZygoteInit/InitPackageResources, XC_MethodHook, XposedHelpers, XSharedPreferences, XResources. 2017년 이후 미유지.",
+  "android_versions": {
+   "min_api": 15,
+   "target_api": 23,
+   "notes": "build minSdk 15/compileSdk 23. 실제 ART 프레임워크는 Android 5.0~8.1(21~27). API 계약은 LSPosed/Vector 레거시 레이어가 계승."
+  },
+  "devices_roms": "원조 Xposed framework(app_process 교체) — 현대 기기 비권장",
+  "root_requirement": "xposed",
+  "permissions": [],
+  "dependencies": [
+   "Xposed native (rovo89/Xposed)",
+   "android hidden stubs"
+  ],
+  "buildability": "구 Gradle/SDK 23; 빌드 비권장 — 모듈은 de.robv.android.xposed:api:82 compileOnly로 사용",
+  "code_quality": 3,
+  "security_risk": "프레임워크 자체가 모든 앱에 코드 주입; 미유지로 보안 패치 없음",
+  "reuse_value": 3,
+  "alternatives": [
+   "JingMatrix/Vector legacy layer",
+   "libxposed/api"
+  ],
+  "key_paths": {
+   "bridge": "app/src/main/java/de/robv/android/xposed/XposedBridge.java",
+   "helpers": "app/src/main/java/de/robv/android/xposed/XposedHelpers.java",
+   "init": "app/src/main/java/de/robv/android/xposed/XposedInit.java",
+   "resources": "app/src/main/java/android/content/res/XResources.java"
+  }
+ },
+ "features": [
+  {
+   "id": "xposedbridge:load-package-callback",
+   "name_ko": "레거시 IXposedHookLoadPackage.handleLoadPackage (앱 로드 시 콜백)",
+   "name_en": "Legacy IXposedHookLoadPackage / handleLoadPackage",
+   "synonyms": [
+    "handleLoadPackage",
+    "LoadPackageParam",
+    "xposed_init",
+    "레거시 Xposed 모듈 엔트리",
+    "XC_LoadPackage"
+   ],
+   "keywords": [
+    "IXposedHookLoadPackage",
+    "handleLoadPackage",
+    "XC_LoadPackage.LoadPackageParam",
+    "packageName",
+    "classLoader",
+    "isFirstApplication",
+    "assets/xposed_init"
+   ],
+   "description": "레거시 Xposed API의 기본 엔트리. assets/xposed_init에 적힌 클래스가 IXposedHookLoadPackage를 구현하면 앱의 Application이 바인드될 때 handleLoadPackage(LoadPackageParam{packageName, processName, classLoader, appInfo, isFirstApplication})가 호출된다.",
+   "mechanism": "원조 Xposed: XposedInit.initForZygote에서 ActivityThread.handleBindApplication을 후킹 → LoadedApk의 ClassLoader로 LoadPackageParam 구성 → XC_LoadPackage.callAll(우선순위 정렬 콜백). system_server는 'android' 패키지로 한 번 호출. 모듈 목록은 /data/data/de.robv.android.xposed.installer/conf/modules.list(BASE_DIR)에서 읽음.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "libxposed XposedModule.onPackageLoaded/onPackageReady",
+     "tradeoff": "모던 프레임워크 전용, 원격 prefs·스코프 요청·핫리로드 지원"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/IXposedHookLoadPackage.java",
+     "lines": "1-40",
+     "symbols": [
+      "IXposedHookLoadPackage",
+      "handleLoadPackage"
+     ],
+     "role": "인터페이스"
+    },
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/callbacks/XC_LoadPackage.java",
+     "lines": "20-70",
+     "symbols": [
+      "LoadPackageParam",
+      "packageName",
+      "classLoader",
+      "isFirstApplication"
+     ],
+     "role": "파라미터"
+    },
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/XposedInit.java",
+     "lines": "84-240",
+     "symbols": [
+      "initForZygote",
+      "handleBindApplication"
+     ],
+     "role": "디스패치 지점"
+    }
+   ],
+   "call_flow": "Zygote → XposedInit.initForZygote → hook ActivityThread.handleBindApplication → XC_LoadPackage.callAll → module.handleLoadPackage",
+   "android_apis": [
+    "android.app.ActivityThread",
+    "android.app.LoadedApk"
+   ],
+   "android_notes": "원조 Xposed는 Android 5.0~8.1(21~27) ART 지원(그 이전 Dalvik). 이후 버전은 EdXposed/LSPosed/Vector가 같은 API를 구현(API 82~93).",
+   "example": "public class Init implements IXposedHookLoadPackage {\n  @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {\n    if (!\"com.target\".equals(lp.packageName) || !lp.isFirstApplication) return;\n    XposedBridge.log(\"loaded \" + lp.processName);\n  }\n}\n// assets/xposed_init: com.example.Init\n// manifest: <meta-data xposedmodule=true/> <meta-data xposeddescription/> <meta-data xposedminversion=82/>",
+   "test_method": "XposedBridge.log 출력을 매니저 로그에서 확인",
+   "failure_modes": "processName 필터 누락 시 여러 프로세스에서 중복 후킹; 모듈 APK에 API 클래스 포함 시 로드 거부",
+   "recovery": "매니저에서 모듈 비활성 후 재부팅(원조 Xposed) / 대상 앱 재시작(LSPosed)",
+   "related": [
+    "vector:legacy-api-compat",
+    "lxapi:module-entry-lifecycle"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0 (NOTICE.txt)",
+   "reuse": "reference-only",
+   "reuse_notes": "Apache-2.0이지만 2017년 이후 미유지(ART 7.x까지). API 계약 참고용 — 신규 모듈은 compileOnly de.robv.android.xposed:api:82 로 사용.",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "xposed-framework",
+   "android_min": 15,
+   "android_max": 27,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "xposedbridge:method-hook-xc-methodhook",
+   "name_ko": "XC_MethodHook before/after 메서드 후킹과 XC_MethodReplacement",
+   "name_en": "XC_MethodHook before/after method hooking",
+   "synonyms": [
+    "beforeHookedMethod",
+    "afterHookedMethod",
+    "setResult",
+    "메서드 반환값 바꾸기",
+    "XC_MethodReplacement",
+    "hookAllMethods"
+   ],
+   "keywords": [
+    "XposedBridge.hookMethod",
+    "XC_MethodHook",
+    "MethodHookParam",
+    "setResult",
+    "setThrowable",
+    "getResultOrThrowable",
+    "invokeOriginalMethod",
+    "hookAllConstructors"
+   ],
+   "description": "XposedBridge.hookMethod(Member, XC_MethodHook)로 메서드/생성자를 후킹하면 beforeHookedMethod(인자 수정, setResult로 원본 생략)와 afterHookedMethod(결과/예외 수정)가 우선순위 순으로 호출된다. XC_MethodReplacement는 원본을 완전히 대체.",
+   "mechanism": "hookMethod가 sHookedMethodCallbacks(Member→CopyOnWriteSortedSet)에 콜백 추가, 첫 후킹이면 hookMethodNative로 ART 메서드를 handleHookedMethod로 리다이렉트. handleHookedMethod는 before 콜백 역순 실행 → returnEarly 아니면 invokeOriginalMethodNative → after 콜백. Unhook 객체 반환. invokeOriginalMethod로 후크 우회 호출.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "libxposed hook().intercept(chain.proceed())",
+     "tradeoff": "단일 인터셉터 모델, 예외 보호 모드"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/XposedBridge.java",
+     "lines": "195-310",
+     "symbols": [
+      "XposedBridge.hookMethod",
+      "unhookMethod",
+      "hookAllMethods",
+      "hookAllConstructors"
+     ],
+     "role": "등록"
+    },
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/XposedBridge.java",
+     "lines": "307-400",
+     "symbols": [
+      "handleHookedMethod"
+     ],
+     "role": "디스패치"
+    },
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/XC_MethodHook.java",
+     "lines": "1-160",
+     "symbols": [
+      "MethodHookParam",
+      "setResult",
+      "setThrowable",
+      "getResultOrThrowable",
+      "beforeHookedMethod",
+      "afterHookedMethod"
+     ],
+     "role": "콜백 API"
+    },
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/XC_MethodReplacement.java",
+     "lines": "1-80",
+     "symbols": [
+      "replaceHookedMethod",
+      "returnConstant"
+     ],
+     "role": "대체 헬퍼"
+    }
+   ],
+   "call_flow": "hookMethod(m, cb) → hookMethodNative → 호출 시 handleHookedMethod → before* → original → after*",
+   "android_apis": [
+    "java.lang.reflect.Member"
+   ],
+   "android_notes": "ART 인라이닝된 호출자에서는 후크 누락 가능.",
+   "example": "XposedHelpers.findAndHookMethod(\"com.target.Billing\", lp.classLoader, \"isPro\",\n  XC_MethodReplacement.returnConstant(true));\nXposedBridge.hookAllConstructors(cls, new XC_MethodHook() {\n  @Override protected void afterHookedMethod(MethodHookParam p) { XposedBridge.log(\"new \" + p.thisObject); }\n});",
+   "test_method": "후킹 메서드 호출 결과 확인",
+   "failure_modes": "abstract/인터페이스 메서드 후킹 불가(IllegalArgumentException); 콜백 예외는 로그 후 계속",
+   "recovery": "Unhook.unhook() 또는 모듈 비활성",
+   "related": [
+    "vector:legacy-api-compat",
+    "lxapi:hook-interceptor-chain",
+    "yuki:hook-dsl",
+    "ezx:hook-dsl-api82"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0 (NOTICE.txt)",
+   "reuse": "reference-only",
+   "reuse_notes": "Apache-2.0이지만 2017년 이후 미유지(ART 7.x까지). API 계약 참고용 — 신규 모듈은 compileOnly de.robv.android.xposed:api:82 로 사용.",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "xposed-framework",
+   "android_min": 15,
+   "android_max": 27,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "xposedbridge:xposed-helpers-reflection",
+   "name_ko": "XposedHelpers 리플렉션 헬퍼 (findAndHookMethod, findClass, get/setObjectField, callMethod, additional fields)",
+   "name_en": "XposedHelpers reflection helpers",
+   "synonyms": [
+    "findAndHookMethod",
+    "findClass",
+    "getObjectField",
+    "callMethod",
+    "리플렉션 헬퍼",
+    "setAdditionalInstanceField"
+   ],
+   "keywords": [
+    "findAndHookMethod",
+    "findClass",
+    "findClassIfExists",
+    "findMethodExact",
+    "findMethodBestMatch",
+    "getObjectField",
+    "setObjectField",
+    "callMethod",
+    "callStaticMethod",
+    "setAdditionalInstanceField"
+   ],
+   "description": "클래스명 문자열·파라미터 타입(클래스 또는 이름 문자열)으로 메서드를 찾아 후킹하는 findAndHookMethod와 필드/메서드 접근 헬퍼 모음. 결과는 캐시되며, 객체에 임의 추가 필드(WeakHashMap)를 붙일 수 있다.",
+   "mechanism": "findMethodExact는 fullClassName#method(params)#exact 키로 HashMap 캐시, 실패 시 NoSuchMethodError. findMethodBestMatch는 상속·박싱 고려해 가장 가까운 시그니처 선택. 필드 접근은 findField 캐시 + setAccessible. additional field는 WeakHashMap<Object, HashMap>.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "EzXHelper MethodFinder / YukiHook reflection DSL / DexKit",
+     "tradeoff": "체이닝 DSL·조건 필터; 난독화 대응은 DexKit"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/XposedHelpers.java",
+     "lines": "60-300",
+     "symbols": [
+      "findClass",
+      "findClassIfExists",
+      "findAndHookMethod",
+      "findMethodExact"
+     ],
+     "role": "검색·후킹"
+    },
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/XposedHelpers.java",
+     "lines": "395-640",
+     "symbols": [
+      "findMethodBestMatch",
+      "findAndHookConstructor"
+     ],
+     "role": "최적 매칭"
+    },
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/XposedHelpers.java",
+     "lines": "770-1440",
+     "symbols": [
+      "setObjectField",
+      "getObjectField",
+      "getStaticObjectField",
+      "callMethod",
+      "callStaticMethod",
+      "setAdditionalInstanceField"
+     ],
+     "role": "필드·호출·추가필드"
+    }
+   ],
+   "call_flow": "findAndHookMethod(cls, name, params..., cb) → findMethodExact → XposedBridge.hookMethod",
+   "android_apis": [
+    "java.lang.reflect.Method",
+    "java.lang.reflect.Field"
+   ],
+   "android_notes": "Android 9+ hidden API 제한은 프레임워크(LSPosed/Vector)가 모듈 DEX를 신뢰 처리해 우회.",
+   "example": "Object mgr = XposedHelpers.getObjectField(param.thisObject, \"mManager\");\nint n = (int) XposedHelpers.callMethod(mgr, \"getCount\");\nXposedHelpers.setAdditionalInstanceField(param.thisObject, \"myTag\", n);",
+   "test_method": "대상 클래스에서 헬퍼 호출 결과 로그",
+   "failure_modes": "난독화로 이름이 바뀌면 ClassNotFoundError/NoSuchMethodError — 앱 업데이트마다 깨짐",
+   "recovery": "try/catch(Throwable)로 감싸 실패 시 기능만 비활성",
+   "related": [
+    "dexkit:find-method-matchers",
+    "ezx:member-finder-dsl"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0 (NOTICE.txt)",
+   "reuse": "reference-only",
+   "reuse_notes": "Apache-2.0이지만 2017년 이후 미유지(ART 7.x까지). API 계약 참고용 — 신규 모듈은 compileOnly de.robv.android.xposed:api:82 로 사용.",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "xposed-framework",
+   "android_min": 15,
+   "android_max": 27,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "xposedbridge:zygote-init-module-loading",
+   "name_ko": "IXposedHookZygoteInit와 원조 Xposed 모듈 로딩(modules.list, xposed_init)",
+   "name_en": "IXposedHookZygoteInit and classic module loading",
+   "synonyms": [
+    "initZygote",
+    "StartupParam modulePath",
+    "zygote 단계 후킹",
+    "modules.list",
+    "Xposed 모듈 로드 원리"
+   ],
+   "keywords": [
+    "IXposedHookZygoteInit",
+    "initZygote",
+    "StartupParam",
+    "modulePath",
+    "XposedInit.loadModules",
+    "loadModule",
+    "modules.list",
+    "IXposedHookInitPackageResources"
+   ],
+   "description": "원조 Xposed는 zygote 시작 시 modules.list의 모든 모듈 APK를 로드해 xposed_init 클래스를 인스턴스화하고, IXposedHookZygoteInit.initZygote(StartupParam{modulePath, startsSystemServer})를 호출한 뒤 LoadPackage/InitPackageResources 콜백을 등록한다. zygote에서 건 후크는 모든 앱에 상속된다.",
+   "mechanism": "XposedInit.loadModules가 BASE_DIR/conf/modules.list를 줄 단위로 읽어 loadModule(apk): PathClassLoader 생성, API 클래스 번들 여부 검사(XposedBridge.class 존재 시 거부), assets/xposed_init 각 줄 클래스 로드 후 인터페이스별 등록. 모듈 활성 표시는 hookXposedInstaller에서 Installer 앱의 getActiveXposedVersion을 후킹.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "LSPosed/Vector: 스코프 프로세스에서만 로드(initZygote도 그 프로세스에서 호출)",
+     "tradeoff": "전역 zygote 후크 불가하지만 안정성·은닉성↑"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/XposedInit.java",
+     "lines": "440-580",
+     "symbols": [
+      "loadModules",
+      "loadModule"
+     ],
+     "role": "모듈 로딩"
+    },
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/IXposedHookZygoteInit.java",
+     "lines": "1-40",
+     "symbols": [
+      "initZygote",
+      "StartupParam",
+      "modulePath"
+     ],
+     "role": "zygote 콜백"
+    },
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/IXposedHookInitPackageResources.java",
+     "lines": "1-30",
+     "symbols": [
+      "handleInitPackageResources"
+     ],
+     "role": "리소스 콜백"
+    }
+   ],
+   "call_flow": "app_process(Xposed) → XposedBridge.main → XposedInit.initForZygote → loadModules → loadModule → initZygote/hookLoadPackage",
+   "android_apis": [
+    "dalvik.system.PathClassLoader"
+   ],
+   "android_notes": "원조 Xposed: /system/bin/app_process 교체(Android 5~8.1). 이후 프레임워크는 Riru/Zygisk 기반.",
+   "example": "public class Init implements IXposedHookZygoteInit {\n  static String MODULE_PATH;\n  @Override public void initZygote(StartupParam sp) { MODULE_PATH = sp.modulePath; }\n}",
+   "test_method": "initZygote에서 로그 출력 후 확인",
+   "failure_modes": "LSPosed/Vector에서는 zygote 전역 후크가 스코프 밖 앱에 적용 안 됨",
+   "recovery": "Xposed 인스톨러에서 모듈 체크 해제 후 재부팅",
+   "related": [
+    "vector:module-apk-parsing-legacy-vs-modern",
+    "xposedbridge:resources-hook"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0 (NOTICE.txt)",
+   "reuse": "reference-only",
+   "reuse_notes": "Apache-2.0이지만 2017년 이후 미유지(ART 7.x까지). API 계약 참고용 — 신규 모듈은 compileOnly de.robv.android.xposed:api:82 로 사용.",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "xposed-framework",
+   "android_min": 15,
+   "android_max": 27,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "xposedbridge:xsharedpreferences",
+   "name_ko": "XSharedPreferences: 모듈 설정 파일을 후킹 대상 프로세스에서 읽기",
+   "name_en": "XSharedPreferences (read module prefs from hooked process)",
+   "synonyms": [
+    "모듈 설정 읽기",
+    "XSharedPreferences 사용법",
+    "MODE_WORLD_READABLE",
+    "makeWorldReadable",
+    "hasFileChanged"
+   ],
+   "keywords": [
+    "XSharedPreferences",
+    "makeWorldReadable",
+    "reload",
+    "hasFileChanged",
+    "/data/data/<pkg>/shared_prefs"
+   ],
+   "description": "모듈 앱의 shared_prefs XML 파일을 후킹된 앱 프로세스에서 직접 파싱하는 읽기 전용 SharedPreferences. 원조 구현은 /data/data/<모듈패키지>/shared_prefs/<이름>.xml을 읽으므로 파일이 world-readable이어야 한다.",
+   "mechanism": "생성자에서 파일 경로 결정 → startLoadFromDisk(XmlUtils.readMapXml) → mMap 보관. reload()는 hasFileChanged(mtime·size 비교)일 때만 재파싱. makeWorldReadable은 파일 chmod 시도(SELinux로 대부분 실패). edit()는 UnsupportedOperationException.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "LSPosed/Vector new-XSP(xposedsharedprefs meta-data)",
+     "tradeoff": "데몬 관리 경로로 리다이렉트해 권한 문제 해결"
+    },
+    {
+     "approach": "xposed",
+     "how": "libxposed getRemotePreferences",
+     "tradeoff": "모던 API, 실시간 푸시"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/XSharedPreferences.java",
+     "lines": "40-200",
+     "symbols": [
+      "XSharedPreferences",
+      "makeWorldReadable",
+      "reload",
+      "hasFileChanged"
+     ],
+     "role": "구현"
+    }
+   ],
+   "call_flow": "new XSharedPreferences(pkg[, name]) → 파일 로드 → getBoolean... → (변경 시) reload()",
+   "android_apis": [
+    "android.content.SharedPreferences"
+   ],
+   "android_notes": "Android 7.0(24)+ MODE_WORLD_READABLE 금지 + SELinux로 원조 방식은 사실상 동작 안 함 → new-XSP 또는 remote prefs 사용.",
+   "example": "XSharedPreferences xsp = new XSharedPreferences(\"com.example.module\", \"conf\");\nif (xsp.hasFileChanged()) xsp.reload();\nboolean on = xsp.getBoolean(\"enabled\", true);",
+   "test_method": "xsp.getFile().canRead() 로그",
+   "failure_modes": "파일 읽기 권한 없음 → 기본값만 반환(조용한 실패)",
+   "recovery": "모듈 앱에서 설정 재저장",
+   "related": [
+    "vector:new-xsharedpreferences",
+    "lxapi:remote-preferences-files",
+    "yuki:prefs-bridge"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0 (NOTICE.txt)",
+   "reuse": "reference-only",
+   "reuse_notes": "Apache-2.0이지만 2017년 이후 미유지(ART 7.x까지). API 계약 참고용 — 신규 모듈은 compileOnly de.robv.android.xposed:api:82 로 사용.",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "xposed-framework",
+   "android_min": 15,
+   "android_max": 27,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "xposedbridge:resources-hook",
+   "name_ko": "리소스 후킹: XResources.setReplacement / hookLayout / XModuleResources",
+   "name_en": "Resource hooking via XResources and XModuleResources",
+   "synonyms": [
+    "리소스 교체",
+    "레이아웃 후킹",
+    "setReplacement",
+    "hookLayout",
+    "모듈 리소스 주입",
+    "IXposedHookInitPackageResources"
+   ],
+   "keywords": [
+    "XResources",
+    "setReplacement",
+    "setSystemWideReplacement",
+    "hookLayout",
+    "XModuleResources.createInstance",
+    "fwd",
+    "handleInitPackageResources",
+    "InitPackageResourcesParam"
+   ],
+   "description": "IXposedHookInitPackageResources.handleInitPackageResources(resparam)에서 resparam.res(XResources)에 setReplacement(pkg, type, name, 값 또는 XResForwarder)로 리소스를 교체하거나 hookLayout으로 레이아웃 inflate 후 뷰를 수정한다. 모듈 자신의 리소스는 XModuleResources.createInstance(modulePath, res)로 만들어 fwd(id)로 전달.",
+   "mechanism": "Resources 클래스를 XResources 서브클래스로 바꾸는 방식(원조는 app_process 수준, LSPosed는 네이티브 ResourcesHook로 클래스 계층 재작성 + XML 참조 재작성). 교체 테이블 sReplacements(id→패키지별 값), 시스템 전역은 setSystemWideReplacement(initZygote에서만).",
+   "alt_approaches": [
+    {
+     "approach": "overlay-rro",
+     "how": "RRO 오버레이 APK(cmd overlay enable)",
+     "tradeoff": "공식 메커니즘, 루트/시스템 설치 필요하지만 프레임워크 불필요"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/android/content/res/XResources.java",
+     "lines": "330-560",
+     "symbols": [
+      "setReplacement",
+      "setSystemWideReplacement"
+     ],
+     "role": "교체 API"
+    },
+    {
+     "path": "app/src/main/java/android/content/res/XResources.java",
+     "lines": "1585-1620",
+     "symbols": [
+      "hookLayout"
+     ],
+     "role": "레이아웃 후킹"
+    },
+    {
+     "path": "app/src/main/java/android/content/res/XModuleResources.java",
+     "lines": "25-60",
+     "symbols": [
+      "createInstance",
+      "fwd"
+     ],
+     "role": "모듈 리소스"
+    }
+   ],
+   "call_flow": "handleInitPackageResources(resparam) → resparam.res.setReplacement(...) / hookLayout(...) → 앱이 getXxx/inflate 시 교체값 반환",
+   "android_apis": [
+    "android.content.res.Resources",
+    "android.view.LayoutInflater"
+   ],
+   "android_notes": "최신 Android에서 리소스 후킹은 불안정; LSPosed/Vector는 레거시 API에서만 지원, libxposed 모던 API에는 리소스 후킹 없음.",
+   "example": "public void handleInitPackageResources(InitPackageResourcesParam rp) {\n  if (!rp.packageName.equals(\"com.android.systemui\")) return;\n  rp.res.setReplacement(\"com.android.systemui\", \"bool\", \"config_showBattery\", false);\n  rp.res.hookLayout(\"com.android.systemui\", \"layout\", \"status_bar\", new XC_LayoutInflated() {\n    public void handleLayoutInflated(LayoutInflatedParam p) { /* p.view 수정 */ }\n  });\n}",
+   "test_method": "대상 UI에서 리소스 변경 확인",
+   "failure_modes": "벤더 커스텀 Resources(MIUI 등)에서 실패 → 프레임워크가 disableResources",
+   "recovery": "모듈 비활성 후 SystemUI 재시작",
+   "related": [
+    "vector:legacy-api-compat",
+    "ezx:module-resources-injection",
+    "yuki:host-resource-activity-injection"
+   ],
+   "confidence": "medium",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0 (NOTICE.txt)",
+   "reuse": "reference-only",
+   "reuse_notes": "Apache-2.0이지만 2017년 이후 미유지(ART 7.x까지). API 계약 참고용 — 신규 모듈은 compileOnly de.robv.android.xposed:api:82 로 사용.",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "xposed-framework",
+   "android_min": 15,
+   "android_max": 27,
+   "permissions": [],
+   "vendor_notes": ""
+  },
+  {
+   "id": "xposedbridge:module-active-self-hook",
+   "name_ko": "모듈 활성화 감지(레거시): 모듈 앱 자신의 메서드를 자기 후킹",
+   "name_en": "Legacy module-active detection via self-hook",
+   "synonyms": [
+    "모듈 활성화 확인",
+    "isModuleActive",
+    "Xposed 활성 여부 표시",
+    "getActiveXposedVersion",
+    "자기 자신 후킹"
+   ],
+   "keywords": [
+    "hookXposedInstaller",
+    "getActiveXposedVersion",
+    "isModuleActive",
+    "self-hook",
+    "XposedBridge.getXposedVersion"
+   ],
+   "description": "레거시 API에는 '모듈 활성' 조회 API가 없어 관례적으로 모듈 앱에 false를 반환하는 static 메서드를 두고, handleLoadPackage에서 자기 패키지일 때 그 메서드를 후킹해 true를 반환시킨다. 원조 Xposed 인스톨러도 getActiveXposedVersion을 같은 방식으로 후킹했다.",
+   "mechanism": "XposedInit.hookXposedInstaller가 de.robv.android.xposed.installer.XposedApp.getActiveXposedVersion을 XC_MethodReplacement.returnConstant(XposedBridge.getXposedVersion())로 교체. 모듈은 동일 패턴을 자기 클래스에 적용. LSPosed/Vector에서는 모듈이 자기 패키지를 스코프에 포함해야 하는데 Vector는 레거시 모듈의 자기 스코프를 자동 추가한다. R8이 메서드를 인라인/상수화하지 않도록 keep 필요.",
+   "alt_approaches": [
+    {
+     "approach": "xposed",
+     "how": "libxposed service: XposedServiceHelper onServiceBind 수신 여부",
+     "tradeoff": "모던 프레임워크 전용, 프레임워크명·버전도 획득"
+    },
+    {
+     "approach": "xposed",
+     "how": "YukiHook YukiHook.Status.isModuleActive(자동 생성 status 클래스)",
+     "tradeoff": "라이브러리 의존"
+    }
+   ],
+   "code": [
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/XposedInit.java",
+     "lines": "420-445",
+     "symbols": [
+      "hookXposedInstaller",
+      "getActiveXposedVersion"
+     ],
+     "role": "인스톨러 자기 후킹 원형"
+    },
+    {
+     "path": "app/src/main/java/de/robv/android/xposed/XposedBridge.java",
+     "lines": "150-165",
+     "symbols": [
+      "getXposedVersion"
+     ],
+     "role": "버전 반환"
+    }
+   ],
+   "call_flow": "모듈 앱 실행 → (프레임워크가 모듈 자신 프로세스에 주입) → handleLoadPackage(packageName==BuildConfig.APPLICATION_ID) → hook isActive() → UI가 true 표시",
+   "android_apis": [],
+   "android_notes": "모든 레거시 프레임워크 공통. 모듈 앱이 프레임워크 주입 전에 isActive를 호출하면 false.",
+   "example": "object Status { @JvmStatic fun isActive() = false }  // proguard keep 필수\n// handleLoadPackage\nif (lp.packageName == BuildConfig.APPLICATION_ID)\n  XposedHelpers.findAndHookMethod(Status::class.java.name, lp.classLoader, \"isActive\",\n    XC_MethodReplacement.returnConstant(true))",
+   "test_method": "모듈 활성/비활성 전환 후 모듈 앱 UI 표시 확인",
+   "failure_modes": "R8이 isActive() 상수 인라인 → 항상 false; 모듈 자기 스코프 누락 → false",
+   "recovery": "해당 없음",
+   "related": [
+    "lxservice:binder-delivery-activation",
+    "yuki:module-active-status",
+    "vector:legacy-api-compat"
+   ],
+   "confidence": "high",
+   "vendors": [
+    "all"
+   ],
+   "license_note": "Apache-2.0 (NOTICE.txt)",
+   "reuse": "reference-only",
+   "reuse_notes": "Apache-2.0이지만 2017년 이후 미유지(ART 7.x까지). API 계약 참고용 — 신규 모듈은 compileOnly de.robv.android.xposed:api:82 로 사용.",
+   "root_requirement": "xposed",
+   "approach": "xposed",
+   "category": "xposed-framework",
+   "android_min": 15,
+   "android_max": 27,
+   "permissions": [],
+   "vendor_notes": ""
+  }
+ ]
+}

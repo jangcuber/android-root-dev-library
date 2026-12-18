@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARDL module</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; background: #111; color: #eee; }
+  button { padding: 10px 14px; margin: 4px 0; border-radius: 8px; border: 0; background: #3a6; color: #fff; }
+  pre { white-space: pre-wrap; background: #222; padding: 8px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<h3>ARDL KernelSU module</h3>
+<button id="info">기기 정보</button>
+<button id="log">모듈 로그</button>
+<pre id="out">…</pre>
+<script>
+// KernelSU manager injects `ksu` (WebViewInterface): ksu.exec(cmd, optionsJson, callbackName)
+// -> window[callbackName](errno, stdout, stderr). Same contract the `kernelsu` npm package wraps.
+let seq = 0;
+function exec(cmd) {
+  return new Promise((resolve) => {
+    if (typeof ksu === "undefined") { resolve({ errno: -1, stdout: "", stderr: "not running in a KernelSU WebUI" }); return; }
+    const cb = `__ardl_cb_${Date.now()}_${seq++}`;
+    window[cb] = (errno, stdout, stderr) => { delete window[cb]; resolve({ errno, stdout, stderr }); };
+    ksu.exec(cmd, "{}", cb);
+  });
+}
+const MODDIR = "/data/adb/modules/ardl_ksu_example";
+const out = document.getElementById("out");
+document.getElementById("info").onclick = async () => {
+  const r = await exec("getprop ro.product.model; getprop ro.build.version.release; id");
+  out.textContent = r.errno === 0 ? r.stdout : `error ${r.errno}: ${r.stderr}`;
+};
+document.getElementById("log").onclick = async () => {
+  const r = await exec(`tail -n 50 ${MODDIR}/logs/module.log`);
+  out.textContent = r.stdout || r.stderr || "(empty)";
+};
+</script>
+</body>
+</html>

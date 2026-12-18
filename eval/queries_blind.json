@@ -1,0 +1,371 @@
+[
+ {
+  "id": "BK01",
+  "query": "볼륨 버튼 길게 눌러서 음악 다음곡 넘기기",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "lineagesdk:volbtn-music-skip"
+  ]
+ },
+ {
+  "id": "BK02",
+  "query": "알림창 밝기 슬라이더 없애기",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "gap": true
+ },
+ {
+  "id": "BK03",
+  "query": "충전 80%에서 멈추게",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "acc:pause-resume-daemon"
+  ]
+ },
+ {
+  "id": "BK04",
+  "query": "상태바 시계에 초 단위 표시",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "aosp-fwb:statusbar-clock-seconds"
+  ]
+ },
+ {
+  "id": "BK05",
+  "query": "네비게이션 바 숨기고 제스처 핸들 없애기",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "taskbar:hide-navbar-overscan"
+  ]
+ },
+ {
+  "id": "BK06",
+  "query": "잠금화면 시계 크기 바꾸기",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "iconify:lockscreen-clock"
+  ]
+ },
+ {
+  "id": "BK07",
+  "query": "앱별 인터넷 차단 방화벽",
+  "filters": {
+   "root": "root"
+  },
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "afwall:uid-chain-rules"
+  ]
+ },
+ {
+  "id": "BK08",
+  "query": "시스템 앱 비활성화 삭제 루트 없이",
+  "filters": {
+   "root": "adb"
+  },
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "appmanager:uninstall-per-user-keep-data"
+  ]
+ },
+ {
+  "id": "BK09",
+  "query": "화면 주사율 120Hz 고정",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "aosp-fwb:refresh-rate-display-mode-director"
+  ]
+ },
+ {
+  "id": "BK10",
+  "query": "CPU 거버너 변경하고 클럭 제한",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "smartpack:cpu-freq-governor"
+  ]
+ },
+ {
+  "id": "BK11",
+  "query": "앱 데이터 포함 백업 복원",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "appmanager:backup-restore-apk-data"
+  ]
+ },
+ {
+  "id": "BK12",
+  "query": "다른 앱 위에 떠있는 플로팅 창 만들기",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "taskbar:overlay-taskbar-window"
+  ]
+ },
+ {
+  "id": "BK13",
+  "query": "매지스크 모듈 부팅 스크립트 작성법",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "magisk:boot-scripts"
+  ]
+ },
+ {
+  "id": "BK14",
+  "query": "엑스포즈드로 메서드 후킹해서 반환값 바꾸기",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "xposedbridge:method-hook-xc-methodhook"
+  ]
+ },
+ {
+  "id": "BK15",
+  "query": "시즈쿠로 숨겨진 API 호출",
+  "filters": {
+   "root": "shizuku"
+  },
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "shizukuapi:binder-wrapper-system-service"
+  ]
+ },
+ {
+  "id": "BK16",
+  "query": "삼성 원UI 상단바 아이콘 숨기기",
+  "filters": {
+   "vendor": "samsung"
+  },
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "suit2:samsung-touchwiz-icon-slots"
+  ]
+ },
+ {
+  "id": "BK17",
+  "query": "최근 앱 화면에서 메모리 정보 표시",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "hyperceiler:recents-real-memory"
+  ]
+ },
+ {
+  "id": "BK18",
+  "query": "광고 차단 hosts 파일 수정",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "adaway:root-hosts-write"
+  ]
+ },
+ {
+  "id": "BK19",
+  "query": "블루투스 코덱 LDAC 강제 설정",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "probe": true
+ },
+ {
+  "id": "BK20",
+  "query": "통화 자동 녹음 기능 활성화",
+  "filters": {
+   "vendor": "xiaomi"
+  },
+  "source": "independent blind reviewer 2026-12-18",
+  "probe": true
+ },
+ {
+  "id": "BE01",
+  "query": "remap power button double press to flashlight",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "pixelxpert:screen-off-key-actions"
+  ]
+ },
+ {
+  "id": "BE02",
+  "query": "add custom quick settings tile",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "aosp-fwb:tileservice-lifecycle"
+  ]
+ },
+ {
+  "id": "BE03",
+  "query": "hide notification icons in status bar",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "aosp-fwb:statusbar-disable-flags"
+  ]
+ },
+ {
+  "id": "BE04",
+  "query": "always on display customization",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "crdroid:aod-schedule"
+  ]
+ },
+ {
+  "id": "BE05",
+  "query": "block heads-up notifications for specific apps",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "suit2:headsup-safe-volume-legacy-toggles"
+  ]
+ },
+ {
+  "id": "BE06",
+  "query": "limit charging current and battery charge control via sysfs",
+  "filters": {
+   "root": "root"
+  },
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "acc:charging-current-limit"
+  ]
+ },
+ {
+  "id": "BE07",
+  "query": "private DNS / DNS over HTTPS without VPN",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "gap": true
+ },
+ {
+  "id": "BE08",
+  "query": "install split APK silently with root",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "neobackup:apk-restore-pm-session"
+  ]
+ },
+ {
+  "id": "BE09",
+  "query": "root file manager browse /data",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "materialfiles:root-remote-file-service"
+  ]
+ },
+ {
+  "id": "BE10",
+  "query": "terminal emulator with su shell",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "termux:pty-subprocess-jni"
+  ]
+ },
+ {
+  "id": "BE11",
+  "query": "launcher grid size and icon pack support",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "lawnchair:icon-pack-appfilter"
+  ]
+ },
+ {
+  "id": "BE12",
+  "query": "KernelSU module webui",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "kernelsu:webui-js-api"
+  ]
+ },
+ {
+  "id": "BE13",
+  "query": "libxposed modern API hook with XposedModule onPackageLoaded",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "pixelxpert:root-proxy-and-xposed-launcher",
+   "lxapi:module-entry-lifecycle"
+  ]
+ },
+ {
+  "id": "BE14",
+  "query": "systemless overlay to change framework resources (RRO)",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "qswitch:recents-provider-rro"
+  ]
+ },
+ {
+  "id": "BE15",
+  "query": "Pixel back tap gesture to launch app",
+  "filters": {
+   "vendor": "pixel"
+  },
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "taptap:tflite-backtap-detection"
+  ]
+ },
+ {
+  "id": "BE16",
+  "query": "disable screenshot secure flag FLAG_SECURE",
+  "filters": {
+   "android": "14"
+  },
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "aosp-fwb:screenshot-pipeline"
+  ]
+ },
+ {
+  "id": "BE17",
+  "query": "HyperOS unlock max refresh rate per app",
+  "filters": {
+   "vendor": "xiaomi"
+  },
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "hyperceiler:custom-refresh-rate-unlock"
+  ]
+ },
+ {
+  "id": "BE18",
+  "query": "APatch kernel patch module KPM",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "expect_ids": [
+   "apatch:kpm-load"
+  ]
+ },
+ {
+  "id": "BE19",
+  "query": "spoof GPS location system-wide for maps",
+  "filters": {
+   "license": "permissive"
+  },
+  "source": "independent blind reviewer 2026-12-18",
+  "probe": true
+ },
+ {
+  "id": "BE20",
+  "query": "undervolt GPU via kernel voltage tables",
+  "filters": {},
+  "source": "independent blind reviewer 2026-12-18",
+  "probe": true
+ }
+]

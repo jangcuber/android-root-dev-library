@@ -1,0 +1,142 @@
+{
+  "project": "Aefyr/SAI",
+  "commit": "55505d231b1390e824d1cc0c8f4fa35fd4677105",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:shizuku-binder-domain",
+  "project_summary": {
+    "features_summary": "Split APK(.apks/.xapk/.apkm) 설치기. 무권한(PackageInstaller 세션+사용자 확인), root/Shizuku(pm install-create/write/commit 셸 세션) 백엔드와 기기 ABI/언어/DPI 기반 split 자동 선택 / Split APK installer with rootless PackageInstaller sessions, root/Shizuku shell pm sessions, and device-aware split selection",
+    "android_versions": {
+      "min_api": 21,
+      "target_api": 29,
+      "notes": "Old targetSdk 29: PendingIntent flags 0 and legacy storage. Shizuku API 11 (public Shizuku.newProcess, removed/privatised in API 13). Android 14 blocks installing targetSdk<23 apps without --bypass-low-target-sdk-block."
+    },
+    "devices_roms": "any; MIUI requires 'MIUI optimisation' off for session installs historically",
+    "root_requirement": "none",
+    "permissions": ["REQUEST_INSTALL_PACKAGES", "moe.shizuku.manager.permission.API_V23 (Shizuku mode)", "su (root mode)"],
+    "dependencies": ["dev.rikka.shizuku:api 11.0.1", "own Shell abstraction"],
+    "buildability": "gradle Java app; archived-ish, not built here (unverified)",
+    "code_quality": 3,
+    "security_risk": "Shell command strings built from APK metadata; uses makeLiteral quoting. Installs arbitrary APKs by design.",
+    "reuse_value": 4,
+    "alternatives": ["zacharee/InstallWithOptions", "MuntashirAkon/AppManager"],
+    "key_paths": {
+      "shell installer": "app/src/main/java/com/aefyr/sai/installer2/impl/shell/ShellSaiPackageInstaller.java",
+      "rootless installer": "app/src/main/java/com/aefyr/sai/installer2/impl/rootless/RootlessSaiPackageInstaller.java",
+      "split filter": "app/src/main/java/com/aefyr/sai/installerx/postprocessing/DeviceInfoAwarePostprocessor.java"
+    }
+  },
+  "features": [
+    {
+      "id": "sai:rootless-session-install",
+      "name_ko": "무권한 PackageInstaller 세션으로 split APK 설치 + 사용자 확인 처리",
+      "name_en": "Rootless split APK install via PackageInstaller session with user-confirmation handling",
+      "synonyms": ["split apk 설치", "apks 설치", "xapk", "PackageInstaller session", "STATUS_PENDING_USER_ACTION", "무루트 설치"],
+      "keywords": ["RootlessSaiPackageInstaller.install", "createSession", "openWrite", "commit", "RootlessSaiPiBroadcastReceiver.onReceive", "ConfirmationIntentWrapperActivity2", "EXTRA_INTENT", "INSTALL_REASON_USER"],
+      "category": "package-install",
+      "vendors": ["all"],
+      "description": "SessionParams(MODE_FULL_INSTALL)로 세션을 만들고 각 split을 openWrite('N.apk', 0, length)로 스트리밍한 뒤 PendingIntent broadcast로 commit한다. 결과 수신기에서 STATUS_PENDING_USER_ACTION이면 EXTRA_INTENT(시스템 확인 화면)를 래퍼 액티비티로 띄우고, SUCCESS/실패를 상태 코드·legacy 에러로 사용자 친화 메시지로 변환한다.",
+      "mechanism": "PackageInstaller.createSession(params{installLocation, installReason USER (O+)}) -> openSession -> for each ApkSource: openWrite + copy + fsync -> commit(PendingIntent.getBroadcast(...).intentSender) -> receiver: EXTRA_STATUS switch; PENDING_USER_ACTION -> startActivity(EXTRA_INTENT); parseError maps EXTRA_LEGACY_STATUS to AndroidPackageInstallerError.",
+      "approach": "public-api",
+      "alt_approaches": [
+        {"approach": "shizuku", "how": "sai:shell-pm-session-install or iwo:user-service-session-installer", "tradeoff": "silent install, needs Shizuku/root"}
+      ],
+      "code": [
+        {"path": "app/src/main/java/com/aefyr/sai/installer2/impl/rootless/RootlessSaiPackageInstaller.java", "lines": "46-141", "symbols": ["RootlessSaiPackageInstaller.install", "RootlessSaiPackageInstaller.enqueueSession", "RootlessSaiPackageInstaller.onInstallationSucceeded", "RootlessSaiPackageInstaller.onInstallationFailed"], "role": "session writer"},
+        {"path": "app/src/main/java/com/aefyr/sai/installer2/impl/rootless/RootlessSaiPiBroadcastReceiver.java", "lines": "31-158", "symbols": ["RootlessSaiPiBroadcastReceiver.onReceive", "RootlessSaiPiBroadcastReceiver.parseError", "RootlessSaiPiBroadcastReceiver.getSimplifiedErrorDescription", "RootlessSaiPiBroadcastReceiver.getAndroidPmError"], "role": "status receiver"},
+        {"path": "app/src/main/java/com/aefyr/sai/installer2/impl/rootless/ConfirmationIntentWrapperActivity2.java", "lines": "1-81", "symbols": ["ConfirmationIntentWrapperActivity2.start"], "role": "launch system confirm UI"}
+      ],
+      "call_flow": "UI -> RootlessSaiPackageInstaller.enqueueSession -> install -> PackageInstaller.Session.commit -> RootlessSaiPiBroadcastReceiver.onReceive -> (PENDING_USER_ACTION) ConfirmationIntentWrapperActivity2 -> system installer UI",
+      "android_apis": ["PackageInstaller.createSession", "PackageInstaller.Session.openWrite", "PackageInstaller.Session.commit", "PackageInstaller.STATUS_PENDING_USER_ACTION", "Intent.EXTRA_INTENT"],
+      "permissions": ["REQUEST_INSTALL_PACKAGES"],
+      "root_requirement": "none",
+      "android_min": 21,
+      "android_max": null,
+      "android_notes": "API 31+: PendingIntent must specify FLAG_MUTABLE (status extras are filled in) — SAI passes 0 which only works with targetSdk<31. API 34: apps with targetSdk<23 rejected (INSTALL_FAILED_DEPRECATED_SDK_VERSION). API 31+: setRequireUserAction(USER_ACTION_NOT_REQUIRED) allows silent updates of own-installed apps.",
+      "vendor_notes": "MIUI historically broke session installs unless MIUI optimisation disabled.",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0; flow is the standard AOSP pattern (ApiDemos InstallApkSessionApi, Apache-2.0) — base your code on that.",
+      "license_note": "GPL-3.0",
+      "example": "val pi = packageManager.packageInstaller\nval id = pi.createSession(SessionParams(SessionParams.MODE_FULL_INSTALL))\npi.openSession(id).use { s ->\n  splits.forEachIndexed { i, f -> s.openWrite(\"$i.apk\", 0, f.length()).use { o -> f.inputStream().copyTo(o); s.fsync(o) } }\n  s.commit(PendingIntent.getBroadcast(ctx, id, Intent(ACTION), FLAG_MUTABLE).intentSender)\n}\n// receiver: if (status == STATUS_PENDING_USER_ACTION) startActivity(intent.getParcelableExtra(Intent.EXTRA_INTENT))",
+      "test_method": "Install a .apks bundle (base + config splits) on a stock device; confirm dialog appears; `pm path <pkg>` lists all splits.",
+      "failure_modes": "INSTALL_FAILED_MISSING_SPLIT when required split omitted; signature mismatch on update; FLAG_MUTABLE crash on 31+ when targetSdk raised.",
+      "recovery": "Session auto-abandoned on failure; stale sessions: `adb shell pm install-abandon <id>` or clear installer data; uninstall broken partial app.",
+      "related": ["sai:split-apk-device-filter", "sai:shell-pm-session-install", "appmanager:package-installer-session-flags"],
+      "confidence": "high"
+    },
+    {
+      "id": "sai:shell-pm-session-install",
+      "name_ko": "root/Shizuku 셸의 pm install-create/write/commit으로 무확인 split 설치",
+      "name_en": "Silent split install via root or Shizuku shell pm install-create/install-write/install-commit",
+      "synonyms": ["pm install-create", "pm install-write", "무음 설치", "silent install", "Shizuku 설치", "root install"],
+      "keywords": ["ShellSaiPackageInstaller.install", "ShellSaiPackageInstaller.createSession", "extractSessionId", "pm install-commit", "pm install-abandon", "ShizukuShell.execInternal", "SuShell", "Shizuku.newProcess"],
+      "category": "package-install",
+      "vendors": ["all"],
+      "description": "추상 ShellSaiPackageInstaller가 셸(SuShell 또는 ShizukuShell)로 'pm install-create -r --install-location L -i <installer>'를 실행해 세션 id를 정규식으로 추출하고, 각 split을 stdin으로 'pm install-write -S <size> <id> N.apk'에 흘려보낸 뒤 'pm install-commit'한다. 실패 시 install-abandon. 설치 위치 옵션이 거부되는 ROM을 위해 옵션 없는 명령으로 재시도하며, 디버그 설정으로 사용자 지정 create 명령도 허용. 확인 화면 없이 설치되고 installer package를 지정할 수 있다.",
+      "mechanism": "createSession(): try commands [pm install-create -r --install-location X -i pkg, pm install-create -r -i pkg] -> extractSessionId(regex \\[(\\d+)\\]); install(): for apk: shell.exec(Command(pm install-write -S len id i.apk), apk.openInputStream()); pm install-commit id; parseError on stdout; PACKAGE_ADDED receiver for completion. ShizukuShell runs 'sh -c <cmd>' through Shizuku.newProcess (API 11) piping stdin; SuShell uses 'su -c'.",
+      "approach": "shizuku",
+      "alt_approaches": [
+        {"approach": "root-shell", "how": "RootedSaiPackageInstaller (SuShell)", "tradeoff": "needs root"},
+        {"approach": "shizuku", "how": "IPackageInstaller binder session via Shizuku (iwo/AppManager)", "tradeoff": "no text parsing, more flags, but hidden API"}
+      ],
+      "code": [
+        {"path": "app/src/main/java/com/aefyr/sai/installer2/impl/shell/ShellSaiPackageInstaller.java", "lines": "51-259", "symbols": ["ShellSaiPackageInstaller.install", "ShellSaiPackageInstaller.createSession", "ShellSaiPackageInstaller.extractSessionId", "ShellSaiPackageInstaller.parseError", "ShellSaiPackageInstaller.ensureCommandSucceeded", "mPackageInstalledBroadcastReceiver"], "role": "pm session driver"},
+        {"path": "app/src/main/java/com/aefyr/sai/installer2/impl/shell/ShizukuSaiPackageInstaller.java", "lines": "13-43", "symbols": ["ShizukuSaiPackageInstaller.getShell", "ShizukuSaiPackageInstaller.getInstallerName"], "role": "Shizuku variant"},
+        {"path": "app/src/main/java/com/aefyr/sai/installer2/impl/shell/RootedSaiPackageInstaller.java", "lines": "13-43", "symbols": ["RootedSaiPackageInstaller.getShell"], "role": "root variant"},
+        {"path": "app/src/main/java/com/aefyr/sai/shell/ShizukuShell.java", "lines": "33-100", "symbols": ["ShizukuShell.isAvailable", "ShizukuShell.exec", "ShizukuShell.execInternal", "ShizukuShell.makeLiteral"], "role": "Shizuku process exec"},
+        {"path": "app/src/main/java/com/aefyr/sai/shell/SuShell.java", "lines": "29-99", "symbols": ["SuShell.requestRoot", "SuShell.execInternal"], "role": "su exec"}
+      ],
+      "call_flow": "ShizukuSaiPackageInstaller.enqueueSession -> ShellSaiPackageInstaller.install -> createSession (pm install-create) -> pm install-write x N (stdin) -> pm install-commit -> PACKAGE_ADDED broadcast",
+      "android_apis": ["pm install-create", "pm install-write", "pm install-commit", "pm install-abandon", "Shizuku.newProcess (API <=12)"],
+      "permissions": ["moe.shizuku.manager.permission.API_V23 or root"],
+      "root_requirement": "shizuku",
+      "android_min": 21,
+      "android_max": null,
+      "android_notes": "Shizuku-API 13 made Shizuku.newProcess private: new code should use a UserService or IShizukuService directly (see Hail). Android 14 needs 'pm install-create --bypass-low-target-sdk-block' for targetSdk<23 apps. 'pm install-write -' stdin form supported since L; on some Q builds '-S' size is mandatory.",
+      "vendor_notes": "Some ROMs reject --install-location -> SAI retries without it.",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0. The pm session CLI sequence is AOSP and free to reuse; write your own runner. Neo-Backup uses the same CLI with session commands.",
+      "license_note": "GPL-3.0",
+      "example": "val out = sh(\"pm install-create -r -i com.android.vending\")\nval id = Regex(\"\\\\[(\\\\d+)]\").find(out)!!.groupValues[1]\nsplits.forEachIndexed { i, f -> shPipe(\"pm install-write -S ${f.length()} $id $i.apk\", f.inputStream()) }\nval r = sh(\"pm install-commit $id\")\nif (!r.contains(\"Success\")) sh(\"pm install-abandon $id\")",
+      "test_method": "Shizuku running, install .apks via Shizuku installer: no confirm UI; `dumpsys package <pkg> | grep installerPackageName`.",
+      "failure_modes": "Session id parse failure on localized output; stale sessions accumulate on crash; INSTALL_FAILED_VERIFICATION_FAILURE when Play Protect verifier blocks.",
+      "recovery": "Find stale sessions with `adb shell dumpsys package | grep -A3 'Active install sessions'` then `pm install-abandon <id>`; uninstall partial package.",
+      "related": ["sai:rootless-session-install", "iwo:user-service-session-installer", "neobackup:apk-restore-pm-session"],
+      "confidence": "high"
+    },
+    {
+      "id": "sai:split-apk-device-filter",
+      "name_ko": "기기 ABI·언어·화면 DPI에 맞는 split APK 자동 선택",
+      "name_en": "Device-aware selection of ABI, locale and density config splits",
+      "synonyms": ["split 선택", "config split", "abi split", "density split", "apks 필터"],
+      "keywords": ["DeviceInfoAwarePostprocessor.process", "processAbiParts", "getSupportedAbisRanking", "processLocaleParts", "getPreferredLanguagesRanking", "processScreenDensityParts", "Build.SUPPORTED_ABIS", "densityDpi"],
+      "category": "package-install",
+      "vendors": ["all"],
+      "description": "번들 파싱 후 모듈별로 config split을 분류해 ABI는 Build.SUPPORTED_ABIS 순위가 가장 높은 하나, 언어는 시스템 선호 언어 목록에 있는 것들(없으면 기본), DPI는 현재 densityDpi에 가장 가까운(이상 우선) 하나를 선택 표시한다. 잘못된 조합 설치로 인한 INSTALL_FAILED_MISSING_SPLIT/NO_MATCHING_ABIS를 줄인다.",
+      "mechanism": "process(ctx) -> scopeToModuleAndProcess per feature module -> processAbiCategory: rank by index in Build.SUPPORTED_ABIS, select best; processLocaleCategory: rank via LocaleList / Resources config; processScreenDensityCategory: pick dpi bucket nearest to DisplayMetrics.densityDpi; unknown splits left selected.",
+      "approach": "public-api",
+      "alt_approaches": [
+        {"approach": "adb", "how": "bundletool install-apks --device-spec", "tradeoff": "host side only"}
+      ],
+      "code": [
+        {"path": "app/src/main/java/com/aefyr/sai/installerx/postprocessing/DeviceInfoAwarePostprocessor.java", "lines": "37-216", "symbols": ["DeviceInfoAwarePostprocessor.process", "DeviceInfoAwarePostprocessor.scopeToModuleAndProcess", "DeviceInfoAwarePostprocessor.processAbiParts", "DeviceInfoAwarePostprocessor.getSupportedAbisRanking", "DeviceInfoAwarePostprocessor.processLocaleParts", "DeviceInfoAwarePostprocessor.getPreferredLanguagesRanking", "DeviceInfoAwarePostprocessor.processScreenDensityParts"], "role": "split selector"}
+      ],
+      "call_flow": "SplitApkSourceMetaResolver -> ParserContext -> DeviceInfoAwarePostprocessor.process -> selected parts -> installer",
+      "android_apis": ["Build.SUPPORTED_ABIS", "DisplayMetrics.densityDpi", "LocaleList"],
+      "permissions": [],
+      "root_requirement": "none",
+      "android_min": 21,
+      "android_max": null,
+      "android_notes": "LocaleList from N; older uses Configuration.locale.",
+      "vendor_notes": "",
+      "reuse": "adapt",
+      "reuse_notes": "GPL-3.0; logic is short, reimplement.",
+      "license_note": "GPL-3.0",
+      "example": "val abiRank = Build.SUPPORTED_ABIS.withIndex().associate { it.value.replace('-', '_') to it.index }\nval bestAbi = abiSplits.minByOrNull { abiRank[it.abi] ?: Int.MAX_VALUE }\nval dpi = resources.displayMetrics.densityDpi\nval bestDpi = dpiSplits.filter { it.dpi >= dpi }.minByOrNull { it.dpi } ?: dpiSplits.maxBy { it.dpi }",
+      "test_method": "Open an .apks with arm64/armeabi and xxhdpi/xhdpi splits on an arm64 xxhdpi device; only matching splits preselected.",
+      "failure_modes": "Bundles with non-standard split naming fall into 'unknown' and get installed all.",
+      "recovery": "Manually adjust split selection in UI.",
+      "related": ["sai:rootless-session-install"],
+      "confidence": "high"
+    }
+  ]
+}

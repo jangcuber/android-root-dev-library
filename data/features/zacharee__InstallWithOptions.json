@@ -1,0 +1,179 @@
+{
+  "project": "zacharee/InstallWithOptions",
+  "commit": "bd26a0fb26ec77bdbc0dd1fe3bb6890098e7e5f1",
+  "analyzed_at": "2026-12-18T00:00:00Z",
+  "analyst": "agent:shizuku-binder-domain",
+  "project_summary": {
+    "features_summary": "Shizuku UserService 또는 libsu RootService 안에서 hidden PackageInstaller 설치 플래그(다운그레이드, 테스트 앱, 검증 비활성화, 저 targetSdk 차단 우회, 모든 권한 부여 등)와 대상 사용자·installer 이름을 지정해 설치 / Installs APKs with hidden install flags, target user and spoofed installer from inside a Shizuku UserService or libsu RootService",
+    "android_versions": {
+      "min_api": 24,
+      "target_api": 37,
+      "notes": "Each flag carries a minSdk; createSession gains a userId-less 4-arg form on S; setPackageSource + setInstallerPackageName on T; BypassLowTargetSdkBlock U (34)+; IUserManager.getUsers 3-arg Q..BAKLAVA."
+    },
+    "devices_roms": "any",
+    "root_requirement": "shizuku",
+    "permissions": ["moe.shizuku.manager.permission.API_V23", "root (libsu) alternative"],
+    "dependencies": ["dev.rikka.shizuku:api 13.1.5", "com.github.topjohnwu.libsu 6.0.0", "org.lsposed.hiddenapibypass 6.1"],
+    "buildability": "gradle Kotlin/Compose; not built here (unverified)",
+    "code_quality": 4,
+    "security_risk": "DisableVerification / AllowDowngrade / AllowTest bypass platform safety checks; downgrade of system apps can corrupt data.",
+    "reuse_value": 5,
+    "alternatives": ["Aefyr/SAI", "MuntashirAkon/AppManager"],
+    "key_paths": {
+      "aidl": "app/src/main/aidl/dev/zwander/installwithoptions/IShellInterface.aidl",
+      "service": "app/src/main/java/dev/zwander/installwithoptions/util/ShellInterface.kt",
+      "installer": "app/src/main/java/dev/zwander/installwithoptions/util/InternalInstaller.kt",
+      "flags": "app/src/main/java/dev/zwander/installwithoptions/data/InstallOption.kt"
+    }
+  },
+  "features": [
+    {
+      "id": "iwo:user-service-session-installer",
+      "name_ko": "권한 프로세스(UserService) 내부에서 hidden 플래그를 넣은 PackageInstaller 세션 설치",
+      "name_en": "PackageInstaller session with hidden install flags executed inside a privileged UserService",
+      "synonyms": ["Shizuku 설치", "installFlags", "hidden install flags", "SessionParams installFlags", "silent install", "FileBridge"],
+      "keywords": ["ShellInterface.install", "InternalInstaller.installPackagesInSession", "installFlags", "setPackageSource", "PACKAGE_SOURCE_STORE", "createSession", "fw.revocable_fd", "FileBridgeOutputStream", "IOptionsApplier", "IShellInterface"],
+      "category": "package-install",
+      "vendors": ["all"],
+      "description": "앱은 APK의 AssetFileDescriptor 맵과 플래그 배열을 AIDL(IShellInterface.install)로 shell/root uid의 UserService에 넘긴다. 서비스는 ActivityThread.systemMain 기반 Context(com.android.shell 패키지 컨텍스트)를 만들고, SessionParams.installFlags 필드에 플래그 OR값을 리플렉션으로 직접 쓴다. T+에선 PACKAGE_SOURCE_STORE와 installer 이름을 지정하고, 앱측 IOptionsApplier 콜백으로 추가 세션 옵션을 적용한 뒤, S+ 4인자/이전 3인자 createSession으로 세션을 열어 쓰고 commit한다. fw.revocable_fd가 꺼져 있으면 쓰기 스트림을 FileBridgeOutputStream으로 감싼다. 결과는 앱의 브로드캐스트 수신기로 돌아온다.",
+      "mechanism": "ShellInterface(IShellInterface.Stub) runs as Shizuku UserService (uid 2000/0). install(): Looper.prepare; InternalInstaller.installPackage -> installPackagesInSession: SessionParams(MODE_FULL_INSTALL); getField(\"installFlags\").set(flags); T+: setPackageSource(STORE), setInstallerPackageName; applier.applyOptions(params); IPackageInstaller.createSession(params, installerPkg, [attributionTag,] userId); openSession; openWrite -> if !SystemProperties.getBoolean(fw.revocable_fd) wrap ParcelFileDescriptor in FileBridge$FileBridgeOutputStream; commit(statusReceiver, false); abandon on exception.",
+      "approach": "shizuku",
+      "alt_approaches": [
+        {"approach": "adb", "how": "adb install -r -d -t -g --bypass-low-target-sdk-block --user N -i <installer> app.apk", "tradeoff": "same flags via CLI, needs PC"},
+        {"approach": "shizuku", "how": "pm install-create flags through shell (SAI)", "tradeoff": "fewer flags, string parsing"}
+      ],
+      "code": [
+        {"path": "app/src/main/aidl/dev/zwander/installwithoptions/IShellInterface.aidl", "lines": "1-20", "symbols": ["IShellInterface", "install", "getUserIds", "isRootOrSystem", "destroy"], "role": "AIDL contract"},
+        {"path": "app/src/main/java/dev/zwander/installwithoptions/util/ShellInterface.kt", "lines": "20-126", "symbols": ["ShellInterface.install", "ShellInterface.destroy", "ShellInterface.createContext", "ShellInterface.isRootOrSystem", "myUserId"], "role": "privileged service impl"},
+        {"path": "app/src/main/java/dev/zwander/installwithoptions/util/InternalInstaller.kt", "lines": "22-164", "symbols": ["InternalInstaller.installPackage", "InternalInstaller.installPackagesInSession"], "role": "session builder"},
+        {"path": "app/src/main/java/dev/zwander/installwithoptions/util/Installer.kt", "lines": "56-130", "symbols": ["rememberPackageInstaller", "applyOptions", "onReceive"], "role": "client side, status receiver"}
+      ],
+      "call_flow": "UI -> Installer (app) -> IShellInterface.install(fds, flags, applier, installer, user) -> ShellInterface (Shizuku UserService) -> InternalInstaller.installPackagesInSession -> IPackageInstaller.createSession/openWrite/commit -> broadcast status -> app receiver",
+      "android_apis": ["PackageInstaller.SessionParams.installFlags (hidden field)", "SessionParams.setPackageSource", "SessionParams.setInstallerPackageName", "IPackageInstaller.createSession", "android.os.FileBridge$FileBridgeOutputStream", "SystemProperties fw.revocable_fd"],
+      "permissions": ["moe.shizuku.manager.permission.API_V23", "(service) INSTALL_PACKAGES"],
+      "root_requirement": "shizuku",
+      "android_min": 24,
+      "android_max": null,
+      "android_notes": "S (31): createSession(params, installerPackageName, installerAttributionTag, userId). T (33): package source. U (34): INSTALL_BYPASS_LOW_TARGET_SDK_BLOCK needed for targetSdk<23 APKs. Status PendingIntent needs FLAG_MUTABLE on 31+.",
+      "vendor_notes": "MIUI/HyperOS may still route installs through its security center when installer is 'shell'.",
+      "reuse": "copy",
+      "reuse_notes": "MIT licence: code may be copied with attribution. Best modern template for Shizuku-based installers.",
+      "license_note": "MIT",
+      "example": "val p = SessionParams(SessionParams.MODE_FULL_INSTALL)\nSessionParams::class.java.getField(\"installFlags\").setInt(p, 0x2 or 0x80 or 0x4) // REPLACE|DOWNGRADE|TEST\nif (SDK_INT >= 33) { p.setPackageSource(PACKAGE_SOURCE_STORE); p.setInstallerPackageName(installer) }\nval id = ipi.createSession(p, installer, null, userId)   // S+ signature\nPackageInstaller.Session(IPackageInstallerSession.Stub.asInterface(ipi.openSession(id).asBinder())).use { s ->\n  apks.forEachIndexed { i, a -> s.openWrite(\"$i.apk\", 0, a.length).use { a.createInputStream().copyTo(it) } }\n  s.commit(statusSender) }",
+      "test_method": "Install an older version with AllowDowngrade on a debuggable app; `dumpsys package <pkg> | grep versionCode` shows the lower version.",
+      "failure_modes": "Downgrade without data wipe -> app crash on DB schema; DisableVerification ignored on user builds for some ROMs; UserService killed mid-install leaves session open.",
+      "recovery": "Uninstall/reinstall the app; clear app data after a bad downgrade; abandon stale sessions with `pm install-abandon <id>`.",
+      "related": ["iwo:install-flag-catalog", "iwo:shizuku-or-libsu-root-binding", "shizukuapi:user-service-aidl", "sai:shell-pm-session-install"],
+      "confidence": "high"
+    },
+    {
+      "id": "iwo:install-flag-catalog",
+      "name_ko": "PackageManager 숨은 INSTALL_* 플래그 값과 최소 SDK 카탈로그",
+      "name_en": "Catalog of hidden PackageManager INSTALL_* flag values with min SDK",
+      "synonyms": ["설치 플래그", "INSTALL_ALLOW_DOWNGRADE", "INSTALL_BYPASS_LOW_TARGET_SDK_BLOCK", "INSTALL_GRANT_ALL_REQUESTED_PERMISSIONS", "INSTALL_DISABLE_VERIFICATION", "INSTALL_ALLOW_TEST"],
+      "keywords": ["InstallOption", "SessionOption", "ReplaceExisting", "AllowDowngrade", "BypassLowTargetSdkBlock", "DisableVerification", "GrantAllRequestedPermissions", "RequestUpdateOwnership", "IgnoreDexoptProfile"],
+      "category": "package-install",
+      "vendors": ["all"],
+      "description": "각 hidden 설치 플래그를 값·최소 SDK·설명과 함께 sealed class로 정리: REPLACE_EXISTING 0x2, ALLOW_TEST 0x4, FROM_ADB 0x20, ALL_USERS 0x40, ALLOW_DOWNGRADE 0x80(+Q에서 0x100000 REQUEST_DOWNGRADE), GRANT_ALL_REQUESTED_PERMISSIONS 0x100(M), INSTANT_APP 0x800, DONT_KILL_APP 0x1000, FULL_APP 0x4000(O), APEX 0x20000(Q), ENABLE_ROLLBACK 0x40000, DISABLE_VERIFICATION 0x80000, STAGED 0x200000, ALL_WHITELIST_RESTRICTED_PERMISSIONS 0x400000(S), DISABLE_ALLOWED_APEX_UPDATE_CHECK 0x800000(U), BYPASS_LOW_TARGET_SDK_BLOCK 0x01000000(U). 세션 옵션으로 RequestUpdateOwnership, FromManagedUserOrProfile, IgnoreDexoptProfile(U+).",
+      "mechanism": "sealed class InstallOption(value, minSdk, maxSdk, labelRes, descRes); UI filters by Build.VERSION.SDK_INT and ORs selected values; SessionOption applied through IOptionsApplier on the client side (setRequestUpdateOwnership etc.).",
+      "approach": "other",
+      "alt_approaches": [
+        {"approach": "adb", "how": "pm install flags: -r -t -d -g --instant --dont-kill --bypass-low-target-sdk-block --staged --enable-rollback", "tradeoff": "CLI names instead of ints"}
+      ],
+      "code": [
+        {"path": "app/src/main/java/dev/zwander/installwithoptions/data/InstallOption.kt", "lines": "27-226", "symbols": ["InstallOption", "ReplaceExisting", "AllowTest", "AllowDowngrade", "GrantAllRequestedPermissions", "DontKillApp", "DisableVerification", "AllWhitelistRestrictedPermissions", "DisableAllowedApexUpdateCheck", "BypassLowTargetSdkBlock"], "role": "flag table"},
+        {"path": "app/src/main/java/dev/zwander/installwithoptions/data/SessionOption.kt", "lines": "9-39", "symbols": ["SessionOption", "RequestUpdateOwnership", "FromManagedUserOrProfile", "IgnoreDexoptProfile"], "role": "session option table"}
+      ],
+      "call_flow": "Options UI -> List<InstallOption>.map{value} -> IntArray -> ShellInterface.install",
+      "android_apis": ["PackageManager.INSTALL_* (hidden)", "SessionParams.setRequestUpdateOwnership (U)"],
+      "permissions": [],
+      "root_requirement": "none",
+      "android_min": 24,
+      "android_max": null,
+      "android_notes": "Flag values are reused across versions (0x800000 was DRY_RUN Q..R and DISABLE_ALLOWED_APEX_UPDATE_CHECK on U) — always gate by SDK. AOSP 12-13 bug noted in source for apex update check.",
+      "vendor_notes": "",
+      "reuse": "copy",
+      "reuse_notes": "MIT: table can be copied with attribution; verify values against AOSP PackageManager.java for your target SDK.",
+      "license_note": "MIT",
+      "example": "enum class Flag(val v: Int, val minSdk: Int) {\n  REPLACE(0x2, 21), TEST(0x4, 21), DOWNGRADE(0x80, 21), GRANT_ALL(0x100, 23),\n  DONT_KILL(0x1000, 24), DISABLE_VERIFY(0x80000, 29), BYPASS_LOW_TARGET(0x01000000, 34) }\nval flags = chosen.filter { SDK_INT >= it.minSdk }.fold(0) { a, f -> a or f.v }",
+      "test_method": "Compare constants with `PackageManager.java` of target AOSP tag; install with BYPASS_LOW_TARGET on API 34 an APK with targetSdk 22.",
+      "failure_modes": "Using a flag on wrong SDK silently enables a different behaviour.",
+      "recovery": "Reinstall app without the flag.",
+      "related": ["iwo:user-service-session-installer", "appmanager:package-installer-session-flags", "neobackup:apk-restore-pm-session"],
+      "confidence": "high"
+    },
+    {
+      "id": "iwo:shizuku-or-libsu-root-binding",
+      "name_ko": "같은 AIDL 서비스를 Shizuku UserService 또는 libsu RootService로 선택 바인딩",
+      "name_en": "One AIDL service bound either as Shizuku UserService or libsu RootService",
+      "synonyms": ["Shizuku UserService", "libsu RootService", "권한 서비스 바인딩", "root or shizuku"],
+      "keywords": ["ShizukuRootAdapter", "UserServiceArgs", "processNameSuffix", "Shizuku.bindUserService", "RootService.bind", "rememberShellInterface", "RootInterface.onBind", "ElevatedPermissionHandler"],
+      "category": "binder-ipc",
+      "vendors": ["all"],
+      "description": "IShellInterface 구현(ShellInterface)을 그대로 두고, Shizuku 모드면 UserServiceArgs(processNameSuffix 'shell_service', daemon false)로 Shizuku.bindUserService, root 모드면 libsu RootService(RootInterface.onBind가 ShellInterface 반환)로 바인딩한다. Compose에서 rememberShellInterface로 연결 상태를 관리하고, 권한은 Shizuku.requestPermission으로 요청한다.",
+      "mechanism": "ShizukuRootAdapter.bindService(conn, mode): SHIZUKU -> Shizuku.bindUserService(UserServiceArgs(ComponentName(pkg, ShellInterface::class)).processNameSuffix(\"shell_service\").daemon(false).version(code), conn); ROOT -> RootService.bind(Intent(ctx, RootInterface::class), conn); onServiceConnected -> IShellInterface.Stub.asInterface(binder). unbind: Shizuku.unbindUserService(args, conn, true).",
+      "approach": "shizuku",
+      "alt_approaches": [
+        {"approach": "root-shell", "how": "libsu RootService only", "tradeoff": "root only"}
+      ],
+      "code": [
+        {"path": "app/src/main/java/dev/zwander/installwithoptions/util/ShizukuRootAdapter.kt", "lines": "30-135", "symbols": ["ShizukuRootAdapter.getInstance", "ShizukuRootAdapter.rememberShellInterface", "ShizukuRootAdapter.bindService", "ShizukuRootAdapter.unbindService", "Mode"], "role": "dual binder"},
+        {"path": "app/src/main/java/dev/zwander/installwithoptions/util/RootInterface.kt", "lines": "7-11", "symbols": ["RootInterface.onBind"], "role": "libsu RootService"},
+        {"path": "app/src/main/java/dev/zwander/installwithoptions/util/ElevatedPermissionHandler.kt", "lines": "19-130", "symbols": ["ElevatedPermissionHandler.onCreate", "ElevatedPermissionHandler.onRequestPermissionResult"], "role": "Shizuku permission flow"}
+      ],
+      "call_flow": "rememberShellInterface -> bindService(mode) -> (Shizuku server spawns app_process with ShellInterface) or (libsu spawns root app_process) -> onServiceConnected -> IShellInterface",
+      "android_apis": ["Shizuku.bindUserService", "Shizuku.UserServiceArgs", "com.topjohnwu.superuser.ipc.RootService"],
+      "permissions": ["moe.shizuku.manager.permission.API_V23", "root"],
+      "root_requirement": "shizuku",
+      "android_min": 24,
+      "android_max": null,
+      "android_notes": "UserService runs as uid 2000 under ADB-started Shizuku, as uid 0 under root/Sui; code must handle both (isRootOrSystem).",
+      "vendor_notes": "",
+      "reuse": "copy",
+      "reuse_notes": "MIT; clean, small adapter suitable as a template.",
+      "license_note": "MIT",
+      "example": "val args = Shizuku.UserServiceArgs(ComponentName(ctx, ShellService::class.java))\n  .processNameSuffix(\"shell_service\").daemon(false).version(BuildConfig.VERSION_CODE)\nwhen (mode) {\n  SHIZUKU -> Shizuku.bindUserService(args, conn)\n  ROOT -> RootService.bind(Intent(ctx, RootSvc::class.java), conn)  // RootSvc.onBind = ShellService()\n}",
+      "test_method": "Toggle mode; call getUserIds() via AIDL in both; Shizuku manager shows the user service process.",
+      "failure_modes": "Version mismatch keeps old UserService alive (bump version); Shizuku binder death disconnects.",
+      "recovery": "Shizuku.unbindUserService(args, conn, true) to kill; restart Shizuku.",
+      "related": ["shizuku:user-service-process-launch", "shizukuapi:user-service-aidl", "iwo:user-service-session-installer"],
+      "confidence": "high"
+    },
+    {
+      "id": "iwo:install-for-user-and-installer-spoof",
+      "name_ko": "대상 사용자 선택(IUserManager.getUsers)과 installer 패키지 이름 지정",
+      "name_en": "Target-user selection via IUserManager.getUsers and installer package spoofing",
+      "synonyms": ["다른 사용자에 설치", "work profile 설치", "installer 위장", "Play 스토어로 설치된 것처럼", "installerPackageName"],
+      "keywords": ["ShellInterface.getUserIds", "IUserManager.getUsers", "getProfiles", "installerPackageName", "setInstallerPackageName", "com.android.vending"],
+      "category": "package-install",
+      "vendors": ["all"],
+      "description": "UserService 내부에서 IUserManager.getUsers(excludePartial, excludeDying, excludePreCreated)(Q..BAKLAVA) 또는 1인자 버전과 getProfiles로 사용자/프로필 id 목록을 얻어 UI에 제공하고, 선택한 userId로 세션을 만든다. installer 이름을 'com.android.vending' 등으로 지정하면 설치 출처(installerPackageName/InstallSourceInfo)가 해당 패키지로 기록된다(기본 'shell').",
+      "mechanism": "getUserIds(): IUserManager.Stub.asInterface(ServiceManager.getService(\"user\")) -> getUsers(true,true,true) on Q..BAKLAVA else getUsers(true) -> map id; + getProfiles(myUserId, true). installer name passed to createSession and SessionParams.setInstallerPackageName (T+).",
+      "approach": "shizuku",
+      "alt_approaches": [
+        {"approach": "adb", "how": "pm install --user 10 -i com.android.vending app.apk", "tradeoff": "CLI equivalent"}
+      ],
+      "code": [
+        {"path": "app/src/main/java/dev/zwander/installwithoptions/util/ShellInterface.kt", "lines": "63-101", "symbols": ["ShellInterface.getUserIds", "ShellInterface.isRootOrSystem", "getUsers"], "role": "user enumeration"},
+        {"path": "app/src/main/java/dev/zwander/installwithoptions/util/InternalInstaller.kt", "lines": "46-100", "symbols": ["InternalInstaller.installPackagesInSession", "setInstallerPackageName"], "role": "installer name + userId"}
+      ],
+      "call_flow": "UI user picker <- IShellInterface.getUserIds; install(..., installerPackageName, userId) -> createSession(params, installer, tag, userId)",
+      "android_apis": ["IUserManager.getUsers", "IUserManager.getProfiles", "SessionParams.setInstallerPackageName", "PackageManager.getInstallSourceInfo"],
+      "permissions": ["(service) MANAGE_USERS or shell equivalent", "INTERACT_ACROSS_USERS_FULL"],
+      "root_requirement": "shizuku",
+      "android_min": 24,
+      "android_max": null,
+      "android_notes": "getUsers signature changed in Q (3 boolean args); BAKLAVA (36) changed again -> 1-arg path. Installer spoofing for update ownership (U+) may be rejected if another installer owns updates.",
+      "vendor_notes": "Samsung Secure Folder users are not accessible to shell.",
+      "reuse": "copy",
+      "reuse_notes": "MIT.",
+      "license_note": "MIT",
+      "example": "val um = IUserManager.Stub.asInterface(ShizukuBinderWrapper(SystemServiceHelper.getSystemService(\"user\")))\nval users = if (SDK_INT in 29..35) um.getUsers(true, true, true) else um.getUsers(true)\nval ids = users.map { it.id }",
+      "test_method": "Create a work profile (Island/Shelter), install with that userId; `pm list packages --user <id>` shows it; `dumpsys package <pkg> | grep installerPackageName`.",
+      "failure_modes": "Shell lacks access to some managed users; installer name of a non-installed package rejected on newer SDKs.",
+      "recovery": "pm uninstall --user <id> <pkg>.",
+      "related": ["iwo:user-service-session-installer", "appmanager:uninstall-per-user-keep-data"],
+      "confidence": "medium"
+    }
+  ]
+}
