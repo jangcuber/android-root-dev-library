@@ -1,4 +1,5 @@
 # TODO
+- [ ] Before each push: re-scan new files for absolute paths/personal data (CLAUDE.md Safety).
 
 ## Needs the user
 - [x] Platform-37 licence accepted by the user; xposed-modern builds with compileSdk 37 (2026-12-18).

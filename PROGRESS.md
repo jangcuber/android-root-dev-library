@@ -34,3 +34,11 @@ Reuse verdicts across features: copy 93 · adapt 309 · reference-only 83.
 - Root-hiding / integrity-spoofing / app-cheating projects are kept as metadata only (not curated, not analysed).
 - LSPosed/LSPosed is closed-source now → JingMatrix/Vector analysed as the open framework.
 - libxposed API 102 needs compileSdk 37 → user accepted the platform-37.0 licence (2026-12-18); full build now passes (verifySdk=36 kept as fallback).
+
+## 2026-12-18 — moved + published
+- Project moved to a permanent folder (`~/android-root-dev-library`) and published (user-approved, public) to
+  https://github.com/jangcuber/android-root-dev-library — 634 files (~7.5 MB). Not published: `sources/`,
+  `data/kb.sqlite`, `data/state/` (now gitignored: absolute paths + caches). Personal paths removed from
+  `tools/emu/smoke_apps.sh` (now `$SHOT_DIR`), `reports/independent_review.md`, `reports/index_rebuild.log`.
+- Fresh-clone check: unit tests OK; `index` alone makes feature search work (records UNVALIDATED until `fetch`);
+  `fetch --only GravityBox/GravityBox` + `validate` → 13 records valid.
