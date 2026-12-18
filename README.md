@@ -4,6 +4,23 @@
 GitHub 링크 모음이 아니라 **기능 단위 구현 위치(파일·라인·심볼·커밋)**, 호환성, 라이선스, 재사용 컴포넌트,
 검증된 템플릿, Claude Skills를 함께 관리한다.
 
+## 처음 clone 한 뒤 (검색 준비)
+
+이 저장소에는 서드파티 소스 clone(`sources/`, 약 7 GB), 검색 인덱스(`data/kb.sqlite`), 로컬 상태(`data/state/`)가
+들어 있지 않다. 템플릿·컴포넌트·문서는 바로 쓸 수 있다. 기능 검색은 `index` 만 실행하면 동작하고(clone 전에는 결과에
+`✗UNVALIDATED` 표시), 코드 발췌(`show --code`)·심볼/코드 검색·`validate` 는 `fetch` 로 해당 저장소를 받은 뒤 동작한다.
+요구 사항: Python 3.12+ (stdlib only), git, ripgrep. `gh` CLI 로그인은 `update`/`meta` 에만 필요하다.
+
+```bash
+python3 -I tools/ardl.py index                  # data/kb.sqlite 생성 → 기능 검색 가능
+python3 -I tools/ardl.py fetch --tier deep      # 심층 분석 저장소를 sources/ 에 얕게 clone (수 GB; --only owner/repo 로 일부만)
+python3 -I tools/ardl.py index                  # clone 한 저장소의 심볼까지 다시 인덱싱
+python3 -I tools/ardl.py validate               # 인용 경로·라인 확인
+```
+
+`fetch` 는 각 저장소의 **현재 HEAD** 를 받으므로 레코드에 적힌 커밋 이후 코드가 바뀐 곳은 `validate` 가
+불일치로 보고한다 (`/android-update` 가 재분석 큐로 처리). 레코드의 GitHub 링크는 커밋 고정이라 항상 원래 코드를 가리킨다.
+
 ## 빠른 사용
 
 ```bash
